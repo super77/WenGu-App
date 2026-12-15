@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title></title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: linear-gradient(135deg, #2b6cff 0%, #6a5cff 55%, #b34cff 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 480px;
+    padding: 48px 36px;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 24px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .code {
+    display: block;
+    font-size: 72px;
+    font-weight: 800;
+    line-height: 1;
+    color: #ffffff;
+    text-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+  }
+
+  .msg {
+    display: block;
+    margin-top: 20px;
+    font-size: 18px;
+    color: rgba(255, 255, 255, 0.95);
+  }
+
+  .hint {
+    display: block;
+    margin-top: 12px;
+    font-size: 13px;
+    line-height: 1.9;
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .btn {
+    display: inline-block;
+    margin-top: 32px;
+    padding: 12px 32px;
+    font-size: 15px;
+    color: #2b6cff;
+    text-decoration: none;
+    background: #ffffff;
+    border-radius: 999px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  }
+
+  @media (max-width: 480px) {
+    .card { padding: 40px 24px; }
+    .code { font-size: 56px; }
+  }
+</style>
+</head>
+<body>
+  <main class="card">
+    <span class="code" data-s="text.notFoundCode"></span>
+    <span class="msg" data-s="text.notFoundMsg"></span>
+    <span class="hint" data-s="text.notFoundHint"></span>
+    <a class="btn" id="home" href="./" data-s="text.notFoundBack"></a>
+  </main>
+
+  <script src="./wengu.config.js"></script>
+  <script>
+    // 静态文案全部来自加密配置；同时兼容两种 Pages 地址：用户主页 / 与项目页 /WenGu-App/
+    (function () {
+      var cfg = window.WG;
+      var seg = location.pathname.split('/')[1];
+
+      document.getElementById('home').href = location.origin + '/' + (seg ? seg + '/' : '');
+
+      if (!cfg) return;
+      document.title = cfg.text.notFoundTitle;
+
+      Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
+        var value = el.dataset.s.split('.').reduce(function (obj, key) {
+          return obj === undefined || obj === null ? obj : obj[key];
+        }, cfg);
+        if (value !== undefined) el.textContent = value;
+      });
+    })();
+  </script>
+</body>
+</html>

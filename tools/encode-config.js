@@ -1,0 +1,133 @@
+/* 温故 WenGu —— 配置加密工具
+ *
+ *   node tools/encode-config.js          读取 tools/config.plain.js，生成 wengu.config.js
+ *   node tools/encode-config.js --dump   把 wengu.config.js 解回明文，方便查看
+ *
+ * 做法：JSON → UTF-8 → 伪随机流异或（FNV-1a 播种的 xorshift32）→ Base64，
+ * 明文头部带 "WG1|" 校验标记，解码不对就直接抛错。
+ * 说明：前端没有真正的秘密可言，这层是「防随手翻看 / 防搜索关键词」的混淆级保护；
+ * 真要藏 API Key，必须放后端。
+ */
+const fs = require('fs');
+const path = require('path');
+
+const KEY = 'WenGu·2026·focus';
+const MAGIC = 'WG1|';
+const OUT = path.join(__dirname, '..', 'wengu.config.js');
+const SRC = path.join(__dirname, 'config.plain.js');
+
+function stream(seed, len) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let x = h || 1;
+  const out = Buffer.alloc(len);
+  for (let i = 0; i < len; i++) {
+    x = (x ^ (x << 13)) >>> 0;
+    x = (x ^ (x >>> 17)) >>> 0;
+    x = (x ^ (x << 5)) >>> 0;
+    out[i] = x & 255;
+  }
+  return out;
+}
+
+function xorBuffer(buf, seed) {
+  const ks = stream(seed, buf.length);
+  const out = Buffer.alloc(buf.length);
+  for (let i = 0; i < buf.length; i++) out[i] = buf[i] ^ ks[i];
+  return out;
+}
+
+function encrypt(obj) {
+  const plain = MAGIC + JSON.stringify(obj);
+  return xorBuffer(Buffer.from(plain, 'utf8'), KEY).toString('base64');
+}
+
+function decrypt(b64) {
+  return xorBuffer(Buffer.from(b64, 'base64'), KEY).toString('utf8');
+}
+
+const TEMPLATE = function (b64, size) {
+  return `/* 温故 WenGu · 配置数据（${size} 字节密文）
+ * 本文件由 tools/encode-config.js 生成，请勿手改。
+ * 需要改文案 / 时长 / 颜色 / 版式：编辑 tools/config.plain.js，然后执行 node tools/encode-config.js
+ */
+(function () {
+  'use strict';
+
+  var KEY = ['WenGu', '2026', 'focus'].join('·');
+  var MAGIC = 'WG1|';
+
+  function stream(seed, len) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    var x = h || 1;
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) {
+      x = (x ^ (x << 13)) >>> 0;
+      x = (x ^ (x >>> 17)) >>> 0;
+      x = (x ^ (x << 5)) >>> 0;
+      out[i] = x & 255;
+    }
+    return out;
+  }
+
+  function decode(b64) {
+    var bin = atob(b64);
+    var n = bin.length;
+    var bytes = new Uint8Array(n);
+    for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+    var ks = stream(KEY, n);
+    for (var i = 0; i < n; i++) bytes[i] ^= ks[i];
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  var raw;
+  try {
+    raw = decode('${b64}');
+  } catch (e) {
+    throw new Error('WenGu 配置解码失败：wengu.config.js 可能损坏');
+  }
+  if (raw.indexOf(MAGIC) !== 0) {
+    throw new Error('WenGu 配置校验失败：请重新执行 tools/encode-config.js');
+  }
+
+  window.WG = Object.freeze(JSON.parse(raw.slice(MAGIC.length)));
+})();
+`;
+};
+
+function main() {
+  const dump = process.argv.indexOf('--dump') !== -1;
+
+  if (dump) {
+    const file = fs.readFileSync(OUT, 'utf8');
+    const b64 = (file.match(/decode\('([^']+)'\)/) || [])[1];
+    if (!b64) { console.error('没在 wengu.config.js 里找到密文'); process.exit(1); }
+    const raw = decrypt(b64);
+    console.log(JSON.stringify(JSON.parse(raw.replace(MAGIC, '')), null, 2));
+    return;
+  }
+
+  delete require.cache[require.resolve(SRC)];
+  const cfg = require(SRC);
+  const b64 = encrypt(cfg);
+
+  // 自检：解回来必须和原文一致，否则不写文件
+  const round = JSON.parse(decrypt(b64).replace(MAGIC, ''));
+  if (JSON.stringify(round) !== JSON.stringify(cfg)) {
+    console.error('自检失败：加密结果无法还原，已中止');
+    process.exit(1);
+  }
+
+  fs.writeFileSync(OUT, TEMPLATE(b64, b64.length), 'utf8');
+  console.log('已生成 ' + OUT);
+  console.log('密文长度 ' + b64.length + ' 字符，配置项 ' + Object.keys(cfg).length + ' 组');
+}
+
+main();

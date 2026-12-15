@@ -1,0 +1,89 @@
+name: Deploy to GitHub Pages
+
+# 触发条件：推送到 main 分支，或在 Actions 页面手动点击运行
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 最小权限：读代码、写 Pages、用 id-token 换取部署凭证（无需任何 Secret）
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只跑一个部署，新的排队而不是打断正在发布的那次
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  # ===== 阶段一：校验并打包站点产物 =====
+  build:
+    name: 校验与打包
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 校验入口文件
+        run: |
+          set -e
+          if [ ! -f index.html ]; then
+            echo "::error file=index.html::仓库根目录缺少 index.html，Pages 无法发布"
+            exit 1
+          fi
+          echo "入口文件正常，index.html 共 $(wc -c < index.html) 字节"
+
+      - name: 校验配置文件
+        run: |
+          set -e
+          if [ ! -f wengu.config.js ]; then
+            echo "::error file=wengu.config.js::缺少加密配置，页面会直接白屏"
+            exit 1
+          fi
+          if ! grep -q 'window.WG' wengu.config.js; then
+            echo "::error file=wengu.config.js::这不是生成出来的配置文件（缺少 window.WG）"
+            exit 1
+          fi
+          echo "配置文件正常，共 $(wc -c < wengu.config.js) 字节"
+
+      - name: 准备站点产物
+        run: |
+          set -e
+          mkdir -p dist
+          cp index.html 404.html wengu.config.js .nojekyll dist/
+          echo "站点产物："
+          ls -la dist
+
+      - name: 配置 Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上传站点产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # 只发布 dist/：构建脚本与说明文档不进站点
+          path: dist
+
+  # ===== 阶段二：发布到 Pages =====
+  deploy:
+    name: 发布到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: 输出访问地址
+        run: |
+          echo "### 部署完成 :rocket:" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "访问地址：${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "提交：\`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"

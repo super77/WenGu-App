@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+*.log
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 环境变量与密钥（切勿提交）
+.env
+.env.*
+*.pem
+*.key
+# 配置明文源与本地预览（部署只用加密后的 wengu.config.js）
+tools/config.plain.js
+_preview-*.html
