@@ -844,18 +844,34 @@
 
   .cal-dot.today { background: var(--accent); }
 
-  .cal-grade { margin-bottom: 9px; }
-
-  .cal-grade-head {
-    display: flex;
-    align-items: baseline;
-    gap: 7px;
-    margin-bottom: 5px;
+  /* 每个学年一个细边框的块，靠边框颜色区分，不再写年级标题占高度 */
+  .cal-year {
+    padding: 4px 5px;
+    margin-bottom: 6px;
+    border: 1.5px solid var(--gy, #e2dcee);
+    border-radius: 8px;
   }
 
-  .cal-grade-name { font-size: 12px; font-weight: 700; color: var(--ink); }
-  .cal-grade-year { font-size: 10.5px; color: var(--sub); }
-  .cal-grade-count { margin-left: auto; font-size: 10px; color: var(--sub); }
+  .cal-year:last-child { margin-bottom: 0; }
+
+  .cal-gkey {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0 0 8px;
+    font-size: 10px;
+    color: var(--sub);
+  }
+
+  .cal-gkey span { display: inline-flex; align-items: center; gap: 4px; }
+
+  .cal-gkey i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--cc, #cbd5e6);
+    border-radius: 3px;
+  }
 
   /* 按月视图：宽度够就把两个月份并排，省一半高度 */
   .cal-months {
@@ -898,11 +914,11 @@
 
   /* 窄屏再压一档，手机上也能一屏看全六个年级 */
   @media (max-width: 430px) {
-    .cal-all { --cal-dot: 7px; }
+    .cal-all { --cal-dot: 8px; }
   }
 
   @media (max-width: 360px) {
-    .cal-all { --cal-dot: 6px; }
+    .cal-all { --cal-dot: 7px; }
   }
 
   .cal-cell {
@@ -3643,6 +3659,9 @@ function calSettings() {
     cols: safeNum(mine.cols, base.cols),
     maxMonthCells: safeNum(mine.maxMonthCells, base.maxMonthCells),
     cellSize: safeNum(mine.cellSize, base.cellSize),
+    gradeColors: Array.isArray(mine.gradeColors) && mine.gradeColors.length
+      ? mine.gradeColors
+      : (base.gradeColors || []),
     view: safeStr(mine.view, base.view) === 'month' ? 'month' : 'all',
     terms: {
       autumn: Object.assign({}, base.terms.autumn, (mine.terms && mine.terms.autumn) || {}),
@@ -3755,16 +3774,21 @@ function renderCalendar() {
   const cfg = calSettings();
   const today = todayKey();
   const cols = Math.max(1, safeNum(cfg.maxMonthCells, 23));
-  const dot = Math.max(5, Math.min(20, safeNum(cfg.cellSize, 8)));
+  const dot = Math.max(5, Math.min(20, safeNum(cfg.cellSize, 10)));
+  const palette = (cfg.gradeColors && cfg.gradeColors.length) ? cfg.gradeColors : ['#e2dcee'];
   const byMonth = cfg.view === 'month';
   let total = 0;
   let passed = 0;
   let html = '';
+  let key = '';
 
   for (let g = 1; g <= cfg.grades; g += 1) {
     const year = cfg.firstYear + g - 1;
     const days = schoolDaysOf(year, cfg);
     if (!days.length) continue;
+
+    const color = palette[(g - 1) % palette.length];
+    const name = tpl(T.calGradeLabel, { g: g });
 
     total += days.length;
     days.forEach(function (k) { if (k < today) passed += 1; });
@@ -3783,16 +3807,15 @@ function renderCalendar() {
       body = calStrip(days, today, cfg.scores);
     }
 
-    html += '<div class="cal-grade">' +
-      '<div class="cal-grade-head">' +
-        '<span class="cal-grade-name">' + esc(tpl(T.calGradeLabel, { g: g })) + '</span>' +
-        '<span class="cal-grade-year">' + esc(tpl(T.calYearRange, { a: year, b: year + 1 })) + '</span>' +
-        '<span class="cal-grade-count">' + esc(tpl(T.calSumDays, { n: days.length })) + '</span>' +
-      '</div>' + body +
-    '</div>';
+    key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
+      '<i style="--cc:' + esc(color) + '"></i>' + esc(name) + '</span>';
+
+    html += '<div class="cal-year" style="--gy:' + esc(color) + '">' + body + '</div>';
   }
 
-  wrap.innerHTML = html ? '<div class="cal-all" style="--cal-dot-base:' + dot + 'px">' + html + '</div>'
+  wrap.innerHTML = html
+    ? '<div class="cal-gkey">' + key + '</div>' +
+      '<div class="cal-all" style="--cal-dot-base:' + dot + 'px">' + html + '</div>'
     : '<span class="empty">' + esc(T.calEmpty) + '</span>';
 
   const digest = document.getElementById('calDigest');
