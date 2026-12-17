@@ -1037,6 +1037,7 @@
         <div class="records-title-box">
           <span class="records-title" data-s="text.recordsTitle"></span>
           <span class="records-total" id="todayTotal"></span>
+          <span class="records-total" id="interruptTip" hidden></span>
         </div>
         <button class="export" id="reportBtn" type="button" data-s="text.reportBtn"></button>
       </div>
@@ -1327,8 +1328,17 @@ function normalizeNotes(list) {
   return out;
 }
 
+/* 上厕所打断学习时，把学习这一段先存这里，回来接着学 */
+function normalizePaused(p) {
+  if (!p || typeof p !== 'object') return null;
+  return {
+    name: safeStr(p.name, ''),
+    sess: safeNum(p.sess, 0)
+  };
+}
+
 function loadState() {
-  const empty = { records: [], running: null, focus: null, notes: [] };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [] };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -1338,6 +1348,7 @@ function loadState() {
       records: normalizeRecords(safeGet(data, 'records', [])),
       running: normalizeRunning(safeGet(data, 'running', null)),
       focus: normalizeFocus(safeGet(data, 'focus', null)),
+      paused: normalizePaused(safeGet(data, 'paused', null)),
       notes: normalizeNotes(safeGet(data, 'notes', []))
     };
   } catch (e) {
@@ -1760,6 +1771,21 @@ function renderSummary() {
 
   document.getElementById('todayTotal').textContent =
     tpl(T.totalLine, { total: fmtDur(Math.round(total)), n: list.length });
+
+  // 学习期间上厕所的次数：有才显示，没有就整行不占位
+  const tip = document.getElementById('interruptTip');
+  if (tip) {
+    const n = toiletInterruptsToday();
+    tip.hidden = n === 0;
+    tip.textContent = n ? tpl(T.interruptLine, { n: n }) : '';
+  }
+}
+
+/* 今天学习被上厕所打断了几次 */
+function toiletInterruptsToday() {
+  return todayRecords().filter(function (r) {
+    return r.key === TOILET_KEY && r.interrupt === true;
+  }).length;
 }
 
 /* 普通活动：一行一条，右侧时长徽标 */
@@ -1930,19 +1956,47 @@ function onActClick(key, skipWash) {
   if (state.running && state.running.key === key) {
     stopRunning();
   } else {
-    if (state.focus) endFocus(true);
+    if (state.focus) {
+      // 学习中去上厕所算「打断」：把这一段存起来，回来接着学
+      if (key === TOILET_KEY) pauseStudy();
+      else endFocus(true);
+    }
     stopRunning(true);
     state.running = { key: key, start: Date.now() };
+    if (key === TOILET_KEY && state.paused) state.running.interrupt = true;
     saveState();
+    if (state.running.interrupt) toast(T.toastInterrupt);
   }
   renderAll();
+}
+
+/* 学习暂停：封存当前段，记下是第几次、学的什么 */
+function pauseStudy() {
+  const f = state.focus;
+  if (!f) return;
+  pushRecord('study', f.start, Date.now(), f.name, { sess: f.sess, interrupted: true });
+  state.paused = { name: f.name, sess: f.sess };
+  state.focus = null;
+  saveState();
 }
 
 function stopRunning(silent) {
   if (!state.running) return;
   const end = Date.now();
-  pushRecord(state.running.key, state.running.start, end);
+  const ended = state.running;
+  pushRecord(ended.key, ended.start, end, '', ended.interrupt ? { interrupt: true } : null);
   state.running = null;
+
+  // 刚才那趟是「上厕所打断学习」：回来自动接着学同一段
+  if (ended.key === TOILET_KEY && state.paused) {
+    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess };
+    state.paused = null;
+    saveState();
+    toast(T.toastBackToStudy);
+    renderAll();
+    return;
+  }
+
   saveState();
   if (!silent) renderAll();
 }
