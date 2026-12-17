@@ -277,6 +277,61 @@
     text-align: center;
   }
 
+  /* ===== 明天：天气 + 穿什么（小人跟着温度换装） ===== */
+  .wx-next {
+    margin: 0 0 14px;
+    padding: 14px 14px 12px;
+    border-radius: 18px;
+    background: linear-gradient(140deg, #fff4f8, #f4f2ff);
+    border: 1px solid #f3e7f2;
+  }
+
+  .wx-next[hidden] { display: none; }
+
+  .wx-next-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px dashed rgba(120, 110, 160, 0.2);
+  }
+
+  .wx-next-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .wx-next-desc { font-size: 13px; color: #5a6b8c; }
+  .wx-next-temp { margin-left: auto; font-size: 13px; font-weight: 700; color: #4a5a7a; }
+
+  .wx-outfit { display: flex; align-items: center; gap: 12px; }
+
+  .wx-char { flex: 0 0 86px; width: 86px; }
+  .wx-char svg { display: block; width: 100%; height: auto; }
+
+  .wx-outfit-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .wx-outfit-title { font-size: 11px; color: var(--sub); }
+  .wx-outfit-name { font-size: 16px; font-weight: 700; color: var(--accent-ink); }
+
+  .wx-outfit-tips {
+    list-style: none;
+    margin: 2px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .wx-outfit-tips li { font-size: 11.5px; line-height: 1.45; color: #6b7c9c; }
+
+  .wx-outfit-rows {
+    margin-top: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .wx-row { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.45; }
+  .wx-row-k { flex: 0 0 32px; color: var(--sub); }
+  .wx-row-v { flex: 1 1 auto; color: var(--ink); }
+
   /* 孩子视图：收起家长记录面板与删除入口，界面只留能看能学的 */
   body.view-kid #parent,
   body.view-kid .note-del,
@@ -2425,6 +2480,24 @@
         </div>
       </div>
 
+      <!-- 明天：天气 + 穿什么，小人按温度换装 -->
+      <div class="wx-next" id="wxNext" hidden>
+        <div class="wx-next-head">
+          <span class="wx-next-title" data-s="text.wxNextTitle"></span>
+          <span class="wx-next-desc" id="wxNextDesc"></span>
+          <span class="wx-next-temp" id="wxNextTemp"></span>
+        </div>
+        <div class="wx-outfit">
+          <div class="wx-char" id="wxChar" aria-hidden="true"></div>
+          <div class="wx-outfit-head">
+            <span class="wx-outfit-title" data-s="text.wxOutfitTitle"></span>
+            <span class="wx-outfit-name" id="wxOutfitName"></span>
+            <ul class="wx-outfit-tips" id="wxOutfitTips"></ul>
+          </div>
+        </div>
+        <div class="wx-outfit-rows" id="wxOutfitRows"></div>
+      </div>
+
       <ul class="wx-hints" id="wxHints"></ul>
 
       <span class="wx-empty" id="wxEmpty" data-s="text.wxEmpty" hidden></span>
@@ -3229,7 +3302,11 @@ function renderWx(w) {
     ? tpl(T.wxUpdated, { time: wxClock(w.at) })
     : '';
 
-  if (!ok) return;
+  if (!ok) {
+    const nextBox = document.getElementById('wxNext');
+    if (nextBox) nextBox.hidden = true;
+    return;
+  }
 
   document.getElementById('wxHeroIco').textContent = info.ico;
   document.getElementById('wxHeroTemp').textContent = Math.round(w.temp) + CFG.weather.unit;
@@ -3250,6 +3327,175 @@ function renderWx(w) {
       hints.appendChild(li);
     });
   }
+
+  renderWxNext(w);
+}
+
+/* 明天穿什么：按最低温选一档，把上装/下装/鞋/配件摊开说清 */
+function wxOutfitLevel(tmin) {
+  const list = CFG.outfit.levels || [];
+  const t = typeof tmin === 'number' ? tmin : 20;
+  for (let i = 0; i < list.length; i++) {
+    if (t <= list[i].max) return Object.assign({ idx: i }, list[i]);
+  }
+  const last = list.length ? list[list.length - 1] : {};
+  return Object.assign({ idx: list.length - 1, name: '', top: '', bottom: '', shoes: '', extra: '', tip: '' }, last);
+}
+
+function renderWxNext(w) {
+  const box = document.getElementById('wxNext');
+  if (!box) return;
+
+  const ok = w && typeof w.t2max === 'number' && typeof w.t2min === 'number';
+  box.hidden = !ok;
+  if (!ok) return;
+
+  const info = typeof w.code2 === 'number' ? wxInfo(w.code2) : null;
+  document.getElementById('wxNextDesc').textContent = info ? info.ico + ' ' + info.label : '';
+
+  const hi = Math.round(w.t2max) + CFG.weather.unit;
+  const lo = Math.round(w.t2min) + CFG.weather.unit;
+  document.getElementById('wxNextTemp').textContent = tpl(T.wxNextTemp, { hi: hi, lo: lo });
+
+  const lv = wxOutfitLevel(w.t2min);
+  document.getElementById('wxOutfitName').textContent = lv.name;
+
+  const rows = [
+    [T.wxOutfitTop, lv.top],
+    [T.wxOutfitBottom, lv.bottom],
+    [T.wxOutfitShoes, lv.shoes],
+    [T.wxOutfitExtra, lv.extra]
+  ];
+  document.getElementById('wxOutfitRows').innerHTML = rows.map(function (r) {
+    return '<div class="wx-row">' +
+      '<span class="wx-row-k">' + esc(r[0]) + '</span>' +
+      '<span class="wx-row-v">' + esc(r[1]) + '</span>' +
+    '</div>';
+  }).join('');
+
+  const O = CFG.outfit;
+  const tips = [];
+  if (lv.tip) tips.push(lv.tip);
+  if (typeof w.pop2 === 'number' && w.pop2 >= O.rainPop) {
+    tips.push(tpl(T.wxOutfitTipRain, { p: Math.round(w.pop2) }));
+  }
+  if (w.t2max - w.t2min >= O.diffC) {
+    tips.push(tpl(T.wxOutfitTipDiff, { hi: hi, lo: lo }));
+  }
+  if (typeof w.uv2 === 'number' && w.uv2 >= O.uvHigh) {
+    tips.push(tpl(T.wxOutfitTipUv, { uv: Math.round(w.uv2) }));
+  }
+  document.getElementById('wxOutfitTips').innerHTML = tips.slice(0, 3).map(function (t) {
+    return '<li>' + esc(t) + '</li>';
+  }).join('');
+
+  document.getElementById('wxChar').innerHTML = wxCharSvg(lv, w);
+}
+
+/* Q 版小人：短袖/长袖/外套/羽绒靠档位换，冷天加围巾帽子，热天出太阳，下雨飘雨点 */
+function wxCharSvg(lv, w) {
+  const C = CFG.outfit.char;
+  const i = lv.idx;
+  const hot = i >= 6;
+  const short = i >= 5;
+  const scarf = i <= 2;
+  const hat = i <= 1;
+  const rain = typeof w.pop2 === 'number' && w.pop2 >= CFG.outfit.rainPop;
+
+  const body = i <= 2 ? C.coatDeep : (i === 3 ? C.coat : C.top);
+  const thick = i <= 2;                  // 羽绒/棉服：身体和袖子都宽一圈
+  const armColor = short ? C.skin : body;
+  const edge = 'rgba(90,80,130,0.14)';
+  const p = [];
+
+  p.push('<svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg">');
+
+  if (rain) {
+    p.push('<g stroke="' + C.umbrella + '" stroke-width="2.2" stroke-linecap="round">' +
+      '<line x1="82" y1="10" x2="77" y2="21"/>' +
+      '<line x1="91" y1="15" x2="86" y2="26"/>' +
+      '<line x1="72" y1="15" x2="68" y2="25"/></g>');
+  }
+  if (hot) {
+    p.push('<circle cx="84" cy="16" r="6" fill="#ffc94d"/>' +
+      '<g stroke="#ffc94d" stroke-width="1.8" stroke-linecap="round">' +
+      '<line x1="84" y1="5" x2="84" y2="8"/>' +
+      '<line x1="84" y1="24" x2="84" y2="27"/>' +
+      '<line x1="73" y1="16" x2="76" y2="16"/>' +
+      '<line x1="92" y1="16" x2="95" y2="16"/></g>');
+  }
+
+  // 腿：冷天长裤，热天短裤 + 小腿 + 白袜
+  if (short) {
+    p.push('<rect x="43" y="100" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
+    p.push('<rect x="51" y="100" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
+    p.push('<rect x="42.5" y="114" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
+    p.push('<rect x="50.5" y="114" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
+  } else {
+    p.push('<rect x="43" y="92" width="6.4" height="24" rx="3.2" fill="' + C.pantsLite + '"/>');
+    p.push('<rect x="50.6" y="92" width="6.4" height="24" rx="3.2" fill="' + C.pantsLite + '"/>');
+  }
+
+  // 鞋
+  p.push('<ellipse cx="45" cy="122" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
+  p.push('<ellipse cx="55" cy="122" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
+
+  // 裤子：裤腰 + 两条裤腿
+  p.push('<rect x="39" y="84" width="22" height="14" rx="6" fill="' + C.pants + '"/>');
+  if (short) {
+    p.push('<rect x="42.5" y="94" width="7" height="9" rx="3.4" fill="' + C.pants + '"/>');
+    p.push('<rect x="50.5" y="94" width="7" height="9" rx="3.4" fill="' + C.pants + '"/>');
+  }
+
+  // 手臂（先画，压在身体后面）；短袖直接露手臂，只有肩头一小截是袖子
+  const armX = thick ? 24.5 : 26;
+  const armW = thick ? 8.5 : 7.5;
+  p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="30" rx="' + (armW / 2) + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
+  p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="30" rx="' + (armW / 2) + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
+  if (short) {
+    p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="11" rx="' + (armW / 2) + '" fill="' + body + '"/>');
+    p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="11" rx="' + (armW / 2) + '" fill="' + body + '"/>');
+  }
+  p.push('<circle cx="' + (armX + armW / 2) + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
+  p.push('<circle cx="' + (69 - armW / 2) + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
+
+  // 上衣：羽绒/棉服宽一圈，薄衣收一点
+  p.push(thick
+    ? '<path d="M31 57 Q50 47 69 57 L72 90 Q50 97 28 90 Z" fill="' + body + '" stroke="' + edge + '" stroke-width="1"/>'
+    : '<path d="M33 57 Q50 49 67 57 L69 90 Q50 95 31 90 Z" fill="' + body + '" stroke="' + edge + '" stroke-width="1"/>');
+
+  // 围巾
+  if (scarf) {
+    p.push('<rect x="34" y="50" width="32" height="9" rx="4.5" fill="' + C.scarf + '"/>');
+    p.push('<rect x="37" y="56" width="7.5" height="13" rx="3.6" fill="' + C.scarf + '"/>');
+  }
+
+  // 头：先发后脸，圆脸被头发包住上沿
+  p.push('<circle cx="50" cy="30" r="19.5" fill="' + C.hair + '"/>');
+  p.push('<path d="M50 10 q4 -6 9 -7" stroke="' + C.hair + '" stroke-width="2.2" fill="none" stroke-linecap="round"/>');
+  p.push('<ellipse cx="50" cy="36" rx="16.5" ry="14.5" fill="' + C.skin + '"/>');
+  // 两侧垂发
+  p.push('<rect x="30" y="28" width="7" height="20" rx="3.5" fill="' + C.hair + '"/>');
+  p.push('<rect x="63" y="28" width="7" height="20" rx="3.5" fill="' + C.hair + '"/>');
+
+  // 眼睛、高光、腮红、嘴
+  p.push('<ellipse cx="43.5" cy="35" rx="2.6" ry="3.3" fill="' + C.eye + '"/>');
+  p.push('<ellipse cx="56.5" cy="35" rx="2.6" ry="3.3" fill="' + C.eye + '"/>');
+  p.push('<circle cx="44.6" cy="33.6" r="1" fill="#fff"/>');
+  p.push('<circle cx="57.6" cy="33.6" r="1" fill="#fff"/>');
+  p.push('<ellipse cx="38" cy="41" rx="3.6" ry="2.3" fill="' + C.cheek + '"/>');
+  p.push('<ellipse cx="62" cy="41" rx="3.6" ry="2.3" fill="' + C.cheek + '"/>');
+  p.push('<path d="M47.4 41.4 Q50 44 52.6 41.4" stroke="#c1617f" stroke-width="1.5" fill="none" stroke-linecap="round"/>');
+
+  // 帽子
+  if (hat) {
+    p.push('<path d="M31 22 Q34 5 50 5 Q66 5 69 22 Z" fill="' + C.hat + '"/>');
+    p.push('<rect x="28" y="19" width="44" height="6.5" rx="3.2" fill="' + C.hat + '"/>');
+    p.push('<circle cx="50" cy="6" r="4" fill="' + C.hat + '"/>');
+  }
+
+  p.push('</svg>');
+  return p.join('');
 }
 
 /* 有值才显示这张卡，缺哪项就少哪张，不显示 "--" */
@@ -3337,8 +3583,8 @@ function loadWeather(force) {
     const lon = g ? g.lon : G.lon;
     const url = G.api + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
       '&current=temperature_2m,weather_code' +
-      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max' +
-      '&forecast_days=1&timezone=' + encodeURIComponent(G.timezone);
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max' +
+      '&forecast_days=2&timezone=' + encodeURIComponent(G.timezone);
 
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, G.timeoutMs) : 0;
@@ -3350,10 +3596,12 @@ function loadWeather(force) {
         if (!cur || typeof cur.temperature_2m !== 'number') return;
 
         const daily = (j && j.daily) || {};
-        const first = function (k) {
+        const pick = function (k, i) {
           const arr = daily[k];
-          return Array.isArray(arr) && typeof arr[0] === 'number' ? arr[0] : null;
+          return Array.isArray(arr) && typeof arr[i] === 'number' ? arr[i] : null;
         };
+        const first = function (k) { return pick(k, 0); };
+        const second = function (k) { return pick(k, 1); };
 
         const w = {
           temp: cur.temperature_2m,
@@ -3362,6 +3610,12 @@ function loadWeather(force) {
           tmin: first('temperature_2m_min'),
           pop: first('precipitation_probability_max'),
           uv: first('uv_index_max'),
+          // 明天：穿衣只看最低温（早上出门），最高温用来判断要不要提醒穿脱
+          code2: second('weather_code'),
+          t2max: second('temperature_2m_max'),
+          t2min: second('temperature_2m_min'),
+          pop2: second('precipitation_probability_max'),
+          uv2: second('uv_index_max'),
           place: g ? '' : G.place,
           at: Date.now()
         };
