@@ -856,6 +856,8 @@
 
   .form-actions { display: flex; gap: 10px; margin-top: 14px; }
 
+  .form-actions button[hidden] { display: none; }
+
   .form-actions button {
     flex: 1;
     padding: 12px 0;
@@ -1851,8 +1853,7 @@ function endFocus(silent) {
   pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name);
   state.focus = null;
   saveState();
-  if (silent) closeStudyForm();     // 换去做别的事，就收起来
-  else idleStudyPanel();            // 一轮正常结束，回到默认展开的空面板
+  idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
   if (!silent) toast(T.toastStudyEnd);
 }
 
@@ -1879,13 +1880,12 @@ const CHIPS = CFG.chips;
 let recog = null;
 let recogTimer = null;
 
-/* 学习区默认展开：空闲时就是一个「说 / 写要做什么」的面板 */
+/* 学习区永久展开：表单一直留在卡里，没有收起状态 */
 function openStudyForm(listen) {
   const form = document.getElementById('studyForm');
   if (!form) return;
 
-  form.hidden = false;
-  document.getElementById('studyArea').classList.add('open');
+  form.hidden = false;                 // 兜底：旧版本可能留下了 hidden
   syncStudyBtns();
   document.getElementById('nameHint').textContent = T.nameHintIdle;
 
@@ -1895,14 +1895,10 @@ function openStudyForm(listen) {
   }
 }
 
+/* 只收掉麦克风和识别候选，表单本身不收起 */
 function closeStudyForm() {
-  const form = document.getElementById('studyForm');
-  if (!form || form.hidden) return;
   stopRecog();
   resetOcr();
-  form.hidden = true;
-  const area = document.getElementById('studyArea');
-  if (area) area.classList.remove('open');
 }
 
 /* 两个按钮在「还没开始」和「已经在计时」时含义不同，标签跟着换 */
@@ -1913,12 +1909,9 @@ function syncStudyBtns() {
 
   const running = !!state.focus;
   ok.textContent = running ? T.nameDone : T.confirm;
-  skip.textContent = running ? T.skip : T.collapse;
-}
-
-function studyFormOpen() {
-  const form = document.getElementById('studyForm');
-  return !!form && !form.hidden;
+  // 面板不再折叠，空闲时没有「跳过」这回事，直接藏起来
+  skip.textContent = T.skip;
+  skip.hidden = !running;
 }
 
 /* 多行输入框跟着内容长高，最多长到 4 行左右 */
@@ -1954,12 +1947,9 @@ function onStudyOk() {
   else onActClick('study');
 }
 
-/* 次按钮：没开始就收起面板，已经开始就跳过命名 */
+/* 次按钮：已经在计时就跳过命名（面板常驻，空闲时这个按钮是隐藏的） */
 function onStudySkip() {
-  if (!state.focus) {
-    closeStudyForm();
-    return;
-  }
+  if (!state.focus) return;
   const el = document.getElementById('nameInput');
   if (el) el.value = '';
   confirmName();
@@ -2202,9 +2192,8 @@ function initStudyForm() {
     photoInput.value = '';           // 允许连续拍同一张
   });
 
-  // 空闲时默认展开；如果进来时正有一轮在跑，就只留折叠的主卡
-  if (state.focus) closeStudyForm();
-  else idleStudyPanel();
+  // 学习面板常驻：初始化就是展开的空面板
+  idleStudyPanel();
 }
 
 /* ===================== 今日 tab：在校学习内容 + 考试 + 练习册和卷子 ===================== */
