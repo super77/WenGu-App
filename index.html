@@ -537,6 +537,61 @@
 
   .note-deduct { color: #c2410c; background: #fff1dc; }
 
+  /* ===== 错题：一条一块，弄懂了变浅 ===== */
+  .mistake {
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .mistake-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mistake-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .mistake.fixed .mistake-title {
+    color: var(--sub);
+    text-decoration: line-through;
+  }
+
+  .mistake-flag {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-family: inherit;
+    font-weight: 600;
+    color: #b26a00;
+    background: #fff1dc;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .mistake-flag.on {
+    color: #1b7f4d;
+    background: #dff5e7;
+  }
+
+  .mistake-why,
+  .mistake-fix {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--sub);
+    overflow-wrap: anywhere;
+  }
+
+  .mistake-fix { color: #1b7f4d; }
+
   /* ===== 扣分表 ===== */
   .deduct-list { list-style: none; margin-top: 12px; }
 
@@ -1604,6 +1659,25 @@
       <ul class="note-list" id="examList"></ul>
 
       <div class="sec-head">
+        <span class="sec-title" data-s="text.mistakeSec"></span>
+        <button class="sec-add" id="mistakeAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+      </div>
+      <ul class="note-list" id="mistakeList"></ul>
+
+      <form class="note-form" id="mistakeForm" hidden>
+        <span class="note-form-tip" data-s="text.mistakeTitlePh"></span>
+        <input class="note-input" id="mistakeTitle" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.mistakeTitlePh">
+        <div class="note-chips" id="mistakeChips"></div>
+        <input class="note-input" id="mistakeSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.hwSubjectPh">
+        <input class="note-input" id="mistakeWhy" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.mistakeWhyPh">
+        <input class="note-input" id="mistakeFix" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.mistakeFixPh">
+        <div class="form-actions">
+          <button class="btn-skip" id="mistakeCancel" type="button" data-s="text.noteCancel"></button>
+          <button class="btn-ok" id="mistakeSave" type="submit" data-s="text.noteSave"></button>
+        </div>
+      </form>
+
+      <div class="sec-head">
         <span class="sec-title" data-s="text.todayPapers"></span>
         <button class="sec-add" type="button" data-note="paper" data-s-attr="aria-label" data-s="text.noteAdd"></button>
       </div>
@@ -1981,7 +2055,7 @@ function normalizeHomeworks(list) {
 }
 
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [] };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [] };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -1993,7 +2067,8 @@ function loadState() {
       focus: normalizeFocus(safeGet(data, 'focus', null)),
       paused: normalizePaused(safeGet(data, 'paused', null)),
       notes: normalizeNotes(safeGet(data, 'notes', [])),
-      homework: normalizeHomeworks(safeGet(data, 'homework', []))
+      homework: normalizeHomeworks(safeGet(data, 'homework', [])),
+      mistakes: normalizeMistakes(safeGet(data, 'mistakes', []))
     };
   } catch (e) {
     console.warn(T.logLoadFailed, e);
@@ -3501,6 +3576,136 @@ function renderNoteList(type) {
   }).join('');
 }
 
+/* ---------- 错题与犯错：一道题一条 ---------- */
+function normalizeMistake(m) {
+  if (!m || typeof m !== 'object') return null;
+  const title = safeStr(m.title, '').trim();
+  const at = safeNum(m.at, 0);
+  if (!title || at <= 0) return null;
+  return {
+    id: safeNum(m.id, at),
+    title: title,
+    subject: safeStr(m.subject, ''),
+    why: safeStr(m.why, ''),
+    fix: safeStr(m.fix, ''),
+    fixed: !!m.fixed,
+    at: at
+  };
+}
+
+function normalizeMistakes(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (m) {
+    const one = normalizeMistake(m);
+    if (one) out.push(one);
+  });
+  return out;
+}
+
+function renderMistakes() {
+  const ul = document.getElementById('mistakeList');
+  if (!ul) return;
+
+  const items = state.mistakes.slice().sort(function (a, b) { return b.at - a.at; });
+  if (!items.length) {
+    ul.innerHTML = '<li class="note-empty">' + esc(T.mistakeEmpty) + '</li>';
+    return;
+  }
+
+  ul.innerHTML = items.map(function (m) {
+    const subject = m.subject || T.mistakeNoSubject;
+    return '<li class="mistake' + (m.fixed ? ' fixed' : '') + '">' +
+      '<div class="mistake-row">' +
+        '<span class="mistake-title">' + esc(m.title) + '</span>' +
+        '<span class="note-extra">' + esc(subject) + '</span>' +
+        '<button class="mistake-flag' + (m.fixed ? ' on' : '') + '" type="button" data-m-fix="' + m.id + '">' +
+          esc(m.fixed ? T.mistakeFixed : T.mistakeTodo) +
+        '</button>' +
+        '<button class="note-del" type="button" data-m-del="' + m.id + '" aria-label="' + esc(T.mistakeDel) + '">×</button>' +
+      '</div>' +
+      (m.why ? '<span class="mistake-why">' + esc(m.why) + '</span>' : '') +
+      (m.fix ? '<span class="mistake-fix">' + esc(m.fix) + '</span>' : '') +
+    '</li>';
+  }).join('');
+}
+
+function openMistakeForm() {
+  const form = document.getElementById('mistakeForm');
+  if (!form) return;
+  form.hidden = false;
+  ['mistakeTitle', 'mistakeSubject', 'mistakeWhy', 'mistakeFix'].forEach(function (id) {
+    document.getElementById(id).value = '';
+  });
+  const box = document.getElementById('mistakeChips');
+  if (box && !box.childElementCount && CFG.schoolSubjects) {
+    buildNoteChips(CFG.schoolSubjects, document.getElementById('mistakeSubject'), box);
+  }
+  document.getElementById('mistakeTitle').focus();
+}
+
+function closeMistakeForm() {
+  const form = document.getElementById('mistakeForm');
+  if (form) form.hidden = true;
+}
+
+function saveMistake() {
+  const title = document.getElementById('mistakeTitle').value.trim();
+  if (!title) {
+    document.getElementById('mistakeTitle').focus();
+    return;
+  }
+
+  const now = Date.now();
+  state.mistakes.push({
+    id: now,
+    title: title,
+    subject: document.getElementById('mistakeSubject').value.trim(),
+    why: document.getElementById('mistakeWhy').value.trim(),
+    fix: document.getElementById('mistakeFix').value.trim(),
+    fixed: false,
+    at: now
+  });
+  saveState();
+  closeMistakeForm();
+  renderToday();
+  toast(T.mistakeAdded);
+}
+
+function initMistakes() {
+  const add = document.getElementById('mistakeAdd');
+  const form = document.getElementById('mistakeForm');
+  if (!add || !form) return;
+
+  add.addEventListener('click', openMistakeForm);
+  document.getElementById('mistakeCancel').addEventListener('click', closeMistakeForm);
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveMistake();
+  });
+
+  document.getElementById('mistakeList').addEventListener('click', function (e) {
+    const fixBtn = e.target.closest('[data-m-fix]');
+    if (fixBtn) {
+      const id = Number(fixBtn.dataset.mFix);
+      const one = state.mistakes.filter(function (m) { return m.id === id; })[0];
+      if (!one) return;
+      one.fixed = !one.fixed;
+      saveState();
+      renderToday();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-m-del]');
+    if (delBtn) {
+      const id = Number(delBtn.dataset.mDel);
+      state.mistakes = state.mistakes.filter(function (m) { return m.id !== id; });
+      saveState();
+      renderToday();
+    }
+  });
+}
+
 /* ---------- 扣分表：一张卷子扣在哪几处 ---------- */
 let deductNoteId = 0;
 
@@ -3744,6 +3949,7 @@ function renderToday() {
 
   document.getElementById('todayDigest').textContent = digest;
   renderHomework();
+  renderMistakes();
   renderNoteList('study');
   renderNoteList('exam');
   renderNoteList('paper');
@@ -4183,6 +4389,7 @@ function init() {
   renderAll();
   initStudyForm();
   initHomework();
+  initMistakes();
   initDeduct();
   initRecDialog();
   ticker = setInterval(tick, CFG.timing.tickMs);
