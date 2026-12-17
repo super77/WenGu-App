@@ -579,19 +579,51 @@
 
   .cur-sum { font-size: 11px; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
 
+  /* 二层：今天学过的各项，当前这项在最上面，其余按最近学的倒序 */
   .cur-lv2 {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    max-width: 100%;
     margin-top: 10px;
-    padding: 7px 12px;
+    padding: 8px 12px;
     background: rgba(255, 255, 255, 0.16);
     border-radius: 14px;
   }
 
-  .cur-task { font-size: 14px; font-weight: 700; color: #fff; }
+  .cur-lv2[hidden] { display: none; }
+
+  .cur-task-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 3px 0;
+  }
+
+  .cur-task-row.on {
+    margin: 0 -6px;
+    padding: 3px 6px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 9px;
+  }
+
+  .cur-task-name {
+    flex: 0 0 auto;
+    min-width: 3.6em;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .cur-task-parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.84);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cur-part { white-space: nowrap; }
+
+  .cur-part.on { color: #fff; font-weight: 700; }
 
   .cur-tag { font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
 
@@ -622,25 +654,6 @@
   .cur-stop[hidden] { display: none; }
 
   .cur-stop:active { transform: scale(0.95); }
-
-  .cur-rows {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    max-width: 100%;
-    margin-top: 8px;
-    padding: 0 4px;
-  }
-
-  .cur-rows:empty { display: none; }
-
-  .cur-row {
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.8);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cur-row.on { color: #fff; font-weight: 700; }
 
   /* 按钮网格：学习一整行，其余 6 个迷你按钮并排一行 */
   .grid {
@@ -2736,12 +2749,9 @@
         </span>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
-      <div class="cur-lv2" id="curLv2">
-        <span class="cur-task" id="curWhat"></span>
-        <span class="cur-round" id="curRound"></span>
-        <span class="cur-total" id="curTotal"></span>
+      <div class="cur-lv2" id="curLv2" hidden>
+        <div class="cur-task-list" id="curTasks"></div>
       </div>
-      <div class="cur-rows" id="curRows"></div>
     </section>
 
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
@@ -4512,43 +4522,53 @@ function renderCurStatus(rounds, todaySec) {
       : '';
   }
 
-  /* 第二层：正在学的那一项 */
-  let name = f ? (f.name || '') : '';
-  if (!name) {
-    const past = todayRecords().filter(function (r) { return r.key === 'study' && r.name; });
-    if (past.length) name = past[past.length - 1].name;   // 空闲时留最后学的那项
+  /* 第二层：每一项今天学了几次、每次多久。当前这项在最上面，其余按最近学的倒序 */
+  const now = Date.now();
+  const groups = {};
+  const order = [];
+
+  recordsOfDay(todayKey()).forEach(function (r) {
+    if (r.key !== 'study') return;
+    const label = (r.name || '').trim() || T.partNoName;
+    if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
+    groups[label].runs.push({ start: r.start, sec: r.seconds });
+  });
+
+  // 正在学的这一段算「这一项」的最新一次
+  if (f && f.phase === 'work') {
+    const label = (f.name || '').trim() || T.partNoName;
+    if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
+    groups[label].runs.push({
+      start: f.start, sec: Math.max(0, Math.floor((now - f.start) / 1000)), live: true
+    });
   }
-  const runs = name ? taskRuns(name) : [];
 
-  let what;
-  if (f) {
-    if (f.phase === 'break') what = name ? name + ' · ' + T.curRest : T.curRest;
-    else what = f.name || T.partNoName;
-  } else {
-    what = act ? act.label : (list.length ? T.curIdlePast : T.curIdle);
+  const tasks = order.map(function (k) {
+    const g = groups[k];
+    g.runs.sort(function (a, b) { return a.start - b.start; });
+    g.last = g.runs.length ? g.runs[g.runs.length - 1].start : 0;
+    return g;
+  }).sort(function (a, b) { return b.last - a.last; });   // 最近学的排前面
+
+  const lv2 = document.getElementById('curLv2');
+  const tasksBox = document.getElementById('curTasks');
+  if (lv2 && tasksBox) {
+    lv2.hidden = !tasks.length;
+    tasksBox.innerHTML = tasks.slice(0, 8).map(function (g) {
+      // 次数从 1 数，最近的这一次排最前
+      const parts = g.runs.slice().reverse().slice(0, 4).map(function (r, idx) {
+        const n = g.runs.length - idx;
+        const dur = r.live ? fmtClock(r.sec) : fmtDur(r.sec);
+        return '<span class="cur-part' + (r.live ? ' on' : '') + '">' +
+          esc(tpl(T.curRoundItem, { n: n, dur: dur })) + '</span>';
+      }).join('');
+
+      return '<div class="cur-task-row' + (g.runs[g.runs.length - 1].live ? ' on' : '') + '">' +
+        '<span class="cur-task-name">' + esc(g.name) + '</span>' +
+        '<span class="cur-task-parts">' + parts + '</span>' +
+      '</div>';
+    }).join('');
   }
-  document.getElementById('curWhat').textContent = what;
-
-  // 次数与时长都按「这一项」算，不跟整天学习总量混在一起
-  document.getElementById('curRound').textContent = runs.length
-    ? tpl(T.curRound, { n: runs.length })
-    : '';
-
-  const live = runs.filter(function (r) { return r.live; })[0];
-  const taskSec = runs.reduce(function (s, r) { return s + r.sec; }, 0);
-  document.getElementById('curTotal').textContent = live
-    ? fmtClock(live.sec)                    // 正在学：本次时长，跟着秒走
-    : (runs.length ? fmtDur(taskSec) : ''); // 没在学：这一项今天累计
-
-  // 下面只列已经学完的各次，正在学的这一段只在上面的条里显示，不重复
-  const done = [];
-  runs.forEach(function (r, i) { if (!r.live) done.push({ n: i + 1, r: r }); });
-
-  document.getElementById('curRows').innerHTML = done.map(function (it) {
-    return '<span class="cur-row">' +
-      esc(tpl(T.curRoundItem, { n: it.n, dur: fmtDur(it.r.sec) })) +
-    '</span>';
-  }).join('');
 
   const stop = document.getElementById('curStop');
   if (stop) stop.hidden = !f;           // 只有真在计时才给停止
@@ -4573,8 +4593,7 @@ function taskRuns(name, now) {
   if (f && f.phase === 'work' && (f.name || '').trim() === key) {
     out.push({ start: f.start, sec: Math.max(0, Math.floor((at - f.start) / 1000)), live: true });
   }
-  return out;
-}
+  return out;}
 
 function renderButtons() {
   const list = todayRecords();
