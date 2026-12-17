@@ -749,6 +749,10 @@
   .study-area .study-ico { width: 38px; height: 38px; }
   .study-area .parent { margin-top: 10px; padding-top: 8px; }
 
+  /* 输入、拍照、语音搬进家长区：贴住家长面板顶部，不再占学习卡的正面 */
+  .parent-body .study-row { margin-top: 0; margin-bottom: 8px; }
+  .parent-body .study-hint { margin-top: 0; margin-bottom: 8px; }
+
   .study-area.act.wide .name { color: var(--ink); }
 
   .study-area.act.active {
@@ -3742,13 +3746,6 @@ function buildStudyArea(a) {
         '<span class="est-label" data-s="text.estLabel"></span>' +
         '<div class="est-opts" id="estOpts"></div>' +
       '</div>' +
-      '<div class="study-row">' +
-        '<textarea class="form-input study-input" id="nameInput" rows="1" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
-        '<button class="study-ico" id="photoBtn" type="button" data-s-attr="aria-label" data-s="text.photoBtn">📷</button>' +
-        '<button class="study-ico" id="micBtn" type="button" hidden data-s-attr="aria-label" data-s="text.micBtn">🎤</button>' +
-        '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
-      '</div>' +
-      '<span class="study-hint" id="nameHint"></span>' +
       '<div class="parent" id="parent">' +
         '<button class="parent-head" id="parentToggle" type="button" aria-expanded="false" aria-controls="parentBody">' +
           '<span class="parent-title" data-s="text.parentPanel"></span>' +
@@ -3756,6 +3753,13 @@ function buildStudyArea(a) {
           '<span class="parent-arrow" aria-hidden="true">⌄</span>' +
         '</button>' +
         '<div class="parent-body" id="parentBody" hidden>' +
+          '<div class="study-row">' +
+            '<textarea class="form-input study-input" id="nameInput" rows="1" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
+            '<button class="study-ico" id="photoBtn" type="button" data-s-attr="aria-label" data-s="text.photoBtn">📷</button>' +
+            '<button class="study-ico" id="micBtn" type="button" hidden data-s-attr="aria-label" data-s="text.micBtn">🎤</button>' +
+            '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
+          '</div>' +
+          '<span class="study-hint" id="nameHint"></span>' +
           '<div class="habit-grid" id="habitGrid"></div>' +
           '<div class="cut-row">' +
             '<input class="cut-input" id="cutMin" type="number" min="1" max="600" step="1" inputmode="numeric" data-s-attr="placeholder" data-s="text.cutMinPh">' +
@@ -4724,6 +4728,7 @@ function renderButtons() {
       // 这里只留卡片的选中态和预计时长回填
       btn.classList.toggle('active', !!state.focus);
       btn.classList.toggle('breaking', !!(state.focus && state.focus.phase === 'break'));
+      syncStudyBtns();                  // 卡头按钮：没学「确定」，在学「完成」
       if (state.focus && typeof state.focus.est === 'number' && state.focus.est !== estDraft) {
         estDraft = state.focus.est;
       }
@@ -5943,6 +5948,9 @@ function estValue() {
 let estDraft = 0;
 let estDelegated = false;
 
+/* 卡面上选中的任务（一次只选一个），点「确定」才真正开始 */
+let draftName = '';
+
 /* 按钮上的分钟数（data-min 是字符串，safeNum 只认数字，这里直接用 Number） */
 function estMinOf(el) {
   const n = Number(el.getAttribute('data-min'));
@@ -5994,12 +6002,12 @@ function syncEstOpts() {
   });
 }
 
-/* 开始一次学习：只记开始时间，学多久由自己决定 */
-function startFocus() {
-  estDraft = 0;                       // 新任务默认不选预计时长
+/* 开始一次学习：名字和预计时长由卡面上选好的带进来 */
+function startFocus(name) {
+  const nm = String(name || '').slice(0, CFG.ocr.nameMax);
   state.focus = {
-    phase: 'work', start: Date.now(), name: '',
-    sess: sessionsToday() + 1, habits: {}, est: 0, estHit: false
+    phase: 'work', start: Date.now(), name: nm,
+    sess: sessionsToday() + 1, habits: {}, est: estDraft || 0, estHit: false
   };
   saveState();
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
@@ -6231,14 +6239,26 @@ function submittedNames() {
   return set;
 }
 
+/* 任务备选：一次只选一个。点一下只选中，不开始 —— 开始交给「确定」 */
 function onChipClick(t) {
+  draftName = draftName === t ? '' : t;
+
   const input = document.getElementById('nameInput');
-  if (!input) return;
-  const cur = input.value.trim();
-  input.value = cur && cur !== t ? cur + '\n' + t : t;   // 多行就一行一件事
-  autoGrow(input);
-  document.getElementById('nameHint').textContent = T.chosen;
+  if (input) { input.value = ''; autoGrow(input); }   // 选预设就把家长手写的清掉，避免两个名字打架
   stopRecog();
+  syncChips();
+
+  const hint = document.getElementById('nameHint');
+  if (hint) hint.textContent = draftName ? T.chosen : T.nameHintIdle;
+}
+
+/* 选中的那一个高亮，其余都不亮 */
+function syncChips() {
+  const box = document.getElementById('chips');
+  if (!box) return;
+  Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (b) {
+    b.classList.toggle('on', b.textContent.trim() === draftName);
+  });
 }
 
 function renderChips() {
@@ -6257,7 +6277,7 @@ function renderChips() {
   list.forEach(function (t) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'chip';
+    b.className = 'chip' + (t === draftName ? ' on' : '');
     b.textContent = t;
     b.addEventListener('click', function () { onChipClick(t); });
     box.appendChild(b);
@@ -6289,7 +6309,7 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 主按钮：没开始就开一轮，已经开始就把名字定下来 */
+/* 主按钮：空闲时显示「确定」，学习中显示「完成」 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
   if (!ok) return;
@@ -6321,14 +6341,31 @@ function idleStudyPanel() {
   resetNameInput();
   resetOcr();
   estDraft = 0;
+  draftName = '';
+  syncChips();
   syncEstOpts();
   openStudyForm();
 }
 
-/* 主按钮：没开始就开一轮，已经开始就把名字定下来 */
+/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，已经在学就是「完成」 */
 function onStudyOk() {
-  if (state.focus) confirmName();
-  else onActClick('study');
+  const f = state.focus;
+
+  if (f && f.phase === 'work') {
+    const typed = nameValue().slice(0, CFG.ocr.nameMax);
+    if (typed && typed !== f.name) { askSwitch(f.name, typed); return; }   // 家长手写了别的：换任务
+    endFocus();
+    return;
+  }
+  if (f) { endFocus(); return; }        // 休息中，按一下就收尾
+
+  const typed = nameValue().slice(0, CFG.ocr.nameMax);
+  const name = typed || draftName;
+  if (!name) {
+    toast(T.nameHintPick);              // 什么都没选：提示一句，不动计时
+    return;
+  }
+  startFocus(name);
 }
 
 function startRecog() {
@@ -6609,6 +6646,9 @@ function renderOcrChips(tags) {
     b.textContent = t;
     b.addEventListener('click', function () {
       input.value = t.slice(0, CFG.ocr.nameMax);
+      autoGrow(input);
+      draftName = '';                    // 手写/识别出来的名字优先，预设不再高亮
+      syncChips();
       document.getElementById('nameHint').textContent = T.chosen;
     });
     box.appendChild(b);
