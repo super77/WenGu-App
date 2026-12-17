@@ -269,10 +269,12 @@
   .wx-next-desc { font-size: 13px; color: #5a6b8c; }
   .wx-next-temp { margin-left: auto; font-size: 13px; font-weight: 700; color: #4a5a7a; }
 
-  .wx-outfit { display: flex; align-items: center; gap: 12px; }
+  .wx-outfit { display: flex; align-items: flex-start; gap: 12px; }
 
   .wx-char { flex: 0 0 86px; width: 86px; }
   .wx-char svg { display: block; width: 100%; height: auto; }
+
+  .wx-outfit-body { flex: 1 1 auto; min-width: 0; }
 
   .wx-outfit-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .wx-outfit-title { font-size: 11px; color: var(--sub); }
@@ -290,17 +292,17 @@
   .wx-outfit-tips li { font-size: 11.5px; line-height: 1.45; color: #6b7c9c; }
 
   .wx-outfit-rows {
-    margin-top: 11px;
+    margin-top: 9px;
     display: flex;
     flex-direction: column;
     gap: 5px;
   }
 
-  .wx-row { display: flex; align-items: center; gap: 7px; font-size: 12.5px; line-height: 1.45; }
+  .wx-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.45; }
   .wx-row-ico {
-    flex: 0 0 32px;
-    width: 32px;
-    height: 32px;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
     padding: 1px;
     border-radius: 8px;
     background: #f7f4fd;
@@ -308,7 +310,7 @@
   }
   .wx-row-ico svg { display: block; width: 100%; height: 100%; }
   .wx-row-ico:empty { background: none; box-shadow: none; }
-  .wx-row-k { flex: 0 0 32px; color: var(--sub); }
+  .wx-row-k { flex: 0 0 28px; color: var(--sub); }
   .wx-row-v { flex: 1 1 auto; color: var(--ink); }
 
   /* 孩子视图：收起家长记录面板与删除入口，界面只留能看能学的 */
@@ -2443,13 +2445,15 @@
         </div>
         <div class="wx-outfit">
           <div class="wx-char" id="wxChar" aria-hidden="true"></div>
-          <div class="wx-outfit-head">
-            <span class="wx-outfit-title" data-s="text.wxOutfitTitle"></span>
-            <span class="wx-outfit-name" id="wxOutfitName"></span>
-            <ul class="wx-outfit-tips" id="wxOutfitTips"></ul>
+          <div class="wx-outfit-body">
+            <div class="wx-outfit-head">
+              <span class="wx-outfit-title" data-s="text.wxOutfitTitle"></span>
+              <span class="wx-outfit-name" id="wxOutfitName"></span>
+              <ul class="wx-outfit-tips" id="wxOutfitTips"></ul>
+            </div>
+            <div class="wx-outfit-rows" id="wxOutfitRows"></div>
           </div>
         </div>
-        <div class="wx-outfit-rows" id="wxOutfitRows"></div>
       </div>
 
       <ul class="wx-hints" id="wxHints"></ul>
