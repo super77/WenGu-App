@@ -1787,7 +1787,20 @@
     cursor: pointer;
   }
 
-  .study-toggle .texts { flex: 1 1 auto; min-width: 0; }
+  /* 学习卡头部：「学习」和「第几次」排一行，次数写在名字后面 */
+  .study-toggle .texts {
+    flex: 1 1 auto;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .study-toggle .sub {
+    max-width: none;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
 
   /* 计时后面的「休息 / 继续学习」 */
   .study-rest {
@@ -4433,6 +4446,7 @@ function renderAll() {
   renderToday();
   renderCalendar();
   renderDayView();
+  renderChips();
 }
 
 // 每秒只刷新计时相关的部分，列表不重建（避免滚动被打断）
@@ -5615,6 +5629,57 @@ function toast(msg) {
 /* ===================== 学习命名：语音识别 + 手动兜底 ===================== */
 const CHIPS = CFG.chips;
 
+/* 备选任务：先用今天记的作业，作业还没记就用默认那几项 */
+function chipPool() {
+  const hw = state.homework
+    .filter(function (h) { return dayKey(h.at) === todayKey() && h.status !== 'done'; })
+    .map(function (h) { return h.title; })
+    .filter(Boolean);
+  return hw.length ? hw : CHIPS;
+}
+
+/* 已经交卷的任务：交过卷就不再放回备选，没交卷的还留着接着做 */
+function submittedNames() {
+  const set = {};
+  todayRecords().forEach(function (r) {
+    if (r.key === 'study' && r.submitted === true && r.name) set[r.name] = true;
+  });
+  return set;
+}
+
+function onChipClick(t) {
+  const input = document.getElementById('nameInput');
+  if (!input) return;
+  const cur = input.value.trim();
+  input.value = cur && cur !== t ? cur + '\n' + t : t;   // 多行就一行一件事
+  autoGrow(input);
+  document.getElementById('nameHint').textContent = T.chosen;
+  stopRecog();
+}
+
+function renderChips() {
+  const box = document.getElementById('chips');
+  if (!box) return;
+
+  const done = submittedNames();
+  const list = [];
+  chipPool().forEach(function (raw) {
+    const t = String(raw || '').trim();
+    if (!t || done[t] || list.indexOf(t) >= 0) return;
+    list.push(t);
+  });
+
+  box.innerHTML = '';
+  list.forEach(function (t) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = t;
+    b.addEventListener('click', function () { onChipClick(t); });
+    box.appendChild(b);
+  });
+}
+
 let recog = null;
 let recogTimer = null;
 let recogBase = '';
@@ -5628,6 +5693,7 @@ function openStudyForm() {
   if (!form) return;
 
   form.hidden = false;                 // 兜底：旧版本可能留下了 hidden
+  renderChips();                       // 作业改了、任务交卷了，备选跟着变
   syncStudyBtns();
   syncMicBtn();
   document.getElementById('nameHint').textContent = T.nameHintIdle;
@@ -6010,23 +6076,9 @@ function resetOcr() {
 }
 
 function initStudyForm() {
-  const chips = document.getElementById('chips');
   const input = document.getElementById('nameInput');
 
-  CHIPS.forEach(function (t) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip';
-    b.textContent = t;
-    b.addEventListener('click', function () {
-      const cur = input.value.trim();
-      input.value = cur && cur !== t ? cur + '\n' + t : t;   // 多行就一行一件事
-      autoGrow(input);
-      document.getElementById('nameHint').textContent = T.chosen;
-      stopRecog();
-    });
-    chips.appendChild(b);
-  });
+  renderChips();
 
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
   document.getElementById('nameSkip').addEventListener('click', onStudySkip);
