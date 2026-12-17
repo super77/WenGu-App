@@ -7138,6 +7138,7 @@ function openReport() {
   reportCanvas = cv;
   document.getElementById('reportImg').src = cv.toDataURL(R.mime);
   document.getElementById('report').classList.add('open');
+  mailOnReport();
 }
 
 function closeReport() {
@@ -7349,6 +7350,13 @@ function mailAutoCheck() {
   sendMail(false);
 }
 
+/* 点「生成日报」时顺带发一封：今天已经发过就不再发，避免一天收两封 */
+function mailOnReport() {
+  const c = mailConf();
+  if (!mailReady(c) || c.lastDay === todayKey()) return;
+  sendMail(false);
+}
+
 function fillMailState() {
   const box = document.getElementById('mailState');
   if (!box) return;
@@ -7406,7 +7414,7 @@ function initMail() {
   });
 
   setTimeout(mailAutoCheck, 4000);
-  setInterval(mailAutoCheck, 10 * 60 * 1000);
+  setInterval(mailAutoCheck, 60 * 1000);
 }
 
 function exportAllData() {
