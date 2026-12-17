@@ -359,6 +359,56 @@
   .hw-tip-text { flex: 1 1 auto; }
   .hw-tip-arrow { font-size: 15px; opacity: 0.55; }
 
+  /* 昨晚没生成日报：顶部一条，补发已做，只问一句要不要看昨天 */
+  .catchup {
+    position: fixed;
+    left: 50%;
+    bottom: 84px;
+    z-index: 90;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    max-width: min(560px, 92vw);
+    padding: 11px 13px;
+    transform: translateX(-50%);
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--accent-ink);
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 10px 26px rgba(120, 110, 160, 0.22), inset 0 0 0 1.5px var(--accent-tint);
+  }
+
+  .catchup.open { display: flex; }
+  .catchup-text { flex: 1 1 auto; }
+
+  .catchup-btn {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    font: inherit;
+    font-weight: 700;
+    color: #fff;
+    background: var(--accent);
+    border: 0;
+    border-radius: 11px;
+    cursor: pointer;
+  }
+
+  .catchup-x {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    font: inherit;
+    font-size: 15px;
+    color: var(--sub);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  body.view-kid .catchup { display: none !important; }
+
   /* 家长密码输入框：4 位数字，字大、居中、好按 */
   .pin-input {
     display: block;
@@ -2539,6 +2589,13 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- ===== 昨天没生成日报：补发过一封，这里只问要不要看昨天 ===== -->
+<div class="catchup" id="catchUp" role="status">
+  <span class="catchup-text" id="catchUpText"></span>
+  <button class="catchup-btn" id="catchUpGo" type="button" data-s="text.catchUpGo"></button>
+  <button class="catchup-x" id="catchUpClose" type="button" aria-label="×">×</button>
+</div>
+
 <!-- ===== 确认弹窗：如厕结束前必须过这一关 ===== -->
 <div class="dialog" id="washDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.washAsk">
   <div class="dialog-card">
@@ -2667,10 +2724,6 @@
     <input class="note-input" id="mailService" type="text" maxlength="60" placeholder="Service ID">
     <input class="note-input" id="mailTemplate" type="text" maxlength="60" placeholder="Template ID">
     <input class="note-input" id="mailKey" type="text" maxlength="80" placeholder="Public Key">
-    <label class="rec-field">
-      <span data-s="text.mailHour"></span>
-      <input class="note-input" id="mailHour" type="number" min="0" max="23" step="1">
-    </label>
     <span class="dialog-tip" id="mailState"></span>
     <div class="dialog-actions">
       <button class="btn-skip" id="mailTest" type="button" data-s="text.mailSendNow"></button>
@@ -7207,6 +7260,7 @@ const MAIL_KEY = CFG.storage.mail;
 const MAIL_SDK = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js';
 let mailSdk = null;
 let mailBusy = false;
+let catchUpDay = '';
 
 function readMail() {
   try {
@@ -7308,13 +7362,13 @@ function loadMailSdk() {
 }
 
 /* manual=true 是点「现在发一份」，成功失败都提示；自动发只记状态不打搅 */
-function sendMail(manual) {
+function sendMail(manual, dayArg) {
   const c = mailConf();
   if (!mailReady(c)) { if (manual) toast(T.mailNeedConf); return; }
   if (mailBusy) return;
   mailBusy = true;
 
-  const k = todayKey();
+  const k = dayArg || todayKey();
   const payload = {
     to_email: c.to,
     subject: tpl(T.mailSubject, { date: k }),
@@ -7342,19 +7396,53 @@ function sendMail(manual) {
   });
 }
 
-/* 每天只在到点时发一次；页面没开就等下次打开补发 */
-function mailAutoCheck() {
-  const c = mailConf();
-  if (!mailReady(c) || c.lastDay === todayKey()) return;
-  if (new Date().getHours() < c.hour) return;
-  sendMail(false);
+/* 点「生成日报」就把当天这份发出去 */
+function mailOnReport() {
+  sendMail(false, todayKey());
 }
 
-/* 点「生成日报」时顺带发一封：今天已经发过就不再发，避免一天收两封 */
-function mailOnReport() {
+/* 第二天打开时：昨天整晚都没生成日报，就把昨天那份补发，并问一句要不要看 */
+function mailCatchUp() {
+  if (isKid()) return;
   const c = mailConf();
-  if (!mailReady(c) || c.lastDay === todayKey()) return;
-  sendMail(false);
+  const yKey = dayKey(Date.now() - 86400000);
+  if (!c.lastDay) return;                 // 从没发过，第一次不打扰
+  if (c.lastDay === yKey) return;         // 昨天发过了
+  if (c.lastDay === todayKey()) return;    // 今天已经发过
+  if (!dayHasData(yKey)) return;          // 昨天本来就没数据
+  if (mailReady(c)) sendMail(false, yKey);
+  showCatchUp(yKey);
+}
+
+function dayHasData(k) {
+  if (state.records.some(function (r) { return dayKey(r.start) === k; })) return true;
+  if (state.school.some(function (s) { return dayKey(s.at) === k; })) return true;
+  if (state.notes.some(function (n) { return dayKey(n.at) === k; })) return true;
+  return false;
+}
+
+function showCatchUp(k) {
+  catchUpDay = k;
+  const box = document.getElementById('catchUp');
+  if (!box) return;
+  document.getElementById('catchUpText').textContent = tpl(T.catchUpTip, { date: k });
+  box.classList.add('open');
+}
+
+function hideCatchUp() {
+  const box = document.getElementById('catchUp');
+  if (box) box.classList.remove('open');
+}
+
+/* 点「看昨天」：记录页切到昨天那天 */
+function goCatchUpDay() {
+  if (!catchUpDay) return;
+  dayPick = catchUpDay;
+  const inp = document.getElementById('dayInput');
+  if (inp) inp.value = catchUpDay;
+  setTab('records');
+  renderDayView();
+  hideCatchUp();
 }
 
 function fillMailState() {
@@ -7371,7 +7459,6 @@ function openMailDialog() {
   document.getElementById('mailService').value = c.serviceId;
   document.getElementById('mailTemplate').value = c.templateId;
   document.getElementById('mailKey').value = c.key;
-  document.getElementById('mailHour').value = String(c.hour);
   fillMailState();
   document.getElementById('mailDialog').classList.add('open');
 }
@@ -7381,8 +7468,6 @@ function closeMailDialog() {
 }
 
 function saveMailConf() {
-  const hourRaw = Number(document.getElementById('mailHour').value);
-  const hour = isFinite(hourRaw) ? Math.min(23, Math.max(0, Math.round(hourRaw))) : 20;
   const old = readMail() || {};
 
   writeMail({
@@ -7390,7 +7475,7 @@ function saveMailConf() {
     serviceId: document.getElementById('mailService').value.trim(),
     templateId: document.getElementById('mailTemplate').value.trim(),
     key: document.getElementById('mailKey').value.trim(),
-    hour: hour,
+    hour: Math.min(23, Math.max(0, safeNum(old.hour, 20))),
     lastDay: safeStr(old.lastDay, ''),
     lastAt: safeNum(old.lastAt, 0)
   });
@@ -7401,6 +7486,11 @@ function saveMailConf() {
 function initMail() {
   const btn = document.getElementById('mailBtn');
   if (btn) btn.addEventListener('click', openMailDialog);
+
+  const goBtn = document.getElementById('catchUpGo');
+  if (goBtn) goBtn.addEventListener('click', goCatchUpDay);
+  const xBtn = document.getElementById('catchUpClose');
+  if (xBtn) xBtn.addEventListener('click', hideCatchUp);
 
   const dlg = document.getElementById('mailDialog');
   if (!dlg) return;
@@ -7413,8 +7503,7 @@ function initMail() {
     sendMail(true);
   });
 
-  setTimeout(mailAutoCheck, 4000);
-  setInterval(mailAutoCheck, 60 * 1000);
+  setTimeout(mailCatchUp, 4000);
 }
 
 function exportAllData() {
