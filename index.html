@@ -1120,6 +1120,18 @@
   </div>
 </div>
 
+<!-- ===== 通用二选一弹窗：学习换任务时问「交卷 / 检查」 ===== -->
+<div class="dialog" id="askDialog" role="dialog" aria-modal="true">
+  <div class="dialog-card">
+    <span class="dialog-title" id="askTitle"></span>
+    <span class="dialog-tip" id="askTip"></span>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="askNo" type="button"></button>
+      <button class="btn-ok" id="askYes" type="button"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 学习日报：图片形式，方便发微信 ===== -->
 <div class="report" id="report">
   <div class="report-body">
@@ -1244,7 +1256,7 @@ function normalizeRecord(r) {
   const end = safeNum(r.end, start);
   if (!key || start <= 0) return null;
   const seconds = safeNum(r.seconds, Math.max(0, Math.round((end - start) / 1000)));
-  return {
+  const rec = {
     id: safeNum(r.id, end),
     key: key,
     start: start,
@@ -1252,6 +1264,14 @@ function normalizeRecord(r) {
     seconds: seconds,
     name: safeStr(r.name, '')
   };
+  // 老版本没有、以后还会加的小标记（交卷、检查……）：有就原样留着，不丢
+  Object.keys(r).forEach(function (k) {
+    if (k in rec || k === 'name') return;
+    const v = r[k];
+    if (v === null || typeof v === 'object' || typeof v === 'function') return;
+    rec[k] = v;
+  });
+  return rec;
 }
 
 function normalizeRecords(list) {
@@ -1381,11 +1401,16 @@ function sumBy(records, key) {
 }
 
 /* ===================== 记录写入 ===================== */
-function pushRecord(key, start, end, name) {
+function pushRecord(key, start, end, name, extra) {
   const seconds = Math.round((end - start) / 1000);
   if (seconds < CFG.timing.minRecordSec) return;   // 太碎的片段不记，避免刷屏
   const rec = { id: end, key: key, start: start, end: end, seconds: seconds };
   if (name) rec.name = name;
+  if (extra) {
+    Object.keys(extra).forEach(function (k) {
+      if (extra[k] !== undefined) rec[k] = extra[k];
+    });
+  }
   state.records.push(rec);
 }
 
@@ -1853,6 +1878,27 @@ function washGuard(skip, next) {
   return true;
 }
 
+/* ---------- 通用二选一弹窗：resolve(true) 是「是」，false 是「否」 ---------- */
+let askResolve = null;
+
+function ask(title, tip, yesText, noText) {
+  return new Promise(function (resolve) {
+    askResolve = resolve;
+    document.getElementById('askTitle').textContent = title;
+    document.getElementById('askTip').textContent = tip || '';
+    document.getElementById('askYes').textContent = yesText;
+    document.getElementById('askNo').textContent = noText;
+    document.getElementById('askDialog').classList.add('open');
+  });
+}
+
+function closeAsk(ok) {
+  document.getElementById('askDialog').classList.remove('open');
+  const resolve = askResolve;
+  askResolve = null;
+  if (resolve) resolve(ok);
+}
+
 function onActClick(key, skipWash) {
   if (washGuard(skipWash, function () { onActClick(key, true); })) return;
 
@@ -2109,6 +2155,14 @@ function stopRecog() {
 
 function confirmName() {
   const v = nameValue().slice(0, CFG.ocr.nameMax);
+  const f = state.focus;
+
+  // 已经在学一项，又写了另一项：先问交卷，再问检查，两步都过才切换
+  if (f && f.phase === 'work' && f.name && v && v !== f.name) {
+    askSwitch(f.name, v);
+    return;
+  }
+
   if (state.focus) {
     state.focus.name = v;
     saveState();
@@ -2116,6 +2170,33 @@ function confirmName() {
   closeStudyForm();
   resetNameInput();
   renderAll();
+}
+
+/* ---------- 换学习任务：是否交卷 → 是否检查 ---------- */
+async function askSwitch(fromName, toName) {
+  const submitted = await ask(tpl(T.askSubmit, { name: fromName }), T.askSubmitTip, T.askYes, T.askNo);
+  if (!submitted) {
+    toast(T.toastKeepGoing);   // 没交卷：留在原来这项
+    return;
+  }
+
+  const checked = await ask(T.askCheck, T.askCheckTip, T.askYes, T.askNo);
+  switchStudy(toName, checked);
+}
+
+/* 封存上一段、立刻开始下一段：学习次数不增，只换名字 */
+function switchStudy(name, checked) {
+  const f = state.focus;
+  if (!f) return;
+
+  const now = Date.now();
+  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked });
+  state.focus = { phase: 'work', start: now, name: name };
+  saveState();
+  resetNameInput();
+  closeStudyForm();
+  renderAll();
+  toast(tpl(T.toastSwitch, { name: name, round: studyTimesToday() }));
 }
 
 /* ---------- 作业拍照 → OCR → 候选标签 ---------- */
@@ -2690,6 +2771,10 @@ function init() {
   // 如厕洗手确认
   document.getElementById('washYes').addEventListener('click', function () { closeWash(true); });
   document.getElementById('washNo').addEventListener('click', function () { closeWash(false); });
+
+  // 换任务时的「交卷 / 检查」询问
+  document.getElementById('askYes').addEventListener('click', function () { closeAsk(true); });
+  document.getElementById('askNo').addEventListener('click', function () { closeAsk(false); });
 
   // 学习日报
   document.getElementById('reportBtn').addEventListener('click', openReport);
