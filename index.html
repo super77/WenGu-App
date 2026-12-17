@@ -598,6 +598,19 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .rec-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: #b26a00;
+    background: #fff1dc;
+    border-radius: 6px;
+    vertical-align: 1px;
+  }
+
   .rec-dur {
     flex: 0 0 auto;
     padding: 5px 11px;
@@ -857,6 +870,118 @@
   .form-actions { display: flex; gap: 10px; margin-top: 14px; }
 
   .form-actions button[hidden] { display: none; }
+
+  /* ===== 家长记录：默认折叠，只有学习计时中能用 ===== */
+  .parent {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .parent-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 0;
+    background: none;
+    border: none;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--sub);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .parent-title { font-weight: 600; }
+
+  .parent-lock { font-size: 11px; color: var(--empty, #cfc9de); }
+
+  .parent-arrow {
+    margin-left: auto;
+    font-size: 13px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+  }
+
+  .parent.open .parent-arrow { transform: rotate(180deg); }
+
+  .parent-body { padding-top: 10px; }
+
+  .parent-body[hidden] { display: none; }
+
+  .habit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .habit {
+    position: relative;
+    padding: 9px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .habit.has {
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border-color: #ffd0e4;
+  }
+
+  .habit:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  .habit-count {
+    float: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cut-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .cut-input {
+    flex: 0 0 96px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    outline: none;
+  }
+
+  .cut-input:focus { border-color: var(--accent2); background: #ffffff; }
+
+  .cut-input.cut-memo { flex: 1 1 auto; min-width: 0; }
+
+  .cut-unit { font-size: 11px; color: var(--sub); white-space: nowrap; }
+
+  .cut-btn {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--accent2, #7b5cff), var(--accent, #ff4d8d));
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .cut-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   .form-actions button {
     flex: 1;
@@ -1265,13 +1390,15 @@ function normalizeRecord(r) {
     seconds: seconds,
     name: safeStr(r.name, '')
   };
-  // 老版本没有、以后还会加的小标记（交卷、检查……）：有就原样留着，不丢
+  // 老版本没有、以后还会加的小标记（交卷、检查、打断……）：有就原样留着，不丢
   Object.keys(r).forEach(function (k) {
     if (k in rec || k === 'name') return;
     const v = r[k];
     if (v === null || typeof v === 'object' || typeof v === 'function') return;
     rec[k] = v;
   });
+  // 坏习惯计数是对象，单独兜一层
+  if (r.habits && typeof r.habits === 'object') rec.habits = normalizeHabits(r.habits);
   return rec;
 }
 
@@ -1290,6 +1417,17 @@ function normalizeRunning(r) {
   return { key: safeStr(r.key, ''), start: safeNum(r.start, Date.now()) };
 }
 
+/* 坏习惯计数：只留非负整数，缺省就是 0 */
+function normalizeHabits(h) {
+  const out = {};
+  if (!h || typeof h !== 'object') return out;
+  Object.keys(h).forEach(function (k) {
+    const n = Math.max(0, Math.floor(safeNum(h[k], 0)));
+    if (n > 0) out[k] = n;
+  });
+  return out;
+}
+
 function normalizeFocus(f) {
   if (!f || typeof f !== 'object') return null;
   const start = safeNum(f.start, 0);
@@ -1298,7 +1436,8 @@ function normalizeFocus(f) {
     phase: f.phase === 'break' ? 'break' : 'work',
     start: start,
     name: safeStr(f.name, ''),
-    sess: safeNum(f.sess, 0)          // 第几次学习；老数据没有，跑起来再补
+    sess: safeNum(f.sess, 0),         // 第几次学习；老数据没有，跑起来再补
+    habits: normalizeHabits(f.habits)
   };
 }
 
@@ -1507,6 +1646,22 @@ function buildStudyArea(a) {
       '<div class="form-actions">' +
         '<button class="btn-skip" id="nameSkip" type="button"></button>' +
         '<button class="btn-ok" id="nameOk" type="button"></button>' +
+      '</div>' +
+      '<div class="parent" id="parent">' +
+        '<button class="parent-head" id="parentToggle" type="button" aria-expanded="false" aria-controls="parentBody">' +
+          '<span class="parent-title" data-s="text.parentPanel"></span>' +
+          '<span class="parent-lock" id="parentLock"></span>' +
+          '<span class="parent-arrow" aria-hidden="true">⌄</span>' +
+        '</button>' +
+        '<div class="parent-body" id="parentBody" hidden>' +
+          '<div class="habit-grid" id="habitGrid"></div>' +
+          '<div class="cut-row">' +
+            '<input class="cut-input" id="cutMin" type="number" min="1" max="600" step="1" inputmode="numeric" data-s-attr="placeholder" data-s="text.cutMinPh">' +
+            '<span class="cut-unit" data-s="text.cutUnit"></span>' +
+            '<input class="cut-input cut-memo" id="cutMemo" type="text" maxlength="20" data-s-attr="placeholder" data-s="text.cutMemo">' +
+            '<button class="cut-btn" id="cutBtn" type="button" data-s="text.cutBtn"></button>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
     '</div>';
 
@@ -1752,6 +1907,8 @@ function renderButtons() {
       sub.textContent = sec > 0 ? tpl(T.subMini, { dur: fmtDur(sec) }) : '';
     }
   });
+
+  renderHabits();
 }
 
 /* 今日累计：放在记录卡标题下面，跟着记录一起看 */
@@ -1799,7 +1956,9 @@ function buildRecRow(r) {
   li.innerHTML =
     '<span class="rec-dot" style="background:' + a.main + '"></span>' +
     '<span class="rec-main">' +
-      '<span class="rec-name">' + esc(title) + '</span>' +
+      '<span class="rec-name">' + esc(title) +
+        (r.cut ? '<span class="rec-tag">' + esc(T.cutTag) + '</span>' : '') +
+      '</span>' +
       '<span class="rec-time">' + esc(span) + '</span>' +
     '</span>' +
     '<span class="rec-dur" style="color:' + a.main + ';background:' + (a.tint || CFG.palette.track) + '">' +
@@ -1974,7 +2133,7 @@ function onActClick(key, skipWash) {
 function pauseStudy() {
   const f = state.focus;
   if (!f) return;
-  pushRecord('study', f.start, Date.now(), f.name, { sess: f.sess, interrupted: true });
+  pushRecord('study', f.start, Date.now(), f.name, { sess: f.sess, interrupted: true, habits: f.habits });
   state.paused = { name: f.name, sess: f.sess };
   state.focus = null;
   saveState();
@@ -1989,7 +2148,7 @@ function stopRunning(silent) {
 
   // 刚才那趟是「上厕所打断学习」：回来自动接着学同一段
   if (ended.key === TOILET_KEY && state.paused) {
-    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess };
+    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {} };
     state.paused = null;
     saveState();
     toast(T.toastBackToStudy);
@@ -2028,7 +2187,7 @@ function countStudySegmentsToday() {
 
 /* 开始一次学习：只记开始时间，学多久由自己决定 */
 function startFocus() {
-  state.focus = { phase: 'work', start: Date.now(), name: '', sess: sessionsToday() + 1 };
+  state.focus = { phase: 'work', start: Date.now(), name: '', sess: sessionsToday() + 1, habits: {} };
   saveState();
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
@@ -2041,12 +2200,12 @@ function onRestClick() {
   const now = Date.now();
 
   if (f.phase === 'work') {
-    pushRecord('study', f.start, now, f.name, { sess: f.sess });
-    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess };
+    pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits });
+    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess, habits: {} };
     toast(T.toastRest);
   } else {
     pushRecord('break', f.start, now, '', { sess: f.sess });
-    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess };
+    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess, habits: {} };
     toast(tpl(T.toastResume, { round: studyTimesToday() }));
   }
 
@@ -2058,7 +2217,7 @@ function endFocus(silent) {
   if (!state.focus) return;
   const f = state.focus;
   const end = Date.now();
-  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess });
+  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess, habits: f.habits });
   state.focus = null;
   saveState();
   idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
@@ -2068,6 +2227,143 @@ function endFocus(silent) {
 /* 每秒刷新计时显示：不再自动切换，学多久、歇多久都由按钮决定 */
 function tick() {
   renderLive();
+}
+
+/* ===================== 家长记录面板：坏习惯 + 时段截取 ===================== */
+function parentUsable() {
+  return !!state.focus && state.focus.phase === 'work';
+}
+
+function buildHabits() {
+  const grid = document.getElementById('habitGrid');
+  if (!grid) return;
+
+  CFG.habits.forEach(function (h) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'habit';
+    btn.dataset.habit = h.key;
+    btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
+    bindHabitBtn(btn, h.key);
+    grid.appendChild(btn);
+  });
+
+  document.getElementById('parentToggle').addEventListener('click', function () {
+    const box = document.getElementById('parent');
+    const body = document.getElementById('parentBody');
+    const open = body.hidden;
+    body.hidden = !open;
+    box.classList.toggle('open', open);
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  document.getElementById('cutBtn').addEventListener('click', doCut);
+}
+
+/* 点一下 +1，长按 -1 */
+function bindHabitBtn(btn, key) {
+  let timer = null;
+  let longpressed = false;
+
+  const start = function () {
+    longpressed = false;
+    if (!parentUsable()) return;
+    timer = setTimeout(function () {
+      timer = null;
+      longpressed = true;
+      bumpHabit(key, -1);
+    }, CFG.timing.longPressMs);
+  };
+  const stop = function () {
+    if (timer) { clearTimeout(timer); timer = null; }
+  };
+
+  btn.addEventListener('pointerdown', start);
+  btn.addEventListener('pointerup', stop);
+  btn.addEventListener('pointerleave', stop);
+  btn.addEventListener('pointercancel', stop);
+  btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  btn.addEventListener('click', function () {
+    if (longpressed) { longpressed = false; return; }
+    bumpHabit(key, 1);
+  });
+}
+
+function bumpHabit(key, delta) {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+  if (!f.habits) f.habits = {};
+  const next = Math.max(0, (safeNum(f.habits[key], 0)) + delta);
+  if (next === 0) delete f.habits[key];
+  else f.habits[key] = next;
+  saveState();
+  renderHabits();
+}
+
+/* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */
+function renderHabits() {
+  const grid = document.getElementById('habitGrid');
+  if (!grid) return;
+
+  const f = state.focus;
+  const usable = !!f && f.phase === 'work';
+
+  grid.querySelectorAll('[data-habit]').forEach(function (btn) {
+    const n = (f && f.habits) ? safeNum(f.habits[btn.dataset.habit], 0) : 0;
+    btn.querySelector('[data-count]').textContent = n > 0 ? String(n) : '';
+    btn.classList.toggle('has', n > 0);
+    btn.disabled = !usable;
+  });
+
+  const cutBtn = document.getElementById('cutBtn');
+  if (cutBtn) cutBtn.disabled = !usable;
+
+  const lock = document.getElementById('parentLock');
+  if (lock) lock.textContent = usable ? '' : T.parentLocked;
+}
+
+/* 向前截一段，拆成玩耍；前段封存，接着重新计时 */
+async function doCut() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const minEl = document.getElementById('cutMin');
+  const memoEl = document.getElementById('cutMemo');
+  const mins = Number(minEl.value);
+
+  if (!mins || mins <= 0) {
+    toast(T.cutNeedMin);
+    return;
+  }
+
+  const now = Date.now();
+  const studied = now - f.start;
+  let cutMs = Math.round(mins * 60000);
+
+  if (cutMs >= studied) {
+    const all = await ask(tpl(T.cutTooLong, { dur: fmtDur(Math.round(studied / 1000)) }),
+                          T.cutTooLongTip, T.cutAll, T.cutCancel);
+    if (!all) return;
+    cutMs = studied;
+  }
+
+  const cutStart = now - cutMs;
+  const memo = memoEl.value.trim().slice(0, CFG.ocr.nameMax);
+
+  // 前面真正学到的部分留下来；整段都截走就不用留了
+  if (cutStart > f.start) {
+    pushRecord('study', f.start, cutStart, f.name, { sess: f.sess, habits: f.habits });
+  }
+  pushRecord('play', cutStart, now, memo, { cut: true });
+
+  state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess, habits: {} };
+  saveState();
+
+  minEl.value = '';
+  memoEl.value = '';
+  renderAll();
+  toast(tpl(T.toastCut, { dur: fmtDur(Math.round(cutMs / 1000)) }));
 }
 
 /* ===================== 提醒：声音 + 震动 + 提示条 ===================== */
@@ -2260,8 +2556,8 @@ function switchStudy(name, checked) {
   if (!f) return;
 
   const now = Date.now();
-  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked, sess: f.sess });
-  state.focus = { phase: 'work', start: now, name: name, sess: f.sess };
+  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked, sess: f.sess, habits: f.habits });
+  state.focus = { phase: 'work', start: now, name: name, sess: f.sess, habits: {} };
   saveState();
   resetNameInput();
   closeStudyForm();
@@ -2436,6 +2732,7 @@ function initStudyForm() {
   });
 
   // 学习面板常驻：初始化就是展开的空面板
+  buildHabits();
   idleStudyPanel();
 }
 
