@@ -894,7 +894,7 @@
     justify-content: start;
   }
 
-  /* 总览：一个学期一个区域块，块底色不同，格子本身颜色一律统一 */
+  /* 总览：一个学年一行，上学期在左、下学期在右，格子颜色一律统一 */
   .cal-all { --cal-dot: var(--cal-dot-base, 10px); }
 
   .cal-terms {
@@ -903,27 +903,21 @@
     gap: 4px;
   }
 
-  .cal-term {
+  .cal-term-row {
     display: flex;
-    align-items: flex-start;
-    gap: 5px;
-    padding: 5px 7px;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .cal-term {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 5px 6px;
     background: var(--tb, #f4f6fb);
     border-radius: 9px;
   }
 
-  /* 学期标签竖排在块左，不占高度 */
-  .cal-term-tag {
-    flex: 0 0 auto;
-    width: 21px;
-    font-size: 9px;
-    line-height: 1.5;
-    white-space: nowrap;
-    color: var(--sub);
-  }
-
   .cal-term-strip {
-    flex: 1 1 auto;
     display: grid;
     grid-template-columns: repeat(auto-fill, var(--cal-dot, 11px));
     gap: 1.5px;
@@ -3851,21 +3845,18 @@ function renderCalendar() {
         return calMonthRow(m, group[m], today, cfg.scores, cols, g);
       }).join('') + '</div>';
     } else {
-      // 一个学年拆成上/下两个学期，各成一个区域块，块底色深浅不同
+      // 一个学年一行：上学期在左、下学期在右，两块底色深浅不同
       const ranges = termRanges(cfg, year);
       const buckets = [[], []];
       days.forEach(function (k) { buckets[k <= ranges[0][1] ? 0 : 1].push(k); });
-      terms += buckets.map(function (ks, i) {
-        if (!ks.length) return '';
-        const tag = tpl(T.calTermTag, { g: g, t: i ? T.calTermDown : T.calTermUp });
-        const bg = calTint(color, i ? 0.26 : 0.11);
-        return '<div class="cal-term" style="--tb:' + bg + '">' +
-            '<span class="cal-term-tag">' + esc(tag) + '</span>' +
+      terms += '<div class="cal-term-row">' + buckets.map(function (ks, i) {
+        if (!ks.length) return '<div class="cal-term"></div>';
+        return '<div class="cal-term" style="--tb:' + calTint(color, i ? 0.26 : 0.11) + '">' +
             '<div class="cal-term-strip">' +
               ks.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('') +
             '</div>' +
           '</div>';
-      }).join('');
+      }).join('') + '</div>';
     }
 
     key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
