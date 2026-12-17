@@ -524,6 +524,113 @@
     border-top: 1px solid var(--line);
   }
 
+  /* ===== 作业：状态标签一点就往前推一格 ===== */
+  .hw-list { list-style: none; }
+
+  .hw {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .hw-status {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--sub);
+    background: #f4f1fb;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hw-status.s-doing {
+    color: #b26a00;
+    background: #fff1dc;
+  }
+
+  .hw-status.s-done {
+    color: #1b7f4d;
+    background: #dff5e7;
+  }
+
+  .hw-main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .hw-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .hw.s-done .hw-title {
+    color: var(--sub);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+  }
+
+  .hw-sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+
+  .hw-flag {
+    color: #c2410c;
+    font-weight: 600;
+  }
+
+  .hw-miss {
+    flex: 0 0 auto;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-family: inherit;
+    color: var(--sub);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hw-miss.on {
+    color: #c2410c;
+    background: #fff1dc;
+    border-color: #ffd9ad;
+  }
+
+  .hw-del {
+    flex: 0 0 auto;
+    padding: 0 2px;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--empty);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .hw-missing {
+    display: block;
+    padding: 8px 10px;
+    font-size: 12px;
+    color: #c2410c;
+    background: #fff6ea;
+    border-radius: 10px;
+  }
+
+  .hw-missing[hidden] { display: none; }
+
   .note-form {
     margin-top: 14px;
     padding: 12px;
@@ -1211,6 +1318,23 @@
       </div>
 
       <div class="sec-head">
+        <span class="sec-title" data-s="text.todayHomework"></span>
+        <button class="sec-add" id="hwAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+      </div>
+      <span class="hw-missing" id="hwMissing" hidden></span>
+      <ul class="hw-list" id="hwList"></ul>
+
+      <form class="note-form" id="hwForm" hidden>
+        <span class="note-form-tip" id="hwFormTip"></span>
+        <input class="note-input" id="hwTitle" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.hwTitlePh">
+        <input class="note-input" id="hwSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.hwSubjectPh">
+        <div class="form-actions">
+          <button class="btn-skip" id="hwCancel" type="button" data-s="text.noteCancel"></button>
+          <button class="btn-ok" id="hwSave" type="submit" data-s="text.noteSave"></button>
+        </div>
+      </form>
+
+      <div class="sec-head">
         <span class="sec-title" data-s="text.todayStudy"></span>
         <button class="sec-add" type="button" data-note="study" data-s-attr="aria-label" data-s="text.noteAdd"></button>
       </div>
@@ -1382,6 +1506,9 @@ function applyTheme() {
      running: { key, start } | null,                      // 普通活动，正向计时
      focus:   { phase:'work'|'break', start, name } | null   // 学习 / 休息，正向计时
    } */
+/* 作业状态只认这三档，循环往前推；要在 loadState 之前声明好 */
+const HW_STATUS = ['todo', 'doing', 'done'];
+
 let state = loadState();
 let ticker = null;
 
@@ -1505,8 +1632,36 @@ function normalizePaused(p) {
   };
 }
 
+/* 作业：老数据没有这条，缺省就是空列表；状态只认三个值 */
+function normalizeHomework(h) {
+  if (!h || typeof h !== 'object') return null;
+  const title = safeStr(h.title, '').trim();
+  const at = safeNum(h.at, 0);
+  if (!title || at <= 0) return null;
+  const status = HW_STATUS.indexOf(safeStr(h.status, 'todo')) >= 0 ? h.status : 'todo';
+  return {
+    id: safeNum(h.id, at),
+    title: title,
+    subject: safeStr(h.subject, ''),
+    status: status,
+    missing: !!h.missing,
+    at: at,
+    updated: safeNum(h.updated, at)
+  };
+}
+
+function normalizeHomeworks(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (h) {
+    const one = normalizeHomework(h);
+    if (one) out.push(one);
+  });
+  return out;
+}
+
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [] };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [] };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -1517,7 +1672,8 @@ function loadState() {
       running: normalizeRunning(safeGet(data, 'running', null)),
       focus: normalizeFocus(safeGet(data, 'focus', null)),
       paused: normalizePaused(safeGet(data, 'paused', null)),
-      notes: normalizeNotes(safeGet(data, 'notes', []))
+      notes: normalizeNotes(safeGet(data, 'notes', [])),
+      homework: normalizeHomeworks(safeGet(data, 'homework', []))
     };
   } catch (e) {
     console.warn(T.logLoadFailed, e);
@@ -2848,15 +3004,162 @@ function renderNoteList(type) {
   }).join('');
 }
 
+/* ---------- 作业：今天的清单，状态一路往右推 ---------- */
+function todayHomework() {
+  const k = todayKey();
+  return state.homework.filter(function (h) {
+    return dayKey(h.at) === k;
+  }).sort(function (a, b) { return a.at - b.at; });
+}
+
+function hwStatusText(status) {
+  if (status === 'doing') return T.hwStatusDoing;
+  if (status === 'done') return T.hwStatusDone;
+  return T.hwStatusTodo;
+}
+
+function renderHomework() {
+  const ul = document.getElementById('hwList');
+  const tip = document.getElementById('hwMissing');
+  if (!ul) return;
+
+  const items = todayHomework();
+  const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
+
+  if (tip) {
+    tip.hidden = missing.length === 0;
+    tip.textContent = tpl(T.hwMissingLine, { n: missing.length });
+  }
+
+  if (!items.length) {
+    ul.innerHTML = '<li class="note-empty">' + esc(T.hwEmpty) + '</li>';
+    return;
+  }
+
+  ul.innerHTML = items.map(function (h) {
+    const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
+
+    return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
+      '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
+        esc(hwStatusText(h.status)) +
+      '</button>' +
+      '<span class="hw-main">' +
+        '<span class="hw-title">' + esc(h.title) + '</span>' +
+        sub +
+      '</span>' +
+      '<button class="hw-miss' + (h.missing ? ' on' : '') + '" type="button" data-hw-miss="' + h.id + '" ' +
+        'aria-label="' + esc(h.missing ? T.hwNeedOff : T.hwNeedOn) + '">' + esc(T.hwNeed) + '</button>' +
+      '<button class="hw-del" type="button" data-hw-del="' + h.id + '" aria-label="' + esc(T.hwDel) + '">×</button>' +
+    '</li>';
+  }).join('');
+}
+
+function findHomework(id) {
+  return state.homework.filter(function (h) { return h.id === id; })[0] || null;
+}
+
+/* 未开始 → 在做 → 已完成 → 未开始，点一下推一格 */
+function cycleHomework(id) {
+  const h = findHomework(id);
+  if (!h) return;
+  const i = HW_STATUS.indexOf(h.status);
+  h.status = HW_STATUS[(i + 1) % HW_STATUS.length];
+  h.updated = Date.now();
+  saveState();
+  renderToday();
+  if (h.status === 'done') toast(T.hwDoneToast);
+}
+
+function toggleHomeworkMissing(id) {
+  const h = findHomework(id);
+  if (!h) return;
+  h.missing = !h.missing;
+  h.updated = Date.now();
+  saveState();
+  renderHomework();
+  toast(h.missing ? T.hwMissingToast : T.hwReadyToast);
+}
+
+function deleteHomework(id) {
+  state.homework = state.homework.filter(function (h) { return h.id !== id; });
+  saveState();
+  renderToday();
+}
+
+function openHwForm() {
+  const form = document.getElementById('hwForm');
+  if (!form) return;
+  form.hidden = false;
+  document.getElementById('hwFormTip').textContent = T.hwTip;
+  document.getElementById('hwTitle').value = '';
+  document.getElementById('hwSubject').value = '';
+  document.getElementById('hwTitle').focus();
+}
+
+function closeHwForm() {
+  const form = document.getElementById('hwForm');
+  if (form) form.hidden = true;
+}
+
+function saveHw() {
+  const title = document.getElementById('hwTitle').value.trim();
+  if (!title) {
+    document.getElementById('hwTitle').focus();
+    return;
+  }
+
+  const now = Date.now();
+  state.homework.push({
+    id: now,
+    title: title,
+    subject: document.getElementById('hwSubject').value.trim(),
+    status: 'todo',
+    missing: false,
+    at: now,
+    updated: now
+  });
+  saveState();
+  closeHwForm();
+  renderHomework();
+  renderToday();
+  toast(T.hwAdded);
+}
+
+function initHomework() {
+  const add = document.getElementById('hwAdd');
+  const form = document.getElementById('hwForm');
+  if (!add || !form) return;
+
+  add.addEventListener('click', openHwForm);
+  document.getElementById('hwCancel').addEventListener('click', closeHwForm);
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveHw();
+  });
+
+  document.getElementById('hwList').addEventListener('click', function (e) {
+    const status = e.target.closest('[data-hw-status]');
+    if (status) { cycleHomework(Number(status.dataset.hwStatus)); return; }
+
+    const miss = e.target.closest('[data-hw-miss]');
+    if (miss) { toggleHomeworkMissing(Number(miss.dataset.hwMiss)); return; }
+
+    const del = e.target.closest('[data-hw-del]');
+    if (del) { deleteHomework(Number(del.dataset.hwDel)); return; }
+  });
+}
+
 function renderToday() {
   const digest = tpl(T.todayDigest, {
     total: fmtDur(groupToday().total),
+    homework: todayHomework().filter(function (h) { return h.status !== 'done'; }).length,
     study: todayNotes('study').length,
     exams: todayNotes('exam').length,
     papers: todayNotes('paper').length
   });
 
   document.getElementById('todayDigest').textContent = digest;
+  renderHomework();
   renderNoteList('study');
   renderNoteList('exam');
   renderNoteList('paper');
@@ -3206,6 +3509,7 @@ function init() {
   setInterval(loadWeather, CFG.weather.pollMs);
   renderAll();
   initStudyForm();
+  initHomework();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
 
