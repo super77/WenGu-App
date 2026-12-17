@@ -1755,6 +1755,13 @@
 
   .note-input:focus { border-color: var(--accent2); }
 
+  /* 作业一次写多行：一行一项，写完一起入列 */
+  .hw-input {
+    min-height: 96px;
+    line-height: 1.55;
+    resize: vertical;
+  }
+
   .note-form .form-actions { margin-top: 4px; }
 
   /* 一条记录：左边点 + 名称/时间段，右边时长徽标（一眼看出用了多久） */
@@ -2911,7 +2918,7 @@
 
       <form class="note-form" id="hwForm" hidden>
         <span class="note-form-tip" id="hwFormTip"></span>
-        <input class="note-input" id="hwTitle" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.hwTitlePh">
+        <textarea class="note-input hw-input" id="hwTitle" rows="3" maxlength="600" data-s-attr="placeholder" data-s="text.hwTitlePh"></textarea>
         <input class="note-input" id="hwSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.hwSubjectPh">
         <div class="form-actions">
           <button class="btn-skip" id="hwCancel" type="button" data-s="text.noteCancel"></button>
@@ -7350,27 +7357,37 @@ function closeHwForm() {
 }
 
 function saveHw() {
-  const title = document.getElementById('hwTitle').value.trim();
-  if (!title) {
-    document.getElementById('hwTitle').focus();
+  const box = document.getElementById('hwTitle');
+  const lines = String(box.value || '').split(/\r?\n/).map(function (s) {
+    return s.trim();
+  }).filter(Boolean).slice(0, 30);
+
+  if (!lines.length) {
+    box.focus();
     return;
   }
 
+  const subject = document.getElementById('hwSubject').value.trim();
   const now = Date.now();
-  state.homework.push({
-    id: now,
-    title: title,
-    subject: document.getElementById('hwSubject').value.trim(),
-    status: 'todo',
-    missing: false,
-    at: now,
-    updated: now
+
+  // 一行一项：每条各自成一条作业，顺序按输入的顺序排
+  lines.forEach(function (title, i) {
+    state.homework.push({
+      id: now + i,
+      title: title.slice(0, 40),
+      subject: subject,
+      status: 'todo',
+      missing: false,
+      at: now + i,
+      updated: now
+    });
   });
+
   saveState();
   closeHwForm();
   renderHomework();
   renderToday();
-  toast(T.hwAdded);
+  toast(lines.length > 1 ? tpl(T.hwAddedN, { n: lines.length }) : T.hwAdded);
 }
 
 function initHomework() {
