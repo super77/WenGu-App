@@ -937,6 +937,41 @@
   /* 日历设置面板 */
   .cal-form { display: block; margin: 4px 0 10px; }
 
+  /* 设置弹窗分页：通用 + 一~六年级，只渲染当前页，弹窗不再一长条 */
+  .cal-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 14px 0 10px;
+    padding-bottom: 2px;
+  }
+
+  .cal-tab {
+    flex: 0 0 auto;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--sub);
+    background: #f4f2f8;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .cal-tab.on {
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    font-weight: 700;
+  }
+
+  .cal-pane {
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .cal-pane[hidden] { display: none; }
+
   .cal-form-tip {
     display: block;
     margin: 10px 0 4px;
@@ -955,7 +990,8 @@
   }
 
   .cal-row-label {
-    flex: 0 0 62px;
+    flex: 0 0 auto;
+    min-width: 62px;
     font-size: 12px;
     color: var(--sub);
   }
@@ -2175,37 +2211,45 @@
         <input class="note-input cal-num" id="calFirstYear" type="number" min="2010" max="2060" step="1" inputmode="numeric">
       </div>
 
-      <span class="cal-form-tip" data-s="text.calSetTerms"></span>
-      <div class="cal-row">
-        <span class="cal-row-label" data-s="text.calSetAutumn"></span>
-        <input class="note-input cal-md" id="calAutumnStart" type="text" maxlength="5" placeholder="09-01">
-        <span class="cal-dash">–</span>
-        <input class="note-input cal-md" id="calAutumnEnd" type="text" maxlength="5" placeholder="01-20">
-      </div>
-      <div class="cal-row">
-        <span class="cal-row-label" data-s="text.calSetSpring"></span>
-        <input class="note-input cal-md" id="calSpringStart" type="text" maxlength="5" placeholder="02-24">
-        <span class="cal-dash">–</span>
-        <input class="note-input cal-md" id="calSpringEnd" type="text" maxlength="5" placeholder="07-10">
+      <div class="cal-tabs" id="calTabs" role="tablist"></div>
+
+      <!-- 通用：学期默认模板 + 全校通用的手动放假/补课 -->
+      <div class="cal-pane" id="calPaneCommon">
+        <span class="cal-form-tip" data-s="text.calSetTerms"></span>
+        <div class="cal-row">
+          <span class="cal-row-label" data-s="text.calSetAutumn"></span>
+          <input class="note-input cal-md" id="calAutumnStart" type="text" maxlength="5" placeholder="09-01">
+          <span class="cal-dash">–</span>
+          <input class="note-input cal-md" id="calAutumnEnd" type="text" maxlength="5" placeholder="01-20">
+        </div>
+        <div class="cal-row">
+          <span class="cal-row-label" data-s="text.calSetSpring"></span>
+          <input class="note-input cal-md" id="calSpringStart" type="text" maxlength="5" placeholder="02-24">
+          <span class="cal-dash">–</span>
+          <input class="note-input cal-md" id="calSpringEnd" type="text" maxlength="5" placeholder="07-10">
+        </div>
+
+        <span class="cal-form-tip" data-s="text.calSetOff"></span>
+        <div class="cal-row">
+          <input class="note-input" id="calOffDate" type="date">
+          <button class="note-link" id="calOffAdd" type="button" data-s="text.calSetAdd"></button>
+        </div>
+        <div class="cal-tags" id="calOffList"></div>
+
+        <span class="cal-form-tip" data-s="text.calSetSchool"></span>
+        <div class="cal-row">
+          <input class="note-input" id="calSchoolDate" type="date">
+          <button class="note-link" id="calSchoolAdd" type="button" data-s="text.calSetAdd"></button>
+        </div>
+        <div class="cal-tags" id="calSchoolList"></div>
       </div>
 
-      <span class="cal-form-tip" data-s="text.calSetYears"></span>
-      <span class="cal-form-note" data-s="text.calSetYearHint"></span>
-      <div class="cal-years" id="calYears"></div>
-
-      <span class="cal-form-tip" data-s="text.calSetOff"></span>
-      <div class="cal-row">
-        <input class="note-input" id="calOffDate" type="date">
-        <button class="note-link" id="calOffAdd" type="button" data-s="text.calSetAdd"></button>
+      <!-- 单个年级：只显示这一学年的起止日期，改一个年级不会一行刷到屏幕外 -->
+      <div class="cal-pane" id="calPaneGrade" hidden>
+        <span class="cal-form-tip" id="calGradeNow"></span>
+        <span class="cal-form-note" data-s="text.calSetYearHint"></span>
+        <div class="cal-years" id="calYears"></div>
       </div>
-      <div class="cal-tags" id="calOffList"></div>
-
-      <span class="cal-form-tip" data-s="text.calSetSchool"></span>
-      <div class="cal-row">
-        <input class="note-input" id="calSchoolDate" type="date">
-        <button class="note-link" id="calSchoolAdd" type="button" data-s="text.calSetAdd"></button>
-      </div>
-      <div class="cal-tags" id="calSchoolList"></div>
     </div>
 
     <div class="dialog-actions">
@@ -3671,6 +3715,7 @@ function showCalDay(k) {
 
 /* ===================== 日历设置：入学年份、学期、按学年自定义、手动放假 ===================== */
 let calDraft = null;
+let calTab = 'common';
 
 function calYearRows(year, one) {
   const v = function (k) { return esc(one[k] || ''); };
@@ -3709,15 +3754,60 @@ function renderCalDraft() {
   const box = document.getElementById('calYears');
   if (!box) return;
 
-  const first = safeNum(document.getElementById('calFirstYear').value, CFG.calendar.firstYear);
+  const first = calFirstYearOf();
   const grades = CFG.calendar.grades;
-  let html = '';
-  for (let i = 0; i < grades; i += 1) {
-    const y = first + i;
-    html += calYearRows(y, calDraft.years[String(y)] || {});
+  const g = Math.min(grades, Math.max(1, safeNum(Number(calTab), 1)));
+  const y = first + g - 1;
+
+  const now = document.getElementById('calGradeNow');
+  if (now) {
+    now.textContent = tpl(T.calGradeLabel, { g: g }) + ' · ' +
+      tpl(T.calYearRange, { a: y, b: y + 1 });
   }
-  box.innerHTML = html;
+
+  box.innerHTML = calYearRows(y, calDraft.years[String(y)] || {});
   renderCalTags();
+}
+
+/* 一年级入学年份：以输入框当前值为准，改了年份不用先保存也能看到对应年级 */
+function calFirstYearOf() {
+  const inp = document.getElementById('calFirstYear');
+  const v = Number(inp && inp.value);
+  return isFinite(v) && v ? Math.min(2060, Math.max(2010, v)) : CFG.calendar.firstYear;
+}
+
+function calTabList() {
+  const list = [{ key: 'common', label: T.calSetTabCommon, name: T.calSetTabCommon }];
+  const shorts = CFG.calendar.gradeTabLabels || [];
+
+  for (let i = 1; i <= CFG.calendar.grades; i += 1) {
+    const name = tpl(T.calGradeLabel, { g: i });
+    list.push({ key: String(i), label: safeStr(shorts[i - 1], String(i)), name: name });
+  }
+  return list;
+}
+
+function renderCalTabs() {
+  const box = document.getElementById('calTabs');
+  if (!box) return;
+
+  box.innerHTML = calTabList().map(function (it) {
+    const on = it.key === calTab;
+    return '<button class="cal-tab' + (on ? ' on' : '') + '" type="button" role="tab" ' +
+      'data-cal-tab="' + it.key + '" aria-selected="' + (on ? 'true' : 'false') + '" ' +
+      'aria-label="' + esc(it.name) + '" title="' + esc(it.name) + '">' +
+      esc(it.label) + '</button>';
+  }).join('');
+}
+
+function showCalPane() {
+  const common = calTab === 'common';
+  const paneC = document.getElementById('calPaneCommon');
+  const paneG = document.getElementById('calPaneGrade');
+  if (paneC) paneC.hidden = !common;
+  if (paneG) paneG.hidden = common;
+  if (!common) renderCalDraft();
+  renderCalTabs();
 }
 
 function openCalSettings() {
@@ -3736,7 +3826,9 @@ function openCalSettings() {
   document.getElementById('calOffDate').value = '';
   document.getElementById('calSchoolDate').value = '';
 
-  renderCalDraft();
+  calTab = 'common';
+  renderCalTags();
+  showCalPane();
   document.getElementById('calDialog').classList.add('open');
 }
 
@@ -3760,9 +3852,10 @@ function saveCalSettings() {
     return;
   }
 
-  const firstYear = Math.min(2060, Math.max(2010, safeNum(document.getElementById('calFirstYear').value, CFG.calendar.firstYear)));
+  const firstYear = calFirstYearOf();
 
-  const years = {};
+  // 只渲染了当前年级的输入框，其余年级的改动都在 calDraft 里，合并着保存
+  const years = Object.assign({}, calDraft ? calDraft.years : {});
   document.querySelectorAll('#calYears [data-cal-year]').forEach(function (inp) {
     const y = inp.dataset.calYear;
     const k = inp.dataset.calK;
@@ -3772,10 +3865,17 @@ function saveCalSettings() {
     years[y][k] = v;
   });
 
+  // 改了入学年份后，超出这六个学年的旧年份数据就没用了，别留在存档里
+  const keep = {};
+  for (let i = 0; i < CFG.calendar.grades; i += 1) {
+    const key = String(firstYear + i);
+    if (years[key]) keep[key] = years[key];
+  }
+
   state.calendar = Object.assign({}, state.calendar, {
     firstYear: firstYear,
     terms: { autumn: { start: aS, end: aE }, spring: { start: sS, end: sE } },
-    years: years,
+    years: keep,
     offdays: calDraft ? calDraft.offdays.slice() : [],
     schooldays: calDraft ? calDraft.schooldays.slice() : []
   });
@@ -3795,7 +3895,14 @@ function initCalSettings() {
   document.getElementById('calCancel').addEventListener('click', closeCalSettings);
   document.getElementById('calApply').addEventListener('click', saveCalSettings);
 
-  document.getElementById('calFirstYear').addEventListener('change', renderCalDraft);
+  document.getElementById('calFirstYear').addEventListener('change', showCalPane);
+
+  document.getElementById('calTabs').addEventListener('click', function (e) {
+    const b = e.target.closest('[data-cal-tab]');
+    if (!b || !calDraft) return;
+    calTab = b.dataset.calTab;
+    showCalPane();
+  });
 
   document.getElementById('calYears').addEventListener('change', function (e) {
     const inp = e.target.closest('[data-cal-year]');
