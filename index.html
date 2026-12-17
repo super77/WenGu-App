@@ -4576,6 +4576,9 @@ const CHIPS = CFG.chips;
 
 let recog = null;
 let recogTimer = null;
+let recogBase = '';
+let recogFinal = '';
+let recogRunning = false;
 
 /* 学习区永久展开：表单一直留在卡里，没有收起状态 */
 function openStudyForm(listen) {
@@ -4656,48 +4659,25 @@ function onStudySkip() {
 
 function startRecog() {
   const hint = document.getElementById('nameHint');
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-  if (!SR) {
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
     hint.textContent = T.nameHintNoSrec;
+    return;
+  }
+  if (recogRunning) return;
+
+  if (!primeRecog()) {
+    hint.textContent = T.nameHintError;
     return;
   }
 
   try {
-    recog = new SR();
-    recog.lang = CFG.ocr.speechLang;
-    recog.interimResults = true;
-    recog.continuous = false;
-    recog.maxAlternatives = 1;
-
-    let finalText = '';
-    const base = (document.getElementById('nameInput').value || '').trim();
-
-    recog.onresult = function (e) {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalText += t;
-        else interim += t;
-      }
-      const heard = (finalText + interim).replace(/[。，、！？\s]+$/g, '');
-      const input = document.getElementById('nameInput');
-      input.value = (base ? base + '\n' : '') + heard.slice(0, CFG.ocr.nameMax);
-      autoGrow(input);
-      hint.textContent = T.nameHintHeard;
-    };
-
-    recog.onerror = function (ev) {
-      hint.textContent = (ev && ev.error === 'not-allowed')
-        ? T.nameHintDenied
-        : T.nameHintFail;
-    };
-
-    recog.onend = function () { recog = null; };
-
+    recogBase = (document.getElementById('nameInput').value || '').trim();
+    recogFinal = '';
     recog.start();
     hint.textContent = T.nameHintListening;
 
+    if (recogTimer) clearTimeout(recogTimer);
     // 说完还没停就自动收，避免一直占着麦克风
     recogTimer = setTimeout(function () {
       try { if (recog) recog.stop(); } catch (e) {}
@@ -4708,10 +4688,76 @@ function startRecog() {
   }
 }
 
+/* 建识别引擎：页面加载时预热一次，之后一直复用；start 才真正要麦克风 */
+function primeRecog() {
+  if (recog) return true;
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return false;
+
+  try {
+    const r = new SR();
+    r.lang = CFG.ocr.speechLang;
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+
+    r.onstart = function () { recogRunning = true; };
+
+    r.onresult = function (e) {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i += 1) {
+        const txt = e.results[i][0].transcript;
+        if (e.results[i].isFinal) recogFinal += txt;
+        else interim += txt;
+      }
+      const heard = (recogFinal + interim).replace(/[。，、！？\s]+$/g, '');
+      const input = document.getElementById('nameInput');
+      if (!input) return;
+      input.value = (recogBase ? recogBase + '\n' : '') + heard.slice(0, CFG.ocr.nameMax);
+      autoGrow(input);
+      const hint = document.getElementById('nameHint');
+      if (hint) hint.textContent = T.nameHintHeard;
+    };
+
+    r.onerror = function (ev) {
+      recogRunning = false;
+      const hint = document.getElementById('nameHint');
+      if (hint) {
+        hint.textContent = (ev && ev.error === 'not-allowed')
+          ? T.nameHintDenied
+          : T.nameHintFail;
+      }
+    };
+
+    r.onend = function () {
+      recogRunning = false;
+      if (recogTimer) { clearTimeout(recogTimer); recogTimer = null; }
+    };
+
+    recog = r;
+    return true;
+  } catch (e) {
+    recog = null;
+    return false;
+  }
+}
+
+/* 空闲时预热，不跟首屏渲染抢主线程 */
+function warmUpRecog() {
+  const run = function () { primeRecog(); };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 2000 });
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
 function stopRecog() {
   if (recogTimer) { clearTimeout(recogTimer); recogTimer = null; }
   try { if (recog) recog.stop(); } catch (e) {}
-  recog = null;
+  recogRunning = false;
+  // 实例留着复用，下次点麦克风直接 start，不再重新构造
 }
 
 function confirmName() {
@@ -5956,6 +6002,7 @@ function init() {
   initRecDialog();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
+  warmUpRecog();   // 首屏渲染完再预热语音识别，点麦克风时即时可用
 
   document.getElementById('exportBtn').addEventListener('click', exportBackup);
   initImport();
