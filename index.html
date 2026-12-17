@@ -7522,6 +7522,40 @@ function groupToday() {
   return { items: items, total: total };
 }
 
+/* ---------- 日报用的圆环：slices = [{sec, color}]，占比按秒算 ---------- */
+function drawDonut(ctx, cx, cy, r, hole, slices) {
+  const total = slices.reduce(function (s, x) { return s + x.sec; }, 0);
+
+  if (total <= 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = CFG.palette.empty;
+    ctx.fill();
+  } else {
+    let a0 = -Math.PI / 2;
+    slices.forEach(function (s) {
+      if (s.sec <= 0) return;
+      const a1 = a0 + (s.sec / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      a0 = a1;
+    });
+  }
+
+  if (hole > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, hole, 0, Math.PI * 2);
+    ctx.fillStyle = CFG.palette.white;
+    ctx.fill();
+  }
+
+  return total;
+}
+
 function buildReport() {
   const grouped = groupToday();
   const items = grouped.items;
@@ -7531,9 +7565,44 @@ function buildReport() {
     items.push({ label: T.reportEmpty, color: CFG.palette.empty, sec: 0 });
   }
 
+  const P = R.pie;
+  const D = P.donut;
+  const L = P.legend;
+
+  const studyItems = items.filter(function (it) { return it.study && it.sec > 0; });
+  const studySec = studyItems.reduce(function (s, it) { return s + it.sec; }, 0);
+  const otherSec = Math.max(0, total - studySec);
+
+  // 学习内容最多列 5 条，多出来的并成一行，免得饼图旁边挂一长串
+  const legendLimit = safeNum(L.maxRows, 5);
+  const legendItems = studyItems.slice(0, legendLimit);
+  if (studyItems.length > legendLimit) {
+    const rest = studyItems.slice(legendLimit);
+    legendItems.push({
+      label: tpl(T.reportMore, { n: rest.length }),
+      color: CFG.palette.empty,
+      sec: rest.reduce(function (s, it) { return s + it.sec; }, 0)
+    });
+  }
+
   const W = R.width;
-  const cardH = R.cardHeaderH + items.length * R.rowH + R.cardPadBottom;
-  const H = R.cardTop + cardH + R.footerSpace;
+  const gap = safeNum(P.gap, 28);
+  const inner = W - R.padX * 2;
+
+  // 三块：学习vs其他、学习内容、明细
+  const cardA = { top: R.cardTop, h: safeNum(P.cardAH, 360) };
+  const rowsB = Math.max(2, legendItems.length);
+  const spanB = (rowsB - 1) * L.rowH;
+  const cardB = {
+    top: cardA.top + cardA.h + gap,
+    h: Math.max(safeNum(P.cardBH, 360), Math.max(D.r * 2, spanB + 30) + safeNum(P.padY, 56) * 2)
+  };
+  const cardC = {
+    top: cardB.top + cardB.h + gap,
+    h: safeNum(P.detailTop, 26) + R.row.top + items.length * R.rowH + safeNum(P.detailBottom, 46)
+  };
+
+  const H = cardC.top + cardC.h + R.footerSpace;
 
   const cv = document.createElement('canvas');
   cv.width = W;
@@ -7596,26 +7665,100 @@ function buildReport() {
   ctx.fillText(fitText(ctx, brief, W - R.padX * 2), R.padX, R.brief.y);
 
   // 白卡片
-  ctx.save();
-  ctx.shadowColor = R.shadow.color;
-  ctx.shadowBlur = R.shadow.blur;
-  ctx.shadowOffsetY = R.shadow.offsetY;
-  ctx.fillStyle = CFG.palette.white;
-  roundRect(ctx, R.padX, R.cardTop, W - R.padX * 2, cardH, R.cardRadius);
-  ctx.fill();
-  ctx.restore();
+  const drawCard = function (top, h) {
+    ctx.save();
+    ctx.shadowColor = R.shadow.color;
+    ctx.shadowBlur = R.shadow.blur;
+    ctx.shadowOffsetY = R.shadow.offsetY;
+    ctx.fillStyle = CFG.palette.white;
+    roundRect(ctx, R.padX, top, inner, h, R.cardRadius);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const pct = function (sec) {
+    return total > 0 ? Math.round(sec / total * 100) : 0;
+  };
+
+  // 跟饼图并排的图例：色点 + 名字 + 占比 + 时长
+  const drawLegend = function (x, firstY, list, showPct) {
+    list.forEach(function (it, i) {
+      const y = firstY + i * L.rowH;
+
+      ctx.beginPath();
+      ctx.arc(x + L.dotR, y - 10, L.dotR, 0, Math.PI * 2);
+      ctx.fillStyle = it.color;
+      ctx.fill();
+
+      ctx.fillStyle = CFG.palette.ink;
+      ctx.font = '600 ' + L.size + 'px ' + R.font;
+      ctx.fillText(fitText(ctx, it.label, L.labelW), x + L.dotR * 2 + L.dotGap, y);
+
+      ctx.textAlign = 'right';
+      if (showPct) {
+        ctx.fillStyle = CFG.palette.fallback;
+        ctx.font = '400 ' + L.pctSize + 'px ' + R.font;
+        ctx.fillText(pct(it.sec) + '%', W - R.padX - L.pctRight, y);
+      }
+      ctx.fillStyle = CFG.palette.ink;
+      ctx.font = '700 ' + L.valSize + 'px ' + R.font;
+      ctx.fillText(it.sec > 0 ? fmtDur(it.sec) : T.dash, W - R.padX - L.valRight, y);
+      ctx.textAlign = 'left';
+    });
+  };
+
+  const donutCx = R.padX + D.cx;
+  // 饼和图例都在卡片里垂直居中，行数多了卡片自己长高
+  const midOf = function (card) { return card.top + card.h / 2; };
+  const legendX = R.padX + L.x;
+  const firstRowOf = function (card, n) { return midOf(card) - (n - 1) * L.rowH / 2; };
+
+  // 第一块：学习 vs 其他
+  drawCard(cardA.top, cardA.h);
+  drawDonut(ctx, donutCx, midOf(cardA), D.r, D.hole, [
+    { sec: studySec, color: CFG.palette.study[0] },
+    { sec: otherSec, color: P.other }
+  ]);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CFG.palette.ink;
+  ctx.font = '800 ' + P.center.size + 'px ' + R.font;
+  ctx.fillText(pct(studySec) + '%', donutCx, midOf(cardA) + 6);
+  ctx.fillStyle = CFG.palette.fallback;
+  ctx.font = '600 ' + P.center.sub + 'px ' + R.font;
+  ctx.fillText(T.reportLearn, donutCx, midOf(cardA) + P.center.gap);
+  ctx.textAlign = 'left';
+
+  drawLegend(legendX, firstRowOf(cardA, 2), [
+    { label: T.reportLearn, color: CFG.palette.study[0], sec: studySec },
+    { label: T.reportOther, color: P.other, sec: otherSec }
+  ], true);
+
+  // 第二块：学习内容分布
+  drawCard(cardB.top, cardB.h);
+  if (legendItems.length) {
+    drawDonut(ctx, donutCx, midOf(cardB), D.r, D.hole, legendItems.map(function (it) {
+      return { sec: it.sec, color: it.color };
+    }));
+    drawLegend(legendX, firstRowOf(cardB, legendItems.length), legendItems, false);
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CFG.palette.fallback;
+    ctx.font = '600 ' + P.center.sub + 'px ' + R.font;
+    ctx.fillText(T.reportNoStudy, W / 2, midOf(cardB));
+    ctx.textAlign = 'left';
+  }
+
+  // 第三块：明细
+  drawCard(cardC.top, cardC.h);
 
   const baseX = R.padX + R.detail.inset;
-  ctx.fillStyle = CFG.palette.ink;
-  ctx.font = '700 ' + R.detail.size + 'px ' + R.font;
-  ctx.fillText(T.reportDetail, baseX, R.cardTop + R.detail.y);
-
   const barX = baseX + R.bar.x;
-  const barMaxW = W - R.padX * 2 - R.bar.x - R.bar.rightReserve;
+  const barMaxW = inner - R.bar.x - R.bar.rightReserve;
   const maxSec = Math.max.apply(null, items.map(function (it) { return it.sec; }).concat([1]));
 
   items.forEach(function (it, i) {
-    const y = R.cardTop + R.row.top + i * R.rowH;
+    const y = cardC.top + P.detailTop + R.row.top + i * R.rowH;
 
     ctx.beginPath();
     ctx.arc(baseX + R.dot.dx, y + R.dot.dy, R.dot.r, 0, Math.PI * 2);
