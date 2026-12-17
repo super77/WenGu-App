@@ -216,7 +216,7 @@
   }
 
   .wx-line-sep { color: #c2c8dc; font-size: 11px; }
-  .wx-line-range, .wx-line-pop { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wx-line-range, .wx-line-pop, .wx-line-wind { font-size: 12px; font-variant-numeric: tabular-nums; }
   .wx-line-place { margin-left: auto; font-size: 11px; color: var(--sub); }
 
   .wx-hints {
@@ -3222,6 +3222,35 @@ function applyWeather(w) {
   renderWx(w);
 }
 
+/* km/h 换成中国的几级风；方向按 45° 一档 */
+function windLevel(kmh) {
+  if (typeof kmh !== 'number') return null;
+  const lim = (CFG.weather.wind && CFG.weather.wind.limits) || [];
+  let lv = 0;
+  for (let i = 0; i < lim.length; i++) {
+    if (kmh >= lim[i]) lv = i + 1;
+    else break;
+  }
+  return lv;
+}
+
+function windDir(deg) {
+  const dirs = (CFG.weather.wind && CFG.weather.wind.dirs) || [];
+  if (typeof deg !== 'number' || !dirs.length) return '';
+  return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % dirs.length];
+}
+
+/* 有风向说「东北风 3 级」，没有就退化成「3 级风」；0 级说无风 */
+function windText(kmh, deg) {
+  const lv = windLevel(kmh);
+  if (lv === null) return '';
+  if (lv === 0) return T.wxWindCalm;
+  const dir = windDir(deg);
+  return dir
+    ? tpl(T.wxWind, { dir: dir, level: lv })
+    : tpl(T.wxWindShort, { level: lv });
+}
+
 /* 天气 tab：今日一行、出门提醒、明天穿什么；没数据就说明没数据 */
 function renderWx(w) {
   const line = document.getElementById('wxLine');
@@ -3237,7 +3266,9 @@ function renderWx(w) {
   if (hints) hints.textContent = '';
 
   document.getElementById('wxUpdated').textContent = ok && w.at
-    ? tpl(T.wxUpdated, { time: wxClock(w.at) })
+    ? (w.place
+      ? tpl(T.wxUpdatedPlace, { place: w.place, time: wxClock(w.at) })
+      : tpl(T.wxUpdated, { time: wxClock(w.at) }))
     : '';
 
   if (!ok) {
@@ -3255,7 +3286,7 @@ function renderWx(w) {
       '<span class="wx-line-temp">' + esc(Math.round(w.temp) + U) + '</span>'
     ];
     if (typeof w.tmax === 'number' && typeof w.tmin === 'number') {
-      parts.push(sep, '<span class="wx-line-range">' + esc(tpl(T.wxRange, {
+      parts.push(sep, '<span class="wx-line-range">' + esc(tpl(T.wxRangeShort, {
         hi: Math.round(w.tmax) + U,
         lo: Math.round(w.tmin) + U
       })) + '</span>');
@@ -3263,8 +3294,9 @@ function renderWx(w) {
     if (typeof w.pop === 'number') {
       parts.push(sep, '<span class="wx-line-pop">' + esc(tpl(T.wxPopShort, { p: Math.round(w.pop) })) + '</span>');
     }
-    if (w.place) {
-      parts.push('<span class="wx-line-place">' + esc(w.place) + '</span>');
+    const wind = windText(w.wind, w.wdir);
+    if (wind) {
+      parts.push(sep, '<span class="wx-line-wind">' + esc(wind) + '</span>');
     }
     line.innerHTML = parts.join('');
   }
@@ -3304,7 +3336,9 @@ function renderWxNext(w) {
 
   const hi = Math.round(w.t2max) + CFG.weather.unit;
   const lo = Math.round(w.t2min) + CFG.weather.unit;
-  document.getElementById('wxNextTemp').textContent = tpl(T.wxNextTemp, { hi: hi, lo: lo });
+  const wind2 = windText(w.wind2);
+  document.getElementById('wxNextTemp').textContent =
+    tpl(T.wxNextTemp, { hi: hi, lo: lo }) + (wind2 ? CFG.weather.barSep + wind2 : '');
 
   const lv = wxOutfitLevel(w.t2min);
   document.getElementById('wxOutfitName').textContent = lv.name;
@@ -3520,9 +3554,9 @@ function loadWeather(force) {
     const lat = g ? g.lat : G.lat;
     const lon = g ? g.lon : G.lon;
     const url = G.api + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
-      '&current=temperature_2m,weather_code' +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max' +
-      '&forecast_days=2&timezone=' + encodeURIComponent(G.timezone);
+      '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max' +
+      '&forecast_days=2&wind_speed_unit=kmh&timezone=' + encodeURIComponent(G.timezone);
 
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, G.timeoutMs) : 0;
@@ -3544,6 +3578,8 @@ function loadWeather(force) {
         const w = {
           temp: cur.temperature_2m,
           code: cur.weather_code,
+          wind: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : null,
+          wdir: typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : null,
           tmax: first('temperature_2m_max'),
           tmin: first('temperature_2m_min'),
           pop: first('precipitation_probability_max'),
@@ -3554,6 +3590,7 @@ function loadWeather(force) {
           t2min: second('temperature_2m_min'),
           pop2: second('precipitation_probability_max'),
           uv2: second('uv_index_max'),
+          wind2: second('wind_speed_10m_max'),
           place: g ? '' : G.place,
           at: Date.now()
         };
