@@ -7622,10 +7622,44 @@ function buildReport() {
     h: pieBlock + safeNum(L.top, 22) + Math.max(rowsA, rowsB) * L.rowH + safeNum(P.cardPadBottom, 24)
   };
 
+  // 明细：学习当一个整体块参与排序，块里再列出各项任务
+  const SROW = R.subRow;
+  const blocks = [];
+  if (studySec > 0) {
+    const rows = [{ kind: 'main', label: T.reportLearn, color: CFG.palette.study[0], sec: studySec }];
+    studyItems.forEach(function (it) {
+      rows.push({ kind: 'sub', label: it.label, color: it.color, sec: it.sec });
+    });
+    blocks.push({ sec: studySec, rows: rows });
+  }
+  others.forEach(function (it) {
+    blocks.push({ sec: it.sec, rows: [{ kind: 'main', label: it.label, color: it.color, sec: it.sec }] });
+  });
+  blocks.sort(function (a, b) { return b.sec - a.sec; });
+
+  let detailH = 0;
+  const detailRows = [];
+  if (!blocks.length) {
+    detailRows.push({ kind: 'main', label: T.reportEmpty, color: CFG.palette.empty, sec: 0 });
+    detailH += R.rowH;
+  }
+  blocks.forEach(function (b, bi) {
+    b.rows.forEach(function (row) {
+      detailRows.push(row);
+      detailH += row.kind === 'sub' ? safeNum(SROW.h, 62) : R.rowH;
+    });
+    // 块之间空一点，学习那一组和下面的活动不会糊在一起
+    if (bi < blocks.length - 1) {
+      const bh = safeNum(P.blockGap, 26);
+      detailRows.push({ kind: 'gap', h: bh });
+      detailH += bh;
+    }
+  });
+
   // 第三块：明细
   const cardC = {
     top: pieCard.top + pieCard.h + gap,
-    h: safeNum(P.detailTop, 24) + R.row.top + items.length * R.rowH + safeNum(P.detailBottom, 24)
+    h: safeNum(P.detailTop, 24) + R.row.top + detailH + safeNum(P.detailBottom, 24)
   };
 
   const H = cardC.top + cardC.h + R.footerSpace;
@@ -7763,10 +7797,50 @@ function buildReport() {
   const baseX = R.padX + R.detail.inset;
   const barX = baseX + R.bar.x;
   const barMaxW = inner - R.bar.x - R.bar.rightReserve;
-  const maxSec = Math.max.apply(null, items.map(function (it) { return it.sec; }).concat([1]));
+  const maxSec = Math.max.apply(null, blocks.map(function (b) { return b.sec; }).concat([1]));
 
-  items.forEach(function (it, i) {
-    const y = cardC.top + P.detailTop + R.row.top + i * R.rowH;
+  let rowY = cardC.top + safeNum(P.detailTop, 24) + R.row.top;
+
+  detailRows.forEach(function (it) {
+    const y = rowY;
+    const isSub = it.kind === 'sub';
+
+    if (it.kind === 'gap') {
+      rowY += safeNum(it.h, 26);
+      return;
+    }
+
+    if (isSub) {
+      // 学习下面拆出来的那几项：缩进、字小一号、细条，一眼看出是子项
+      const sx = baseX + safeNum(SROW.inset, 30);
+
+      ctx.beginPath();
+      ctx.arc(sx, y + R.dot.dy, safeNum(SROW.dot, 6), 0, Math.PI * 2);
+      ctx.fillStyle = it.color;
+      ctx.fill();
+
+      ctx.fillStyle = CFG.palette.fallback;
+      ctx.font = '600 ' + safeNum(SROW.size, 26) + 'px ' + R.font;
+      ctx.fillText(fitText(ctx, it.label, R.label.maxW), sx + safeNum(SROW.inset, 30), y);
+
+      ctx.fillStyle = CFG.palette.track;
+      roundRect(ctx, barX, y + safeNum(SROW.barTop, -18), barMaxW, safeNum(SROW.barH, 8), 4);
+      ctx.fill();
+
+      ctx.fillStyle = it.color;
+      roundRect(ctx, barX, y + safeNum(SROW.barTop, -18),
+        Math.max(R.bar.minW, barMaxW * (it.sec / maxSec)), safeNum(SROW.barH, 8), 4);
+      ctx.fill();
+
+      ctx.fillStyle = CFG.palette.fallback;
+      ctx.font = '700 ' + safeNum(SROW.valSize, 26) + 'px ' + R.font;
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtDur(it.sec), W - R.padX - R.value.rightPad, y);
+      ctx.textAlign = 'left';
+
+      rowY += safeNum(SROW.h, 62);
+      return;
+    }
 
     ctx.beginPath();
     ctx.arc(baseX + R.dot.dx, y + R.dot.dy, R.dot.r, 0, Math.PI * 2);
@@ -7792,6 +7866,8 @@ function buildReport() {
     ctx.textAlign = 'right';
     ctx.fillText(it.sec > 0 ? fmtDur(it.sec) : T.dash, W - R.padX - R.value.rightPad, y);
     ctx.textAlign = 'left';
+
+    rowY += R.rowH;
   });
 
   ctx.textAlign = 'center';
