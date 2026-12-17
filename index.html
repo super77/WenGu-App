@@ -524,6 +524,38 @@
     border-top: 1px solid var(--line);
   }
 
+  /* ===== 今日汇总卡片：把当天关键数字摊开看 ===== */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 4px 0 6px;
+  }
+
+  .stat {
+    padding: 10px 10px 11px;
+    background: #f8f5fd;
+    border-radius: 14px;
+  }
+
+  .stat-label {
+    display: block;
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .stat-value {
+    display: block;
+    margin-top: 3px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat.hot .stat-value { color: #c2410c; }
+  .stat.good .stat-value { color: #1b7f4d; }
+
   /* ===== 作业：状态标签一点就往前推一格 ===== */
   .hw-list { list-style: none; }
 
@@ -1434,6 +1466,8 @@
         </div>
         <button class="export" id="reportBtn" type="button" data-s="text.reportBtn"></button>
       </div>
+
+      <div class="stats" id="stats"></div>
 
       <ul class="rec-list" id="recList"></ul>
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
@@ -2532,6 +2566,7 @@ function renderAll() {
   syncWindows(Date.now());
   renderButtons();
   renderSummary();
+  renderStats();
   renderList();
   renderToday();
 }
@@ -3567,6 +3602,53 @@ function fitText(ctx, text, maxW) {
   return t + '…';
 }
 
+/* ---------- 今日汇总：学习 / 段数 / 打断 / 提醒 / 作业 / 玩耍 ---------- */
+function todayStats() {
+  const list = todayRecords();
+  const study = list.filter(function (r) { return r.key === 'study'; });
+
+  let habits = 0;
+  study.forEach(function (r) {
+    if (!r.habits) return;
+    Object.keys(r.habits).forEach(function (k) { habits += safeNum(r.habits[k], 0); });
+  });
+
+  const hw = todayHomework();
+
+  return {
+    studySec: sumBy(list, 'study'),
+    segs: study.length,
+    interrupts: toiletInterruptsToday(),
+    habits: habits,
+    hwDone: hw.filter(function (h) { return h.status === 'done'; }).length,
+    hwAll: hw.length,
+    playSec: sumBy(list, 'play')
+  };
+}
+
+function renderStats() {
+  const box = document.getElementById('stats');
+  if (!box) return;
+
+  const s = todayStats();
+  const cells = [
+    { label: T.statsStudy, value: s.studySec > 0 ? fmtDur(s.studySec) : T.statsNone },
+    { label: T.statsSegs, value: s.segs > 0 ? tpl(T.statsSegUnit, { n: s.segs }) : T.statsNone },
+    { label: T.statsPlay, value: s.playSec > 0 ? fmtDur(s.playSec) : T.statsNone },
+    { label: T.statsBreak, value: s.interrupts > 0 ? tpl(T.statsTimes, { n: s.interrupts }) : T.statsNone, hot: s.interrupts > 0 },
+    { label: T.statsHabit, value: s.habits > 0 ? tpl(T.statsTimes, { n: s.habits }) : T.statsNone, hot: s.habits > 0 },
+    { label: T.statsHw, value: s.hwAll > 0 ? s.hwDone + '/' + s.hwAll : T.statsNone, good: s.hwAll > 0 && s.hwDone === s.hwAll }
+  ];
+
+  box.innerHTML = cells.map(function (c) {
+    const cls = 'stat' + (c.hot ? ' hot' : '') + (c.good ? ' good' : '');
+    return '<div class="' + cls + '">' +
+      '<span class="stat-label">' + esc(c.label) + '</span>' +
+      '<span class="stat-value">' + esc(c.value) + '</span>' +
+    '</div>';
+  }).join('');
+}
+
 /* 把今天的记录按「活动 / 学习名称」合并成条目，再从长到短排 */
 function groupToday() {
   const groups = {};
@@ -3661,6 +3743,18 @@ function buildReport() {
   ctx.fillStyle = CFG.palette.white;
   ctx.font = '800 ' + R.total.size + 'px ' + R.font;
   ctx.fillText(totalStr, R.padX, R.total.y);
+
+  // 一行小字：今天几段、几次打断、几次提醒、作业完成情况
+  const st = todayStats();
+  const brief = tpl(T.reportBrief, {
+    segs: st.segs,
+    brk: st.interrupts,
+    habit: st.habits,
+    hw: st.hwAll > 0 ? st.hwDone + '/' + st.hwAll : T.statsNone
+  });
+  ctx.fillStyle = 'rgba(255,255,255,' + R.alpha.date + ')';
+  ctx.font = '400 ' + R.brief.size + 'px ' + R.font;
+  ctx.fillText(fitText(ctx, brief, W - R.padX * 2), R.padX, R.brief.y);
 
   // 白卡片
   ctx.save();
