@@ -3353,6 +3353,32 @@ function todayNotes(type) {
   }).sort(function (a, b) { return a.at - b.at; });
 }
 
+/* 成绩写法很多：「92」「92分」「92/100」「错8分」，都认 */
+function parseScore(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*[\/／]\s*(\d+(?:\.\d+)?)$/);
+  if (m) return { score: Number(m[1]), full: Number(m[2]) };
+
+  m = s.match(/^(?:错|扣)\s*(\d+(?:\.\d+)?)\s*分?$/);
+  if (m) return { deduct: Number(m[1]) };
+
+  m = s.match(/^(\d+(?:\.\d+)?)\s*分?$/);
+  if (m) return { score: Number(m[1]) };
+
+  return { text: s };
+}
+
+function scoreText(raw) {
+  const p = parseScore(raw);
+  if (!p) return '';
+  if (p.deduct != null) return tpl(T.noteDeduct, { n: p.deduct });
+  if (p.score != null && p.full) return tpl(T.noteScoreFull, { score: p.score, full: p.full });
+  if (p.score != null) return p.score + T.noteScoreUnit;
+  return p.text;
+}
+
 function renderNoteList(type) {
   const ul = document.getElementById(NOTE_SECTIONS[type].list);
   const items = todayNotes(type);
@@ -3363,10 +3389,8 @@ function renderNoteList(type) {
   }
 
   ul.innerHTML = items.map(function (n) {
-    const isScore = type === 'exam' && /^\d+(\.\d+)?$/.test(n.extra);
-    const extra = n.extra
-      ? '<span class="note-extra">' + esc(isScore ? n.extra + T.noteScoreUnit : n.extra) + '</span>'
-      : '';
+    const extraText = type === 'exam' ? scoreText(n.extra) : n.extra;
+    const extra = extraText ? '<span class="note-extra">' + esc(extraText) + '</span>' : '';
     const memo = n.memo ? '<span class="note-memo">' + esc(n.memo) + '</span>' : '';
     return '<li class="note"><div class="note-row">' +
       '<span class="note-name">' + esc(n.name) + '</span>' + extra +
