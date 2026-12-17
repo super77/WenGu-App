@@ -3953,6 +3953,32 @@ function initTabs() {
   setTab(PAGES[saved] ? saved : 'home');
 }
 
+/* 本次学习（第 N 次）里都学了几项：已完成的按开始时间排前，正在学的那项放最后实时累加 */
+function sessParts() {
+  const f = state.focus;
+  if (!f) return [];
+
+  const list = todayRecords()
+    .filter(function (r) { return r.key === 'study' && safeNum(r.sess, 0) === f.sess; })
+    .sort(function (a, b) { return a.start - b.start; })
+    .map(function (r) { return { name: r.name || '', sec: r.seconds, running: false }; });
+
+  // 休息中不往下加，只留已学的；重新开始学就接着累加
+  if (f.phase === 'work') {
+    list.push({
+      name: f.name || '',
+      sec: Math.max(0, Math.floor((Date.now() - f.start) / 1000)),
+      running: true
+    });
+  }
+  return list;
+}
+
+/* 这一次学习总共跑了多久：各项加起来，休息不算 */
+function sessTotalSec() {
+  return sessParts().reduce(function (n, p) { return n + p.sec; }, 0);
+}
+
 function renderButtons() {
   const list = todayRecords();
   const now = Date.now();
@@ -3978,8 +4004,8 @@ function renderButtons() {
 
       if (state.focus) {
         const f = state.focus;
-        const passed = Math.max(0, Math.floor((now - f.start) / 1000));
-        clock.textContent = fmtClock(passed);
+        // 大钟显示这一次学习总共跑了多久，不是当前这一小段
+        clock.textContent = fmtClock(sessTotalSec());
         btn.classList.add('active');
 
         // 预计时长回填到按钮选中态
@@ -3992,9 +4018,8 @@ function renderButtons() {
           if (restBtn) restBtn.textContent = T.resumeBtn;
         } else {
           btn.classList.remove('breaking');
-          sub.textContent = f.name
-            ? tpl(T.subFocus, { round: times, name: f.name })
-            : tpl(T.subFocusAnon, { round: times });
+          // 头部只留「第几次」，学到哪一项放在下面的清单里
+          sub.textContent = tpl(T.subFocus, { round: times, name: f.name || '' });
           if (restBtn) restBtn.textContent = T.restBtn;
         }
         if (restBtn) restBtn.hidden = false;
