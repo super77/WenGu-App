@@ -1,9 +1,9 @@
 name: Deploy to GitHub Pages
 
-# 触发条件：推送到 main 分支，或在 Actions 页面手动点击运行
+# 触发条件：推送到任意分支，或在 Actions 页面手动点击运行
 on:
   push:
-    branches: [main]
+    branches: ['**']      # 所有分支都触发；不含 tag
   workflow_dispatch:
 
 # 最小权限：读代码、写 Pages、用 id-token 换取部署凭证（无需任何 Secret）
