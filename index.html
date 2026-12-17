@@ -777,9 +777,11 @@
 
   /* 上半部分收紧：去掉宽卡默认的大留白，头、预设、预计、输入框贴得紧一点 */
   .study-area.act.wide { min-height: 0; padding: 0; }
-  .study-area .study-head { gap: 8px; padding: 12px 14px 10px; }
+  .study-area .study-head { gap: 6px; padding: 12px 14px 10px; }
   .study-area .study-toggle { gap: 10px; }
-  .study-area .study-act { padding: 9px 14px; border-radius: 14px; }
+  /* 学习中一排三颗：一会再写 / 分次 / 完成，字号和留白都收一号才放得下 */
+  .study-area .study-act { padding: 9px 11px; border-radius: 14px; font-size: 12.5px; }
+  .study-area .study-act.ghost { margin-right: 0; }
   .study-area .study-form { margin: 0 10px 10px; padding: 8px 10px 10px; }
   .study-area .study-form .chips { margin-top: 0; }
   .study-area .study-form .chips + .est-row { margin-top: 8px; }
@@ -2294,6 +2296,19 @@
     font-size: 10.5px;
     font-weight: 600;
     color: rgba(43, 35, 80, 0.5);
+    white-space: nowrap;
+  }
+
+  /* 分次功能切过几次：正在学那行标一下是第几次，一眼知道还能再拆 */
+  .part-times {
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #7a5cd8;
+    background: rgba(122, 92, 216, 0.14);
+    border-radius: 8px;
+    vertical-align: 1px;
     white-space: nowrap;
   }
 
@@ -4026,6 +4041,7 @@ function buildStudyArea(a) {
         '</span>' +
       '</button>' +
       '<button class="study-act ghost" id="laterBtn" type="button" hidden></button>' +
+      '<button class="study-act ghost" id="partBtn" type="button" hidden></button>' +
       '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
@@ -4882,9 +4898,11 @@ function renderParts(rounds) {
     list.map(function (rd, ri) {
       const rows = rd.items.map(function (p, i) {
         const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
+        const times = p.running && state.focus ? safeNum(state.focus.part, 1) : 0;
         return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
           '<span class="part-name">' + esc(p.name || T.partNoName) +
             (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
+            (times > 1 ? '<span class="part-times">' + esc(tpl(T.partTimes, { n: times })) + '</span>' : '') +
             (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
           '</span>' +
           '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
@@ -5434,6 +5452,8 @@ function onActClick(key, skipWash) {
       endFocus();                          // 计时中再点一下 = 结束本轮
     } else {
       stopRunning(true);
+      // 刚才去干别的把这一项收住了：回来点一下直接接着写，不新开一段空的
+      if (state.paused) { resumeStudy(); return; }
       startFocus();
 
       const typed = nameValue();           // 已经在面板里写好名字就直接用
@@ -5455,9 +5475,9 @@ function onActClick(key, skipWash) {
     stopRunning();
   } else {
     if (state.focus) {
-      // 学习中去上厕所算「打断」：把这一段存起来，回来接着学
+      // 去干别的（吃饭、休整、预习…）：这一段封存，作业保持「在做」不算完成，回来点「继续」接着写
       if (key === TOILET_KEY) pauseStudy('toilet');
-      else endFocus(true);
+      else pauseStudy('away');
     }
     stopRunning(true);
     state.running = { key: key, start: Date.now() };
@@ -5469,12 +5489,13 @@ function onActClick(key, skipWash) {
 }
 
 /* 学习暂停：封存当前段，记下是第几次、学的什么。
-   reason = 'toilet' 是上厕所打断（记一次打断），'later' 是自己说「一会再写」（不算打断） */
+   reason = 'toilet' 是上厕所打断（记一次打断），'later' 是自己说「一会再写」（不算打断），
+   'away' 是去干别的活动：同样不算完成，作业留在「在做」 */
 function pauseStudy(reason) {
   const f = state.focus;
   if (!f) return;
 
-  const extra = { sess: f.sess, habits: f.habits };
+  const extra = { sess: f.sess, habits: f.habits, part: safeNum(f.part, 1) };
   if (reason === 'toilet') extra.interrupted = true;
 
   pushRecord('study', f.start, Date.now(), f.name, extra);
@@ -6241,7 +6262,7 @@ function stopRunning(silent) {
 
   // 刚才那趟是「上厕所打断学习」：回来自动接着学同一段
   if (ended.key === TOILET_KEY && state.paused) {
-    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {}, est: state.paused.est, estHit: false };
+    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {}, est: state.paused.est, estHit: false, part: 1 };
     state.paused = null;
     saveState();
     toast(T.toastBackToStudy);
@@ -6345,15 +6366,37 @@ function syncEstOpts() {
 /* 开始一次学习：名字和预计时长由卡面上选好的带进来 */
 function startFocus(name) {
   const nm = String(name || '').slice(0, CFG.ocr.nameMax);
+  const fresh = ensureHomework(nm);   // 学习区里新写的内容，直接记进「在校 · 今日作业」
   state.focus = {
     phase: 'work', start: Date.now(), name: nm,
-    sess: sessionsToday() + 1, habits: {}, est: estDraft || 0, estHit: false
+    sess: sessionsToday() + 1, habits: {}, est: estDraft || 0, estHit: false, part: 1
   };
   setHwStatus(nm, 'doing');           // 学的是哪项作业，作业状态跟着变「在做」
   saveState();
   renderHomework();
-  syncStudyBtns();                    // 卡头立刻变「完成」，同时亮出「一会再写」
+  syncStudyBtns();                    // 卡头立刻变「完成」，同时亮出「一会再写」和「分次」
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
+  if (fresh) toast(tpl(T.toastHwAuto, { name: nm }));
+}
+
+/* 分次：这一项再切一段。上一段封存进记录，计时从 0 重新走，作业还是「在做」 */
+function splitStudy() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const now = Date.now();
+  const part = safeNum(f.part, 1);
+  pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits, part: part, est: f.est });
+
+  state.focus = {
+    phase: 'work', start: now, name: f.name, sess: f.sess,
+    habits: {}, est: f.est || 0, estHit: false, part: part + 1
+  };
+  saveState();
+  renderAll();                        // 明细里那行会显示第几次，计时显示归零
+  renderHomework();
+  syncStudyBtns();
+  toast(tpl(T.toastPart, { n: part + 1 }));
 }
 
 /* 计时后面那个按钮：学习中按一下开始休息，休息中按一下接着学 */
@@ -6362,14 +6405,15 @@ function onRestClick() {
 
   const f = state.focus;
   const now = Date.now();
+  const part = safeNum(f.part, 1);
 
   if (f.phase === 'work') {
-    pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits });
-    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit };
+    pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits, part: part });
+    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit, part: part };
     toast(T.toastRest);
   } else {
     pushRecord('break', f.start, now, '', { sess: f.sess });
-    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit };
+    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit, part: part };
     toast(tpl(T.toastResume, { round: studyTimesToday() }));
   }
 
@@ -6381,7 +6425,7 @@ function endFocus(silent) {
   if (!state.focus) return;
   const f = state.focus;
   const end = Date.now();
-  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess, habits: f.habits, est: f.est });
+  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess, habits: f.habits, est: f.est, part: safeNum(f.part, 1) });
   setHwStatus(f.name, 'done');        // 这一轮收尾：这项作业标成已完成
   state.focus = null;
   saveState();
@@ -6704,10 +6748,11 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 卡头按钮：没开始「开始」，学习中「完成」，中途收住过就「继续」 */
+/* 卡头按钮：没开始「开始」，学习中「分次 / 一会再写 / 完成」，收住过就「继续」 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
   const later = document.getElementById('laterBtn');
+  const part = document.getElementById('partBtn');
   if (!ok) return;
 
   const f = state.focus;
@@ -6717,6 +6762,10 @@ function syncStudyBtns() {
   if (later) {
     later.hidden = !working;
     later.textContent = T.later;
+  }
+  if (part) {
+    part.hidden = !working;           // 只在学习中出现：这一项再切一段，计时归零
+    part.textContent = T.partBtn;
   }
 }
 
@@ -6757,7 +6806,7 @@ function onStudyOk() {
 
   if (f && f.phase === 'work') {
     const typed = nameValue().slice(0, CFG.ocr.nameMax);
-    if (typed && typed !== f.name) { askSwitch(f.name, typed); return; }   // 家长手写了别的：换任务
+    if (typed && typed !== f.name) { switchStudy(typed); return; }   // 家长手写了别的：换任务
     endFocus();
     return;
   }
@@ -6791,7 +6840,7 @@ function resumeStudy() {
 
   state.focus = {
     phase: 'work', start: Date.now(), name: p.name, sess: p.sess,
-    habits: {}, est: p.est || 0, estHit: false
+    habits: {}, est: p.est || 0, estHit: false, part: 1
   };
   state.paused = null;
   setHwStatus(p.name, 'doing');
@@ -6928,38 +6977,24 @@ function confirmName() {
   renderAll();
 }
 
-/* ---------- 换学习任务：是否交卷 → 是否检查 ---------- */
-async function askSwitch(fromName, toName) {
-  const submitted = await ask(tpl(T.askSubmit, { name: fromName }), '', T.askYes, T.askNo);
-
-  // 没交卷也照样换过去：这项留在备选里，回头点它接着做（一个任务可以分几次做完）
-  if (!submitted) {
-    switchStudy(toName, false, false);
-    return;
-  }
-
-  const checked = await ask(T.askCheck, T.askCheckTip, T.askYes, T.askNo);
-  switchStudy(toName, checked, true);
-}
-
-/* 封存上一段、立刻开始下一段：学习次数不增，只换名字 */
-function switchStudy(name, checked, submitted) {
+/* ---------- 换学习任务：上一项封存，状态回「未开始」，不算完成 ---------- */
+/* 不管做没做完，换任务这一下都不把上一项标成完成：完成只认「完成」按钮 */
+function switchStudy(name) {
   const f = state.focus;
   if (!f) return;
 
   const now = Date.now();
   pushRecord('study', f.start, now, f.name, {
-    submitted: !!submitted,
-    checked: !!checked,
     sess: f.sess,
-    habits: f.habits
+    habits: f.habits,
+    part: safeNum(f.part, 1)
   });
+  const fresh = ensureHomework(name);   // 换过去的新任务也记进今日作业
   state.focus = {
     phase: 'work', start: now, name: name, sess: f.sess,
-    habits: {}, est: 0, estHit: false
+    habits: {}, est: 0, estHit: false, part: 1
   };
-  // 上一项交卷了就是已完成，没交卷放回「未开始」，下次接着做
-  setHwStatus(f.name, submitted ? 'done' : 'todo');
+  setHwStatus(f.name, 'todo');        // 上一项放回「未开始」，回头能接着做
   setHwStatus(name, 'doing');
   estDraft = 0;                       // 换任务后预计时长回到未选
   saveState();
@@ -6967,9 +7002,8 @@ function switchStudy(name, checked, submitted) {
   closeStudyForm();
   renderAll();
   renderHomework();
-  toast(submitted
-    ? tpl(T.toastSwitch, { name: name, round: studyTimesToday() })
-    : tpl(T.toastSwitchKeep, { name: name, from: f.name }));
+  toast(tpl(T.toastSwitchKeep, { name: name, from: f.name }));
+  if (fresh) toast(tpl(T.toastHwAuto, { name: name }));
 }
 
 /* ---------- 作业拍照 → OCR → 候选标签 ---------- */
@@ -7141,6 +7175,7 @@ function initStudyForm() {
 
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
   document.getElementById('laterBtn').addEventListener('click', pauseLater);
+  document.getElementById('partBtn').addEventListener('click', splitStudy);
 
   // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
@@ -7823,6 +7858,34 @@ function cycleHomeworkCat(id) {
   renderHomework();
   renderChips();                     // 首页任务分组跟着换
   toast(catLabel(h.cat));
+}
+
+/* 学习区里新写的任务（打字/语音/拍照/截取都可能出现）：没记过就补一条今日作业，返回新条目 */
+function ensureHomework(title) {
+  const t = String(title || '').trim();
+  if (!t) return null;
+
+  const k = todayKey();
+  const hit = state.homework.filter(function (h) {
+    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+  })[0];
+  if (hit) return null;               // 已经有了，不重复记
+
+  const now = Date.now();
+  let id = now;
+  while (findHomework(id)) id += 1;   // 同一毫秒连着记两条也别撞 id
+
+  state.homework.push({
+    id: id,
+    title: t.slice(0, 40),
+    subject: '',
+    cat: chipCatOf(t),                // 按关键词先归到语文/数学/英语/其他
+    status: 'todo',
+    missing: false,
+    at: now,
+    updated: now
+  });
+  return t;
 }
 
 /* 作业状态跟着居家学习走：开始学它 = 在做，这一轮学完 = 已完成 */
