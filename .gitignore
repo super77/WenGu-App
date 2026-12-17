@@ -19,3 +19,6 @@ desktop.ini
 # 配置明文源与本地预览（部署只用加密后的 wengu.config.js）
 tools/config.plain.js
 _preview-*.html
+
+# 本机服务存的真实数据与每日快照（只留在自己电脑上）
+data/
