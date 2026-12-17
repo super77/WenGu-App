@@ -1859,31 +1859,37 @@
 
   .form-actions button[hidden] { display: none; }
 
-  /* 预估时长：不填就不提醒 */
+  /* 预估时长：点一档，再点一次取消（不选就不提醒） */
   .est-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-top: 12px;
     font-size: 12px;
     color: var(--sub);
   }
 
-  .est-input {
-    width: 112px;
-    padding: 8px 10px;
-    font-size: 12px;
+  .est-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .est-opt {
+    padding: 5px 10px;
     font-family: inherit;
+    font-size: 12px;
     color: var(--ink);
     background: #f6f1fd;
     border: 1.5px solid transparent;
-    border-radius: 10px;
-    outline: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
 
-  .est-input:focus { border-color: var(--accent2); background: #ffffff; }
+  .est-opt.on {
+    color: #ffffff;
+    background: var(--accent2);
+    border-color: var(--accent2);
+  }
 
-  .est-input.est-hit { color: #c2410c; background: #fff1dc; }
+  .est-opt.hit { color: #c2410c; background: #fff1dc; border-color: #ffd3a6; }
 
   /* ===== 家长记录：默认折叠，只有学习计时中能用 ===== */
   .parent {
@@ -3156,8 +3162,7 @@ function buildStudyArea(a) {
       '<div class="chips" id="chips"></div>' +
       '<div class="est-row">' +
         '<span class="est-label" data-s="text.estLabel"></span>' +
-        '<input class="est-input" id="estMin" type="number" min="1" max="600" step="1" inputmode="numeric" data-s-attr="placeholder" data-s="text.estPh">' +
-        '<span class="est-unit" data-s="text.estUnit"></span>' +
+        '<div class="est-opts" id="estOpts"></div>' +
       '</div>' +
       '<div class="form-actions">' +
         '<button class="btn-skip" id="nameSkip" type="button"></button>' +
@@ -3872,12 +3877,9 @@ function renderButtons() {
         clock.textContent = fmtClock(passed);
         btn.classList.add('active');
 
-        // 预计时长回填到输入框：正在打字时不动它
-        const estEl = document.getElementById('estMin');
-        if (estEl && document.activeElement !== estEl) {
-          const want = f.est ? String(f.est) : '';
-          if (estEl.value !== want) estEl.value = want;
-        }
+        // 预计时长回填到按钮选中态
+        if (typeof f.est === 'number' && f.est !== estDraft) estDraft = f.est;
+        syncEstOpts();
 
         if (f.phase === 'break') {
           btn.classList.add('breaking');
@@ -5097,12 +5099,64 @@ function countStudySegmentsToday() {
   return todayRecords().filter(function (r) { return r.key === 'study'; }).length;
 }
 
-/* 面板里填的预计分钟数，没填就是 0（不提醒） */
+/* 面板里选的预计分钟数，没选就是 0（不提醒） */
 function estValue() {
-  const el = document.getElementById('estMin');
-  const n = el ? Number(el.value) : 0;
-  if (!n || n <= 0) return 0;
-  return Math.min(600, Math.round(n));
+  return estDraft > 0 ? Math.min(600, Math.round(estDraft)) : 0;
+}
+
+/* ---------- 预计时长：5/10/15/20/25 分点选，再点一次取消 ---------- */
+let estDraft = 0;
+let estDelegated = false;
+
+/* 按钮上的分钟数（data-min 是字符串，safeNum 只认数字，这里直接用 Number） */
+function estMinOf(el) {
+  const n = Number(el.getAttribute('data-min'));
+  return isFinite(n) && n > 0 ? n : 0;
+}
+
+function buildEstOpts() {
+  const box = document.getElementById('estOpts');
+  if (!box) return;
+
+  box.innerHTML = (CFG.timing.estOptions || []).map(function (n) {
+    return '<button class="est-opt" type="button" data-min="' + n + '">' +
+      esc(tpl(T.estOpt, { n: n })) + '</button>';
+  }).join('');
+
+  // 挂在 document 上：面板重绘后按钮换了也不会丢点击
+  if (!estDelegated) {
+    estDelegated = true;
+    document.addEventListener('click', function (e) {
+      const b = e.target && e.target.closest ? e.target.closest('.est-opt') : null;
+      if (!b) return;
+      const n = estMinOf(b);
+      if (!n) return;
+      pickEst(estDraft === n ? 0 : n);
+    });
+  }
+
+  syncEstOpts();
+}
+
+function pickEst(n) {
+  estDraft = n;
+  if (state.focus) {
+    state.focus.est = n;
+    if (!n) state.focus.estHit = false;
+    saveState();
+  }
+  syncEstOpts();
+}
+
+function syncEstOpts() {
+  const box = document.getElementById('estOpts');
+  if (!box) return;
+  const hit = !!(state.focus && state.focus.estHit);
+  Array.prototype.forEach.call(box.querySelectorAll('.est-opt'), function (b) {
+    const n = estMinOf(b);
+    b.classList.toggle('on', n === estDraft);
+    b.classList.toggle('hit', hit && n === estDraft);
+  });
 }
 
 /* 开始一次学习：只记开始时间，学多久由自己决定 */
@@ -5165,8 +5219,7 @@ function checkEst() {
   saveState();
   toast(T.toastEst);
   if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
-  const input = document.getElementById('estMin');
-  if (input) input.classList.add('est-hit');
+  syncEstOpts();
 }
 
 /* ===================== 家长记录面板：坏习惯 + 时段截取 ===================== */
@@ -5385,8 +5438,8 @@ function resetNameInput() {
 function idleStudyPanel() {
   resetNameInput();
   resetOcr();
-  const est = document.getElementById('estMin');
-  if (est) { est.value = ''; est.classList.remove('est-hit'); }
+  estDraft = 0;
+  syncEstOpts();
   openStudyForm();
 }
 
@@ -5773,6 +5826,7 @@ function initStudyForm() {
 
   // 学习面板常驻：初始化就是展开的空面板
   buildHabits();
+  buildEstOpts();
   idleStudyPanel();
 }
 
