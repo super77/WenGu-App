@@ -1880,6 +1880,15 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 正在学那项：这一项打算学多久，选了预计才出现 */
+  .part-est {
+    margin-left: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.72);
+    white-space: nowrap;
+  }
+
   .study-form {
     margin: 0 10px 12px;
     padding: 14px;
@@ -4062,10 +4071,12 @@ function renderParts() {
 
   box.hidden = false;
   box.innerHTML = parts.map(function (p, i) {
+    const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
     return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
       '<span class="part-no">' + (i + 1) + '</span>' +
       '<span class="part-name">' + esc(p.name || T.partNoName) +
         (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
+        (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
       '</span>' +
       '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
     '</div>';
