@@ -269,10 +269,17 @@
   .wx-next-desc { font-size: 13px; color: #5a6b8c; }
   .wx-next-temp { margin-left: auto; font-size: 13px; font-weight: 700; color: #4a5a7a; }
 
-  .wx-outfit { display: flex; align-items: flex-start; gap: 12px; }
+  .wx-outfit { display: flex; align-items: stretch; gap: 12px; }
 
-  .wx-char { flex: 0 0 86px; width: 86px; }
-  .wx-char svg { display: block; width: 100%; height: auto; }
+  .wx-char {
+    flex: 0 0 132px;
+    width: 132px;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wx-char svg { display: block; width: 100%; height: 100%; }
 
   .wx-outfit-body { flex: 1 1 auto; min-width: 0; }
 
@@ -3492,7 +3499,7 @@ function wxCharSvg(lv, w) {
   const edge = C.edge;
   const p = [];
 
-  p.push('<svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg">');
+  p.push('<svg viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg">');
 
   // 天空：下雨飘几滴，穿短袖出太阳
   if (rain) {
