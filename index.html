@@ -542,24 +542,64 @@
     flex-wrap: wrap;
   }
 
-  .cur-tag { font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
+  /* 一层：学习整体；二层：正在学的那一项 */
+  .cur-lv1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
 
-  .cur-what {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+  .cur-lv1[hidden] { display: none; }
+
+  .cur-ico { font-size: 20px; line-height: 1; }
+
+  .cur-name {
     font-size: 17px;
     font-weight: 700;
     color: #fff;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
+
+  .cur-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  .cur-clock {
+    font-size: 21px;
+    font-weight: 800;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+  }
+
+  .cur-clock:empty { display: none; }
+
+  .cur-sum { font-size: 11px; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+
+  .cur-lv2 {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+    margin-top: 10px;
+    padding: 7px 12px;
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+  }
+
+  .cur-task { font-size: 14px; font-weight: 700; color: #fff; }
+
+  .cur-tag { font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
 
   .cur-round { font-size: 12.5px; color: rgba(255, 255, 255, 0.86); white-space: nowrap; }
 
   .cur-total {
     flex: 0 0 auto;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     color: #fff;
     font-variant-numeric: tabular-nums;
@@ -584,14 +624,12 @@
   .cur-stop:active { transform: scale(0.95); }
 
   .cur-rows {
-    display: inline-flex;
+    display: flex;
     flex-wrap: wrap;
-    gap: 4px 16px;
+    gap: 4px 14px;
     max-width: 100%;
-    margin-top: 10px;
-    padding: 8px 12px;
-    background: rgba(255, 255, 255, 0.16);
-    border-radius: 14px;
+    margin-top: 8px;
+    padding: 0 4px;
   }
 
   .cur-rows:empty { display: none; }
@@ -2688,12 +2726,20 @@
 
     <!-- 当前状态：现在在做什么、今天第几次、今天一共多久，放在学习卡上方 -->
     <section class="cur" id="curStatus" hidden>
-      <div class="cur-top">
-        <span class="cur-tag" data-s="text.curTitle"></span>
-        <span class="cur-what" id="curWhat"></span>
+      <div class="cur-lv1" id="curLv1" hidden>
+        <span class="cur-ico" id="curIco"></span>
+        <span class="cur-name" id="curStudy"></span>
+        <span class="cur-round" id="curRoundAll"></span>
+        <span class="cur-side">
+          <span class="cur-clock" id="curClock"></span>
+          <span class="cur-sum" id="curSumAll"></span>
+        </span>
+        <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
+      </div>
+      <div class="cur-lv2" id="curLv2">
+        <span class="cur-task" id="curWhat"></span>
         <span class="cur-round" id="curRound"></span>
         <span class="cur-total" id="curTotal"></span>
-        <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
       <div class="cur-rows" id="curRows"></div>
     </section>
@@ -3598,11 +3644,6 @@ function buildStudyArea(a) {
         '<span class="ico">' + a.ico + '</span>' +
         '<span class="texts">' +
           '<span class="name">' + a.label + '</span>' +
-          '<span class="sub" data-sub="' + a.key + '"></span>' +
-        '</span>' +
-        '<span class="study-side">' +
-          '<span class="clock" data-clock></span>' +
-          '<span class="study-sum" id="studySum"></span>' +
         '</span>' +
       '</button>' +
     '</div>' +
@@ -4426,7 +4467,7 @@ function renderParts(rounds) {
     }).join('');
 }
 
-/* 当前状态区：在做什么、这一项今天第几次、本次多久，下面按次列出这项的时长 */
+/* 当前状态区：一层是学习整体（第几次、这一轮多久、今日学习），二层是在学哪一项 */
 function renderCurStatus(rounds, todaySec) {
   const box = document.getElementById('curStatus');
   if (!box) return;
@@ -4446,6 +4487,7 @@ function renderCurStatus(rounds, todaySec) {
   const act = state.running
     ? BTNS.filter(function (a) { return a.key === state.running.key; })[0]
     : null;
+  const studyAct = BTNS.filter(function (a) { return a.pomodoro; })[0];
 
   if (!list.length && !f && !act) {
     box.hidden = true;
@@ -4453,7 +4495,24 @@ function renderCurStatus(rounds, todaySec) {
   }
   box.hidden = false;
 
-  // 学习看「这一项」，其他活动看「正在做的那个」
+  /* 第一层：学习 —— 今天第几次、这一轮跑了多久、今日学习合计 */
+  const lv1 = document.getElementById('curLv1');
+  const hasStudy = list.length > 0 || !!f;
+  if (lv1) lv1.hidden = !hasStudy;
+
+  if (hasStudy && studyAct) {
+    document.getElementById('curIco').textContent = studyAct.ico;
+    document.getElementById('curStudy').textContent = studyAct.label;
+    document.getElementById('curRoundAll').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
+
+    const lastRound = list.length ? list[list.length - 1] : null;
+    document.getElementById('curClock').textContent = f && lastRound ? fmtClock(lastRound.sec) : '';
+    document.getElementById('curSumAll').textContent = todaySec > 0
+      ? tpl(T.studyTodaySum, { dur: fmtDur(Math.round(todaySec)) })
+      : '';
+  }
+
+  /* 第二层：正在学的那一项 */
   let name = f ? (f.name || '') : '';
   if (!name) {
     const past = todayRecords().filter(function (r) { return r.key === 'study' && r.name; });
@@ -4524,44 +4583,23 @@ function renderButtons() {
     const total = sumBy(list, a.key);
 
     if (a.pomodoro) {
-      const clock = btn.querySelector('[data-clock]');
-      const sumEl = document.getElementById('studySum');
       const rounds = studyRounds(todayKey(), now);
-      const times = Math.max(1, rounds.length);
-      const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
 
       // 今日学习综合时间：已结算的 + 这一段已经跑掉的（休息不算）
       let studySec = total;
       if (state.focus && state.focus.phase === 'work') {
         studySec += Math.max(0, Math.floor((now - state.focus.start) / 1000));
       }
-      if (sumEl) sumEl.textContent = studySec > 0 ? tpl(T.studyTodaySum, { dur: fmtDur(studySec) }) : '';
 
-      if (state.focus) {
-        const f = state.focus;
-        // 大钟显示这一轮跑了多久，休息或歇久了就重新开始算
-        clock.textContent = fmtClock(lastRound ? lastRound.sec : 0);
-        btn.classList.add('active');
-
-        // 预计时长回填到按钮选中态
-        if (typeof f.est === 'number' && f.est !== estDraft) estDraft = f.est;
-        syncEstOpts();
-
-        if (f.phase === 'break') {
-          btn.classList.add('breaking');
-          sub.textContent = tpl(T.subBreak, { round: times });
-        } else {
-          btn.classList.remove('breaking');
-          // 头部只留「第几次」，学到哪一项放在下面的清单里
-          sub.textContent = tpl(T.subFocus, { round: times, name: f.name || '' });
-        }
-      } else {
-        clock.textContent = '';
-        btn.classList.remove('active', 'breaking');
-        sub.textContent = total > 0 || times > 1
-          ? tpl(T.subIdleTimes, { n: times })
-          : T.subIdleStudy;
+      // 卡头这一行（第几次、这一轮多久、今日学习）都搬到「当前状态」区去了，
+      // 这里只留卡片的选中态和预计时长回填
+      btn.classList.toggle('active', !!state.focus);
+      btn.classList.toggle('breaking', !!(state.focus && state.focus.phase === 'break'));
+      if (state.focus && typeof state.focus.est === 'number' && state.focus.est !== estDraft) {
+        estDraft = state.focus.est;
       }
+      syncEstOpts();
+
       renderParts(rounds);
       renderCurStatus(rounds, studySec);
       return;
