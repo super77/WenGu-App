@@ -1847,6 +1847,33 @@
 
   .parts[hidden] { display: none; }
 
+  /* 清单按轮分组：第几次一行，下面是这一轮学的内容 */
+  .round + .round {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .round-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 3px;
+  }
+
+  .round-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  .round-sum {
+    margin-left: auto;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.68);
+    font-variant-numeric: tabular-nums;
+  }
+
   .part-row {
     display: flex;
     align-items: baseline;
@@ -4032,69 +4059,94 @@ function initTabs() {
   setTab(PAGES[saved] ? saved : 'home');
 }
 
-/* 本次学习（第 N 次）里都学了几项：已完成的按开始时间排前，正在学的那项放最后实时累加 */
-function sessParts() {
-  const f = state.focus;
-  if (!f) return [];
+/* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
+const ROUND_GAP_MS = 5 * 60 * 1000;
 
-  const list = todayRecords()
-    .filter(function (r) { return r.key === 'study' && safeNum(r.sess, 0) === f.sess; })
-    .sort(function (a, b) { return a.start - b.start; })
-    .map(function (r) { return { name: r.name || '', sec: r.seconds, running: false }; });
+function studyRounds(k, now) {
+  const at = now || Date.now();
+  const all = recordsOfDay(k).slice().sort(function (a, b) { return a.start - b.start; });
+  const rounds = [];
+  let cur = null;
+  let lastStudyEnd = 0;
+  let restedSince = false;
 
-  // 休息中不往下加，只留已学的；重新开始学就接着累加
-  if (f.phase === 'work') {
-    list.push({
-      name: f.name || '',
-      sec: Math.max(0, Math.floor((Date.now() - f.start) / 1000)),
-      running: true
-    });
+  function pushRound() {
+    cur = { items: [], sec: 0, byName: {} };
+    rounds.push(cur);
+    restedSince = false;
   }
 
-  // 同一项可能分几次做（中间插了别的）：并成一行、时间累加，位置按第一次出现
-  const byName = {};
-  const merged = [];
-  list.forEach(function (p) {
-    const hit = byName[p.name];
+  function addPart(name, sec, running) {
+    cur.sec += sec;
+    const hit = cur.byName[name];
     if (hit) {
-      hit.sec += p.sec;
-      hit.running = hit.running || p.running;
-    } else {
-      const one = { name: p.name, sec: p.sec, running: p.running };
-      byName[p.name] = one;
-      merged.push(one);
+      hit.sec += sec;
+      hit.running = hit.running || running;
+      return;
     }
+    const one = { name: name, sec: sec, running: running };
+    cur.byName[name] = one;
+    cur.items.push(one);
+  }
+
+  all.forEach(function (r) {
+    // 休息过就记住，下一次学就是新一轮；别的活动不单独断轮，靠时间间隔判断
+    if (r.key === 'break') { restedSince = true; return; }
+    if (r.key !== 'study') return;
+
+    const gap = lastStudyEnd ? r.start - lastStudyEnd : 0;
+    if (!cur || restedSince || gap > ROUND_GAP_MS) pushRound();
+    addPart(r.name || '', r.seconds, false);
+    lastStudyEnd = r.end;
   });
-  return merged;
+
+  // 正在学的这一段并进去；休息中就不加，只留已经学完的
+  const f = state.focus;
+  if (f && f.phase === 'work') {
+    const gap = lastStudyEnd ? f.start - lastStudyEnd : 0;
+    if (!cur || restedSince || gap > ROUND_GAP_MS) pushRound();
+    addPart(f.name || '', Math.max(0, Math.floor((at - f.start) / 1000)), true);
+  }
+
+  return rounds;
 }
 
-/* 这一次学习总共跑了多久：各项加起来，休息不算 */
-function sessTotalSec() {
-  return sessParts().reduce(function (n, p) { return n + p.sec; }, 0);
+/* 今天学了几轮（正在学的这轮也算） */
+function roundCountToday(now) {
+  return studyRounds(todayKey(), now).length;
 }
 
-/* 这一次学习里都学了哪几项，正在学的那项跟着秒走 */
-function renderParts() {
+/* 清单：第一轮的内容放一起、第二轮放一起，正在学的那项跟着秒走 */
+function renderParts(rounds) {
   const box = document.getElementById('partList');
   if (!box) return;
 
-  const parts = sessParts();
-  if (!parts.length) {
+  const list = rounds || studyRounds(todayKey());
+  if (!list.length) {
     box.hidden = true;
     if (box.innerHTML) box.innerHTML = '';
     return;
   }
 
   box.hidden = false;
-  box.innerHTML = parts.map(function (p, i) {
-    const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
-    return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
-      '<span class="part-no">' + (i + 1) + '</span>' +
-      '<span class="part-name">' + esc(p.name || T.partNoName) +
-        (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
-        (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
-      '</span>' +
-      '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
+  box.innerHTML = list.map(function (rd, ri) {
+    const rows = rd.items.map(function (p, i) {
+      const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
+      return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
+        '<span class="part-no">' + (i + 1) + '</span>' +
+        '<span class="part-name">' + esc(p.name || T.partNoName) +
+          (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
+          (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
+        '</span>' +
+        '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="round">' +
+      '<div class="round-head">' +
+        '<span class="round-title">' + esc(tpl(T.roundHead, { n: ri + 1 })) + '</span>' +
+        '<span class="round-sum">' + esc(fmtDur(rd.sec)) + '</span>' +
+      '</div>' + rows +
     '</div>';
   }).join('');
 }
@@ -4113,7 +4165,9 @@ function renderButtons() {
       const clock = btn.querySelector('[data-clock]');
       const sumEl = document.getElementById('studySum');
       const restBtn = document.getElementById('studyRest');
-      const times = studyTimesToday();
+      const rounds = studyRounds(todayKey(), now);
+      const times = Math.max(1, rounds.length);
+      const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
 
       // 今日学习综合时间：已结算的 + 这一段已经跑掉的（休息不算）
       let studySec = total;
@@ -4124,8 +4178,8 @@ function renderButtons() {
 
       if (state.focus) {
         const f = state.focus;
-        // 大钟显示这一次学习总共跑了多久，不是当前这一小段
-        clock.textContent = fmtClock(sessTotalSec());
+        // 大钟显示这一轮跑了多久，休息或歇久了就重新开始算
+        clock.textContent = fmtClock(lastRound ? lastRound.sec : 0);
         btn.classList.add('active');
 
         // 预计时长回填到按钮选中态
@@ -4151,7 +4205,7 @@ function renderButtons() {
           ? tpl(T.subIdleTimes, { n: times })
           : T.subIdleStudy;
       }
-      renderParts();
+      renderParts(rounds);
       return;
     }
 
@@ -5345,7 +5399,8 @@ function sessionsToday() {
 }
 
 function studyTimesToday() {
-  if (state.focus) return Math.max(1, safeNum(state.focus.sess, 0) || sessionsToday());
+  const n = roundCountToday();
+  if (n > 0) return n;
   return Math.max(1, sessionsToday());
 }
 
