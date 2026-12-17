@@ -844,16 +844,7 @@
 
   .cal-dot.today { background: var(--accent); }
 
-  /* 每个学年一个细边框的块，靠边框颜色区分，不再写年级标题占高度 */
-  .cal-year {
-    padding: 4px 5px;
-    margin-bottom: 6px;
-    border: 1.5px solid var(--gy, #e2dcee);
-    border-radius: 8px;
-  }
-
-  .cal-year:last-child { margin-bottom: 0; }
-
+  /* 图例：每个年级用哪个边框色 */
   .cal-gkey {
     display: flex;
     flex-wrap: wrap;
@@ -921,39 +912,52 @@
     .cal-all { --cal-dot: 7px; }
   }
 
+  /* 每个学年的格子边框换个颜色，连续一片也分得清是哪年 */
   .cal-cell {
     display: block;
-    width: var(--cal-dot, 10px);
-    height: var(--cal-dot, 10px);
+    width: var(--cal-dot, 11px);
+    height: var(--cal-dot, 11px);
     padding: 0;
-    background: transparent;
-    border: 1px solid #fff;
-    border-radius: 2px;
-    box-shadow: inset 0 0 0 1px #e2dcee;
+    background: #fff;
+    background-clip: padding-box;
+    border: 2px solid var(--gy, #dbe2ee);
+    border-radius: 3px;
+    box-shadow: none;
     cursor: pointer;
   }
 
-  /* 每月的第一天加一道竖线，不分行也能看出月份在换 */
-  .cal-cell.cal-month-first { border-left: 2px solid #c9d3e6; }
+  .cal-cell.cal-g1 { --gy: var(--gy1); }
+  .cal-cell.cal-g2 { --gy: var(--gy2); }
+  .cal-cell.cal-g3 { --gy: var(--gy3); }
+  .cal-cell.cal-g4 { --gy: var(--gy4); }
+  .cal-cell.cal-g5 { --gy: var(--gy5); }
+  .cal-cell.cal-g6 { --gy: var(--gy6); }
 
   .cal-cell.done {
     background: #2fbe6e;
-    border-color: #2fbe6e;
+    border-color: var(--gy, #2fbe6e);
     box-shadow: none;
+  }
+
+  /* 学年之间那一个空格子的空档 */
+  .cal-gap {
+    display: block;
+    width: var(--cal-dot, 11px);
+    height: var(--cal-dot, 11px);
   }
 
   .cal-cell.today {
     background: var(--accent);
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-tint);
+    border-color: var(--gy, var(--accent));
+    box-shadow: 0 0 0 1.5px var(--accent-tint);
   }
 
   /* 预留：等有「家庭 + 学校」综合评分后，按 1~5 档给已过的那天换色 */
-  .cal-cell.cal-score-1 { background: var(--dopa1); border-color: var(--dopa1); box-shadow: none; }
-  .cal-cell.cal-score-2 { background: var(--dopa6); border-color: var(--dopa6); box-shadow: none; }
-  .cal-cell.cal-score-3 { background: var(--dopa4); border-color: var(--dopa4); box-shadow: none; }
-  .cal-cell.cal-score-4 { background: var(--dopa2); border-color: var(--dopa2); box-shadow: none; }
-  .cal-cell.cal-score-5 { background: var(--dopa3); border-color: var(--dopa3); box-shadow: none; }
+  .cal-cell.cal-score-1 { background: var(--dopa1); border-color: var(--gy, var(--dopa1)); box-shadow: none; }
+  .cal-cell.cal-score-2 { background: var(--dopa6); border-color: var(--gy, var(--dopa6)); box-shadow: none; }
+  .cal-cell.cal-score-3 { background: var(--dopa4); border-color: var(--gy, var(--dopa4)); box-shadow: none; }
+  .cal-cell.cal-score-4 { background: var(--dopa2); border-color: var(--gy, var(--dopa2)); box-shadow: none; }
+  .cal-cell.cal-score-5 { background: var(--dopa3); border-color: var(--gy, var(--dopa3)); box-shadow: none; }
 
   .cal-day {
     margin-top: 6px;
@@ -3727,8 +3731,10 @@ function schoolDaysOf(year, cfg) {
   return out;
 }
 
-function calCellClass(k, today, scores) {
+function calCellClass(k, today, scores, g) {
   let cls = 'cal-cell';
+  const grade = safeNum(g, 0);
+  if (grade >= 1 && grade <= 6) cls += ' cal-g' + grade;
   if (k === today) cls += ' today';
   else if (k < today) cls += ' done';
   // 预留：以后按「家庭 + 学校」综合评分上色，1~5 对应多巴胺色阶
@@ -3737,34 +3743,22 @@ function calCellClass(k, today, scores) {
   return cls;
 }
 
-/* 一个月一行：同月的上学日排在一起，行内列数固定，格子才不会被撑大 */
-function calMonthRow(month, ks, today, scores, cols) {
-  const cells = ks.map(function (k) {
-    return '<button class="' + calCellClass(k, today, scores) + '" type="button" data-cal-day="' + k +
-      '" aria-label="' + k + '"></button>';
-  }).join('');
+/* 一天一格；年级决定边框颜色，已过/今天/评分各自覆盖底色 */
+function calCell(k, today, scores, g) {
+  return '<button class="' + calCellClass(k, today, scores, g) + '" type="button" data-cal-day="' + k +
+    '" aria-label="' + k + '"></button>';
+}
 
+/* 一个月一行：同月的上学日排在一起，行内列数固定，格子才不会被撑大 */
+function calMonthRow(month, ks, today, scores, cols, g) {
   return '<div class="cal-month">' +
       '<span class="cal-month-name">' +
         esc(tpl(T.calMonthLabel, { y: month.slice(2, 4), m: month.slice(5, 7) })) +
       '</span>' +
-      '<div class="cal-month-row" style="--cols:' + cols + '">' + cells + '</div>' +
+      '<div class="cal-month-row" style="--cols:' + cols + '">' +
+        ks.map(function (k) { return calCell(k, today, scores, g); }).join('') +
+      '</div>' +
     '</div>';
-}
-
-/* 总览：整学年连着铺，容器多宽就排多宽，六个年级一屏能看全 */
-function calStrip(days, today, scores) {
-  let prev = '';
-  const cells = days.map(function (k) {
-    const month = k.slice(0, 7);
-    const first = month !== prev;
-    prev = month;
-
-    return '<button class="' + calCellClass(k, today, scores) + (first ? ' cal-month-first' : '') +
-      '" type="button" data-cal-day="' + k + '" aria-label="' + k + '"></button>';
-  }).join('');
-
-  return '<div class="cal-strip">' + cells + '</div>';
 }
 
 function renderCalendar() {
@@ -3779,8 +3773,10 @@ function renderCalendar() {
   const byMonth = cfg.view === 'month';
   let total = 0;
   let passed = 0;
-  let html = '';
+  let months = '';
+  let cells = '';
   let key = '';
+  let vars = '';
 
   for (let g = 1; g <= cfg.grades; g += 1) {
     const year = cfg.firstYear + g - 1;
@@ -3793,29 +3789,33 @@ function renderCalendar() {
     total += days.length;
     days.forEach(function (k) { if (k < today) passed += 1; });
 
-    let body = '';
     if (byMonth) {
       const group = {};
       days.forEach(function (k) {
         const m = k.slice(0, 7);
         (group[m] = group[m] || []).push(k);
       });
-      body = '<div class="cal-months">' + Object.keys(group).sort().map(function (m) {
-        return calMonthRow(m, group[m], today, cfg.scores, cols);
+      months += '<div class="cal-months">' + Object.keys(group).sort().map(function (m) {
+        return calMonthRow(m, group[m], today, cfg.scores, cols, g);
       }).join('') + '</div>';
     } else {
-      body = calStrip(days, today, cfg.scores);
+      // 学年之间留一个空格子的空档，颜色换了、位置也断开一点
+      if (cells) cells += '<span class="cal-gap" aria-hidden="true"></span>';
+      cells += days.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('');
     }
 
     key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
       '<i style="--cc:' + esc(color) + '"></i>' + esc(name) + '</span>';
 
-    html += '<div class="cal-year" style="--gy:' + esc(color) + '">' + body + '</div>';
+    vars += '--gy' + g + ':' + color + ';';
   }
 
-  wrap.innerHTML = html
+  const body = byMonth ? months : '<div class="cal-strip">' + cells + '</div>';
+  const hasAny = total > 0;
+
+  wrap.innerHTML = hasAny
     ? '<div class="cal-gkey">' + key + '</div>' +
-      '<div class="cal-all" style="--cal-dot-base:' + dot + 'px">' + html + '</div>'
+      '<div class="cal-all" style="--cal-dot-base:' + dot + 'px;' + vars + '">' + body + '</div>'
     : '<span class="empty">' + esc(T.calEmpty) + '</span>';
 
   const digest = document.getElementById('calDigest');
