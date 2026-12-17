@@ -1824,6 +1824,62 @@
     white-space: nowrap;
   }
 
+  /* 学习卡里的清单：第几项、学的什么、已经学了多久；正在学的那项秒秒往上走 */
+  .parts {
+    margin: -6px 18px 16px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+  }
+
+  .parts[hidden] { display: none; }
+
+  .part-row {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .part-row + .part-row { margin-top: 3px; }
+
+  .part-no {
+    flex: 0 0 16px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .part-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .part-live {
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 8px;
+    vertical-align: 1px;
+  }
+
+  .part-dur {
+    flex: 0 0 auto;
+    color: #fff;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
   .study-form {
     margin: 0 10px 12px;
     padding: 14px;
@@ -3251,6 +3307,7 @@ function buildStudyArea(a) {
       '</button>' +
       '<button class="study-rest" id="studyRest" type="button" hidden></button>' +
     '</div>' +
+    '<div class="parts" id="partList" hidden></div>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="form-row">' +
         '<span class="form-hint" id="nameHint"></span>' +
@@ -3971,12 +4028,48 @@ function sessParts() {
       running: true
     });
   }
-  return list;
+
+  // 挨着的同名项并成一条，别让清单里连着好几行「练字」
+  const merged = [];
+  list.forEach(function (p) {
+    const last = merged[merged.length - 1];
+    if (last && last.name === p.name) {
+      last.sec += p.sec;
+      last.running = last.running || p.running;
+    } else {
+      merged.push({ name: p.name, sec: p.sec, running: p.running });
+    }
+  });
+  return merged;
 }
 
 /* 这一次学习总共跑了多久：各项加起来，休息不算 */
 function sessTotalSec() {
   return sessParts().reduce(function (n, p) { return n + p.sec; }, 0);
+}
+
+/* 这一次学习里都学了哪几项，正在学的那项跟着秒走 */
+function renderParts() {
+  const box = document.getElementById('partList');
+  if (!box) return;
+
+  const parts = sessParts();
+  if (!parts.length) {
+    box.hidden = true;
+    if (box.innerHTML) box.innerHTML = '';
+    return;
+  }
+
+  box.hidden = false;
+  box.innerHTML = parts.map(function (p, i) {
+    return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
+      '<span class="part-no">' + (i + 1) + '</span>' +
+      '<span class="part-name">' + esc(p.name || T.partNoName) +
+        (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
+      '</span>' +
+      '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
+    '</div>';
+  }).join('');
 }
 
 function renderButtons() {
@@ -4031,6 +4124,7 @@ function renderButtons() {
           ? tpl(T.subIdleTimes, { n: times })
           : T.subIdleStudy;
       }
+      renderParts();
       return;
     }
 
