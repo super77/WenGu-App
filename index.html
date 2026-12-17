@@ -655,6 +655,12 @@
 
   .cur-stop:active { transform: scale(0.95); }
 
+  /* 上厕所：次要按钮，只在学的时候出现 */
+  .cur-toilet {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
   /* 按钮网格：学习一整行，其余 6 个迷你按钮并排一行 */
   .grid {
     display: grid;
@@ -711,6 +717,11 @@
     border-color: transparent;
     color: #ffffff;
     box-shadow: 0 10px 26px rgba(123, 92, 255, 0.26);
+  }
+
+  /* 学习卡淡化一层白纱，比原来浅一点，不抢当前状态的视线 */
+  .study-area {
+    box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.26), 0 10px 26px rgba(123, 92, 255, 0.18);
   }
 
   .act.wide .name { color: #ffffff; }
@@ -1934,6 +1945,24 @@
     white-space: nowrap;
   }
 
+  /* 开始专注 / 完成：挪到卡头右侧，省出一整行 */
+  .study-act {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(43, 35, 80, 0.12);
+  }
+
+  .study-act:active { transform: scale(0.96); }
+
   /* 计时后面的「休息 / 继续学习」 */
   .study-rest {
     flex: 0 0 auto;
@@ -2747,6 +2776,7 @@
           <span class="cur-clock" id="curClock"></span>
           <span class="cur-sum" id="curSumAll"></span>
         </span>
+        <button class="cur-stop cur-toilet" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
       <div class="cur-lv2" id="curLv2" hidden>
@@ -3630,7 +3660,10 @@ function buildGrid() {
   });
 
   ordered.forEach(function (a) {
-    grid.appendChild(a.wide ? buildStudyArea(a) : makeActBtn(a));
+    const el = a.wide ? buildStudyArea(a) : makeActBtn(a);
+    // 上厕所挪到「当前状态」里，只在学习中出现，网格里不再占一格
+    if (a.key === TOILET_KEY) el.hidden = true;
+    grid.appendChild(el);
   });
   syncWindows(Date.now());
 }
@@ -3656,6 +3689,7 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
+      '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="chips chips-line" id="chips"></div>' +
@@ -3671,9 +3705,6 @@ function buildStudyArea(a) {
         '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
       '</div>' +
       '<span class="study-hint" id="nameHint"></span>' +
-      '<div class="form-actions">' +
-        '<button class="btn-ok" id="nameOk" type="button"></button>' +
-      '</div>' +
       '<div class="parent" id="parent">' +
         '<button class="parent-head" id="parentToggle" type="button" aria-expanded="false" aria-controls="parentBody">' +
           '<span class="parent-title" data-s="text.parentPanel"></span>' +
@@ -3732,7 +3763,10 @@ function syncWindows(now) {
 
   BTNS.forEach(function (a) {
     const btn = document.querySelector('.act[data-key="' + a.key + '"]');
-    if (btn) btn.hidden = on.indexOf(a.key) < 0;
+    if (!btn) return;
+    // 上厕所只在「当前状态」区里出现，网格里永远留着空位不显示
+    if (a.key === TOILET_KEY) { btn.hidden = true; return; }
+    btn.hidden = on.indexOf(a.key) < 0;
   });
 }
 
@@ -4505,12 +4539,26 @@ function renderCurStatus(rounds, todaySec) {
   }
   box.hidden = false;
 
-  /* 第一层：学习 —— 今天第几次、这一轮跑了多久、今日学习合计 */
+  /* 第一层：现在在做的事 —— 学习中看学习整体，其他活动看那个活动 */
   const lv1 = document.getElementById('curLv1');
   const hasStudy = list.length > 0 || !!f;
-  if (lv1) lv1.hidden = !hasStudy;
+  const runningAct = state.running ? (ALL[state.running.key] || null) : null;
 
-  if (hasStudy && studyAct) {
+  if (lv1) lv1.hidden = !hasStudy && !runningAct;
+
+  if (runningAct) {
+    // 吃晚饭、上厕所这些：图标和名字换成活动的，钟跑这一趟，合计看今天这项
+    const elapsed = Math.max(0, Math.floor((Date.now() - state.running.start) / 1000));
+    const todayAct = sumBy(todayRecords(), state.running.key) + elapsed;
+
+    document.getElementById('curIco').textContent = runningAct.ico;
+    document.getElementById('curStudy').textContent = runningAct.label;
+    document.getElementById('curRoundAll').textContent = '';
+    document.getElementById('curClock').textContent = fmtClock(elapsed);
+    document.getElementById('curSumAll').textContent = todayAct > 0
+      ? tpl(T.curTotal, { dur: fmtDur(todayAct) })
+      : '';
+  } else if (hasStudy && studyAct) {
     document.getElementById('curIco').textContent = studyAct.ico;
     document.getElementById('curStudy').textContent = studyAct.label;
     document.getElementById('curRoundAll').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
@@ -4571,7 +4619,11 @@ function renderCurStatus(rounds, todaySec) {
   }
 
   const stop = document.getElementById('curStop');
-  if (stop) stop.hidden = !f;           // 只有真在计时才给停止
+  if (stop) stop.hidden = !f && !state.running;    // 学或在做别的，都能从这里停
+
+  // 上厕所只在学习计时中出现（学习中按一下 = 暂停学习去趟厕所，回来点停止自动接着学）
+  const toilet = document.getElementById('curToilet');
+  if (toilet) toilet.hidden = !(f && f.phase === 'work');
 }
 
 /* 今天同一项学习的各段（正在学的那段也算一段） */
@@ -8525,11 +8577,16 @@ function init() {
   document.getElementById('exportBtn').addEventListener('click', exportAllData);
   initImport();
 
-  // 当前状态区的停止按钮：结束这一轮（学到的东西照常入账）
+  // 当前状态区的停止按钮：学习中结束这一轮，其他活动结束这一趟（上厕所回来会自动接着学）
   document.getElementById('curStop').addEventListener('click', function () {
-    if (!state.focus) return;
-    endFocus();
-    renderAll();
+    if (state.focus) { endFocus(); renderAll(); return; }
+    if (state.running) stopRunning();
+  });
+
+  // 上厕所：学习中才出现，点了就是把学习暂停、开始记这一趟
+  document.getElementById('curToilet').addEventListener('click', function () {
+    if (!state.focus || state.focus.phase !== 'work') return;
+    onActClick(TOILET_KEY);
   });
 
   // 如厕洗手确认
