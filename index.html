@@ -3288,7 +3288,7 @@ function wxOutfitLevel(tmin) {
     if (t <= list[i].max) return Object.assign({ idx: i }, list[i]);
   }
   const last = list.length ? list[list.length - 1] : {};
-  return Object.assign({ idx: list.length - 1, name: '', top: '', bottom: '', shoes: '', extra: '', tip: '' }, last);
+  return Object.assign({ idx: list.length - 1, name: '', top: '', bottom: '', shoes: '', extra: '' }, last);
 }
 
 function renderWxNext(w) {
@@ -3324,7 +3324,6 @@ function renderWxNext(w) {
 
   const O = CFG.outfit;
   const tips = [];
-  if (lv.tip) tips.push(lv.tip);
   if (typeof w.pop2 === 'number' && w.pop2 >= O.rainPop) {
     tips.push(tpl(T.wxOutfitTipRain, { p: Math.round(w.pop2) }));
   }
