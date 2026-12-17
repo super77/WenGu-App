@@ -3374,31 +3374,40 @@ function renderWxNext(w) {
   document.getElementById('wxChar').innerHTML = wxCharSvg(lv, w);
 }
 
-/* Q 版小人：短袖/长袖/外套/羽绒靠档位换，冷天加围巾帽子，热天出太阳，下雨飘雨点 */
+/* Q 版小人：完全照 lv.draw 画，和上面四行文字一一对应
+   top: down 羽绒 / coat 外套 / long 长袖 / tee 短袖
+   pants: thick 加绒裤 / normal 长裤 / short 短裤
+   shoes: boot 靴 / sneaker 球鞋 / sandal 凉鞋
+   hat: warm 毛线帽 / sun 遮阳帽；scarf、gloves 有就画 */
 function wxCharSvg(lv, w) {
   const C = CFG.outfit.char;
-  const i = lv.idx;
-  const hot = i >= 6;
-  const short = i >= 5;
-  const scarf = i <= 2;
-  const hat = i <= 1;
+  const d = lv.draw || {};
+  const top = d.top || 'long';
+  const pants = d.pants || 'normal';
+  const shoes = d.shoes || 'sneaker';
+
+  const tee = top === 'tee';
+  const puff = top === 'down';
+  const coat = top === 'coat';
+  const thick = puff || coat;
   const rain = typeof w.pop2 === 'number' && w.pop2 >= CFG.outfit.rainPop;
 
-  const body = i <= 2 ? C.coatDeep : (i === 3 ? C.coat : C.top);
-  const thick = i <= 2;                  // 羽绒/棉服：身体和袖子都宽一圈
-  const armColor = short ? C.skin : body;
+  const body = puff ? C.coatDeep : (coat ? C.coat : C.top);
+  const armColor = tee ? C.skin : body;
   const edge = 'rgba(90,80,130,0.14)';
+  const sole = '#d9d3ee';
   const p = [];
 
   p.push('<svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg">');
 
+  // 天空点缀：下雨飘雨点，穿短袖时出太阳
   if (rain) {
     p.push('<g stroke="' + C.umbrella + '" stroke-width="2.2" stroke-linecap="round">' +
       '<line x1="82" y1="10" x2="77" y2="21"/>' +
       '<line x1="91" y1="15" x2="86" y2="26"/>' +
       '<line x1="72" y1="15" x2="68" y2="25"/></g>');
   }
-  if (hot) {
+  if (tee) {
     p.push('<circle cx="84" cy="16" r="6" fill="#ffc94d"/>' +
       '<g stroke="#ffc94d" stroke-width="1.8" stroke-linecap="round">' +
       '<line x1="84" y1="5" x2="84" y2="8"/>' +
@@ -3407,47 +3416,88 @@ function wxCharSvg(lv, w) {
       '<line x1="92" y1="16" x2="95" y2="16"/></g>');
   }
 
-  // 腿：冷天长裤，热天短裤 + 小腿 + 白袜
-  if (short) {
-    p.push('<rect x="43" y="100" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
-    p.push('<rect x="51" y="100" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
-    p.push('<rect x="42.5" y="114" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
-    p.push('<rect x="50.5" y="114" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
+  // 腿：短裤露小腿 + 白袜；加绒裤更粗更深，长裤细一点浅一点
+  const legW = pants === 'thick' ? 7.2 : 6.4;
+  const legColor = pants === 'thick' ? C.pants : C.pantsLite;
+  if (pants === 'short') {
+    p.push('<rect x="43" y="99" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
+    p.push('<rect x="51" y="99" width="6" height="16" rx="3" fill="' + C.skin + '"/>');
+    p.push('<rect x="42.5" y="112" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
+    p.push('<rect x="50.5" y="112" width="7" height="6" rx="3" fill="' + C.sock + '"/>');
   } else {
-    p.push('<rect x="43" y="92" width="6.4" height="24" rx="3.2" fill="' + C.pantsLite + '"/>');
-    p.push('<rect x="50.6" y="92" width="6.4" height="24" rx="3.2" fill="' + C.pantsLite + '"/>');
+    p.push('<rect x="43" y="92" width="' + legW + '" height="24" rx="' + (legW / 2) + '" fill="' + legColor + '"/>');
+    p.push('<rect x="' + (57 - legW) + '" y="92" width="' + legW + '" height="24" rx="' + (legW / 2) + '" fill="' + legColor + '"/>');
   }
 
-  // 鞋
-  p.push('<ellipse cx="45" cy="122" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
-  p.push('<ellipse cx="55" cy="122" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
+  // 鞋：雪地靴高帮带白底、凉鞋露脚背、运动鞋圆头 + 白边
+  if (shoes === 'boot') {
+    p.push('<rect x="38.5" y="109" width="11" height="16" rx="5" fill="' + C.shoes + '"/>');
+    p.push('<rect x="50.5" y="109" width="11" height="16" rx="5" fill="' + C.shoes + '"/>');
+    p.push('<rect x="38" y="108" width="12" height="4" rx="2" fill="' + sole + '"/>');
+    p.push('<rect x="50" y="108" width="12" height="4" rx="2" fill="' + sole + '"/>');
+    p.push('<rect x="38" y="120" width="12" height="5" rx="2.4" fill="' + sole + '"/>');
+    p.push('<rect x="50" y="120" width="12" height="5" rx="2.4" fill="' + sole + '"/>');
+  } else if (shoes === 'sandal') {
+    p.push('<ellipse cx="45" cy="123" rx="7" ry="3.6" fill="' + C.skin + '"/>');
+    p.push('<ellipse cx="55" cy="123" rx="7" ry="3.6" fill="' + C.skin + '"/>');
+    p.push('<path d="M39.5 122.5 Q45 118.5 50.5 122.5" stroke="' + C.shoes + '" stroke-width="2" fill="none" stroke-linecap="round"/>');
+    p.push('<path d="M49.5 122.5 Q55 118.5 60.5 122.5" stroke="' + C.shoes + '" stroke-width="2" fill="none" stroke-linecap="round"/>');
+  } else {
+    p.push('<ellipse cx="45" cy="121" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
+    p.push('<ellipse cx="55" cy="121" rx="8" ry="4.6" fill="' + C.shoes + '"/>');
+    p.push('<rect x="37.4" y="122" width="15.2" height="3" rx="1.5" fill="' + sole + '"/>');
+    p.push('<rect x="47.4" y="122" width="15.2" height="3" rx="1.5" fill="' + sole + '"/>');
+  }
 
-  // 裤子：裤腰 + 两条裤腿
+  // 裤腰 + 短裤裤腿
   p.push('<rect x="39" y="84" width="22" height="14" rx="6" fill="' + C.pants + '"/>');
-  if (short) {
-    p.push('<rect x="42.5" y="94" width="7" height="9" rx="3.4" fill="' + C.pants + '"/>');
-    p.push('<rect x="50.5" y="94" width="7" height="9" rx="3.4" fill="' + C.pants + '"/>');
+  if (pants === 'short') {
+    p.push('<rect x="42.5" y="93" width="7" height="8" rx="3.4" fill="' + C.pants + '"/>');
+    p.push('<rect x="50.5" y="93" width="7" height="8" rx="3.4" fill="' + C.pants + '"/>');
   }
 
-  // 手臂（先画，压在身体后面）；短袖直接露手臂，只有肩头一小截是袖子
+  // 手臂：短袖露小臂，长袖/外套整条同色
   const armX = thick ? 24.5 : 26;
   const armW = thick ? 8.5 : 7.5;
-  p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="30" rx="' + (armW / 2) + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
-  p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="30" rx="' + (armW / 2) + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
-  if (short) {
-    p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="11" rx="' + (armW / 2) + '" fill="' + body + '"/>');
-    p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="11" rx="' + (armW / 2) + '" fill="' + body + '"/>');
+  const armRx = armW / 2;
+  p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="30" rx="' + armRx + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
+  p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="30" rx="' + armRx + '" fill="' + armColor + '" stroke="' + edge + '" stroke-width="1"/>');
+  if (tee) {
+    p.push('<rect x="' + armX + '" y="59" width="' + armW + '" height="11" rx="' + armRx + '" fill="' + body + '"/>');
+    p.push('<rect x="' + (69 - armW) + '" y="59" width="' + armW + '" height="11" rx="' + armRx + '" fill="' + body + '"/>');
   }
-  p.push('<circle cx="' + (armX + armW / 2) + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
-  p.push('<circle cx="' + (69 - armW / 2) + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
 
-  // 上衣：羽绒/棉服宽一圈，薄衣收一点
+  // 手：戴手套就换成手套色，外加一道袖口
+  const handL = armX + armW / 2;
+  const handR = 69 - armW / 2;
+  if (d.gloves) {
+    p.push('<circle cx="' + handL + '" cy="89" r="5" fill="' + C.scarf + '"/>');
+    p.push('<circle cx="' + handR + '" cy="89" r="5" fill="' + C.scarf + '"/>');
+    p.push('<rect x="' + (armX - 0.5) + '" y="83" width="' + (armW + 1) + '" height="3" rx="1.5" fill="' + C.scarf + '"/>');
+    p.push('<rect x="' + (69 - armW - 0.5) + '" y="83" width="' + (armW + 1) + '" height="3" rx="1.5" fill="' + C.scarf + '"/>');
+  } else {
+    p.push('<circle cx="' + handL + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
+    p.push('<circle cx="' + handR + '" cy="89" r="4.4" fill="' + C.skin + '"/>');
+  }
+
+  // 上衣：羽绒/外套宽一圈，长袖短袖收一点
   p.push(thick
     ? '<path d="M31 57 Q50 47 69 57 L72 90 Q50 97 28 90 Z" fill="' + body + '" stroke="' + edge + '" stroke-width="1"/>'
     : '<path d="M33 57 Q50 49 67 57 L69 90 Q50 95 31 90 Z" fill="' + body + '" stroke="' + edge + '" stroke-width="1"/>');
 
+  // 羽绒服压三道绗缝，外套画翻领，其余圆领
+  if (puff) {
+    ['M33 67 Q50 71 67 67', 'M32.5 77 Q50 81 67.5 77', 'M32 86 Q50 90 68 86'].forEach(function (d2) {
+      p.push('<path d="' + d2 + '" stroke="' + C.coatLite + '" stroke-width="1.4" fill="none" opacity="0.7"/>');
+    });
+  } else if (coat) {
+    p.push('<path d="M44 56 L50 68 L56 56" stroke="' + C.coatLite + '" stroke-width="2.2" fill="none" stroke-linejoin="round"/>');
+  } else {
+    p.push('<path d="M44.5 56 Q50 61 55.5 56" stroke="' + edge + '" stroke-width="1.6" fill="none"/>');
+  }
+
   // 围巾
-  if (scarf) {
+  if (d.scarf) {
     p.push('<rect x="34" y="50" width="32" height="9" rx="4.5" fill="' + C.scarf + '"/>');
     p.push('<rect x="37" y="56" width="7.5" height="13" rx="3.6" fill="' + C.scarf + '"/>');
   }
@@ -3456,7 +3506,6 @@ function wxCharSvg(lv, w) {
   p.push('<circle cx="50" cy="30" r="19.5" fill="' + C.hair + '"/>');
   p.push('<path d="M50 10 q4 -6 9 -7" stroke="' + C.hair + '" stroke-width="2.2" fill="none" stroke-linecap="round"/>');
   p.push('<ellipse cx="50" cy="36" rx="16.5" ry="14.5" fill="' + C.skin + '"/>');
-  // 两侧垂发
   p.push('<rect x="30" y="28" width="7" height="20" rx="3.5" fill="' + C.hair + '"/>');
   p.push('<rect x="63" y="28" width="7" height="20" rx="3.5" fill="' + C.hair + '"/>');
 
@@ -3469,11 +3518,15 @@ function wxCharSvg(lv, w) {
   p.push('<ellipse cx="62" cy="41" rx="3.6" ry="2.3" fill="' + C.cheek + '"/>');
   p.push('<path d="M47.4 41.4 Q50 44 52.6 41.4" stroke="#c1617f" stroke-width="1.5" fill="none" stroke-linecap="round"/>');
 
-  // 帽子
-  if (hat) {
+  // 帽子：warm 毛线帽带绒球，sun 宽檐遮阳帽
+  if (d.hat === 'warm') {
     p.push('<path d="M31 22 Q34 5 50 5 Q66 5 69 22 Z" fill="' + C.hat + '"/>');
     p.push('<rect x="28" y="19" width="44" height="6.5" rx="3.2" fill="' + C.hat + '"/>');
     p.push('<circle cx="50" cy="6" r="4" fill="' + C.hat + '"/>');
+  } else if (d.hat === 'sun') {
+    p.push('<ellipse cx="50" cy="22" rx="21" ry="5.4" fill="' + C.hat + '"/>');
+    p.push('<path d="M39 22 Q41 9 50 9 Q59 9 61 22 Z" fill="' + C.hat + '"/>');
+    p.push('<rect x="39" y="18" width="22" height="4.4" rx="2.2" fill="' + C.scarf + '"/>');
   }
 
   p.push('</svg>');
