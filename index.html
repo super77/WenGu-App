@@ -816,11 +816,16 @@
   .cal-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
-    margin: 2px 0 12px;
-    font-size: 11.5px;
+    align-items: center;
+    gap: 12px;
+    margin: 2px 0 10px;
+    font-size: 11px;
     color: var(--sub);
   }
+
+  .cal-view { display: inline-flex; gap: 4px; margin-left: auto; }
+
+  .cal-view .cal-tab { padding: 4px 9px; font-size: 11px; }
 
   .cal-key { display: inline-flex; align-items: center; gap: 5px; }
 
@@ -839,51 +844,81 @@
 
   .cal-dot.today { background: var(--accent); }
 
-  .cal-grade { margin-bottom: 15px; }
+  .cal-grade { margin-bottom: 9px; }
 
   .cal-grade-head {
     display: flex;
     align-items: baseline;
-    gap: 8px;
-    margin-bottom: 7px;
-  }
-
-  .cal-grade-name { font-size: 13px; font-weight: 700; color: var(--ink); }
-  .cal-grade-year { font-size: 11.5px; color: var(--sub); }
-
-  .cal-month {
-    display: flex;
-    align-items: center;
     gap: 7px;
     margin-bottom: 5px;
   }
 
+  .cal-grade-name { font-size: 12px; font-weight: 700; color: var(--ink); }
+  .cal-grade-year { font-size: 10.5px; color: var(--sub); }
+  .cal-grade-count { margin-left: auto; font-size: 10px; color: var(--sub); }
+
+  /* 按月视图：宽度够就把两个月份并排，省一半高度 */
+  .cal-months {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .cal-month {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
   .cal-month-name {
-    flex: 0 0 40px;
-    font-size: 10.5px;
+    flex: 0 0 34px;
+    font-size: 9.5px;
     color: var(--sub);
     font-variant-numeric: tabular-nums;
   }
 
   .cal-month-row {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
     display: grid;
-    grid-template-columns: repeat(var(--cols, 23), minmax(0, 1fr));
-    gap: 2px;
+    grid-template-columns: repeat(var(--cols, 23), var(--cal-dot, 8px));
+    gap: 1.5px;
+    justify-content: start;
+  }
+
+  /* 总览：一整学年连续铺开，靠容器宽度自动折行，六个年级一屏能看全 */
+  .cal-all { --cal-dot: var(--cal-dot-base, 10px); }
+
+  .cal-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, var(--cal-dot, 10px));
+    gap: 1.5px;
+    justify-content: start;
+  }
+
+  /* 窄屏再压一档，手机上也能一屏看全六个年级 */
+  @media (max-width: 430px) {
+    .cal-all { --cal-dot: 7px; }
+  }
+
+  @media (max-width: 360px) {
+    .cal-all { --cal-dot: 6px; }
   }
 
   .cal-cell {
     display: block;
-    width: 100%;
-    aspect-ratio: 1 / 1;
+    width: var(--cal-dot, 10px);
+    height: var(--cal-dot, 10px);
     padding: 0;
     background: transparent;
-    border: 1.5px solid #fff;
-    border-radius: 3px;
+    border: 1px solid #fff;
+    border-radius: 2px;
     box-shadow: inset 0 0 0 1px #e2dcee;
     cursor: pointer;
   }
+
+  /* 每月的第一天加一道竖线，不分行也能看出月份在换 */
+  .cal-cell.cal-month-first { border-left: 2px solid #c9d3e6; }
 
   .cal-cell.done {
     background: #2fbe6e;
@@ -2199,6 +2234,10 @@
         <span class="cal-key"><span class="cal-dot done"></span><span data-s="text.calLegendDone"></span></span>
         <span class="cal-key"><span class="cal-dot left"></span><span data-s="text.calLegendLeft"></span></span>
         <span class="cal-key"><span class="cal-dot today"></span><span data-s="text.calLegendToday"></span></span>
+        <span class="cal-view" id="calView" role="tablist">
+          <button class="cal-tab on" type="button" data-cal-view="all" data-s="text.calViewAll"></button>
+          <button class="cal-tab" type="button" data-cal-view="month" data-s="text.calViewMonth"></button>
+        </span>
       </div>
 
       <div id="calGrades"></div>
@@ -3603,6 +3642,8 @@ function calSettings() {
     grades: safeNum(mine.grades, base.grades),
     cols: safeNum(mine.cols, base.cols),
     maxMonthCells: safeNum(mine.maxMonthCells, base.maxMonthCells),
+    cellSize: safeNum(mine.cellSize, base.cellSize),
+    view: safeStr(mine.view, base.view) === 'month' ? 'month' : 'all',
     terms: {
       autumn: Object.assign({}, base.terms.autumn, (mine.terms && mine.terms.autumn) || {}),
       spring: Object.assign({}, base.terms.spring, (mine.terms && mine.terms.spring) || {})
@@ -3692,6 +3733,21 @@ function calMonthRow(month, ks, today, scores, cols) {
     '</div>';
 }
 
+/* 总览：整学年连着铺，容器多宽就排多宽，六个年级一屏能看全 */
+function calStrip(days, today, scores) {
+  let prev = '';
+  const cells = days.map(function (k) {
+    const month = k.slice(0, 7);
+    const first = month !== prev;
+    prev = month;
+
+    return '<button class="' + calCellClass(k, today, scores) + (first ? ' cal-month-first' : '') +
+      '" type="button" data-cal-day="' + k + '" aria-label="' + k + '"></button>';
+  }).join('');
+
+  return '<div class="cal-strip">' + cells + '</div>';
+}
+
 function renderCalendar() {
   const wrap = document.getElementById('calGrades');
   if (!wrap) return;
@@ -3699,6 +3755,8 @@ function renderCalendar() {
   const cfg = calSettings();
   const today = todayKey();
   const cols = Math.max(1, safeNum(cfg.maxMonthCells, 23));
+  const dot = Math.max(5, Math.min(20, safeNum(cfg.cellSize, 8)));
+  const byMonth = cfg.view === 'month';
   let total = 0;
   let passed = 0;
   let html = '';
@@ -3709,27 +3767,33 @@ function renderCalendar() {
     if (!days.length) continue;
 
     total += days.length;
+    days.forEach(function (k) { if (k < today) passed += 1; });
 
-    const byMonth = {};
-    days.forEach(function (k) {
-      if (k < today) passed += 1;
-      const m = k.slice(0, 7);
-      (byMonth[m] = byMonth[m] || []).push(k);
-    });
-
-    const rows = Object.keys(byMonth).sort().map(function (m) {
-      return calMonthRow(m, byMonth[m], today, cfg.scores, cols);
-    }).join('');
+    let body = '';
+    if (byMonth) {
+      const group = {};
+      days.forEach(function (k) {
+        const m = k.slice(0, 7);
+        (group[m] = group[m] || []).push(k);
+      });
+      body = '<div class="cal-months">' + Object.keys(group).sort().map(function (m) {
+        return calMonthRow(m, group[m], today, cfg.scores, cols);
+      }).join('') + '</div>';
+    } else {
+      body = calStrip(days, today, cfg.scores);
+    }
 
     html += '<div class="cal-grade">' +
       '<div class="cal-grade-head">' +
         '<span class="cal-grade-name">' + esc(tpl(T.calGradeLabel, { g: g })) + '</span>' +
         '<span class="cal-grade-year">' + esc(tpl(T.calYearRange, { a: year, b: year + 1 })) + '</span>' +
-      '</div>' + rows +
+        '<span class="cal-grade-count">' + esc(tpl(T.calSumDays, { n: days.length })) + '</span>' +
+      '</div>' + body +
     '</div>';
   }
 
-  wrap.innerHTML = html || '<span class="empty">' + esc(T.calEmpty) + '</span>';
+  wrap.innerHTML = html ? '<div class="cal-all" style="--cal-dot-base:' + dot + 'px">' + html + '</div>'
+    : '<span class="empty">' + esc(T.calEmpty) + '</span>';
 
   const digest = document.getElementById('calDigest');
   if (digest) {
@@ -4126,6 +4190,31 @@ function initCalendar() {
   wrap.addEventListener('click', function (e) {
     const cell = e.target.closest('[data-cal-day]');
     if (cell) showCalDay(cell.dataset.calDay);
+  });
+
+  const view = document.getElementById('calView');
+  if (view) {
+    view.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-cal-view]');
+      if (!b) return;
+      const next = b.dataset.calView === 'month' ? 'month' : 'all';
+      state.calendar = Object.assign({}, state.calendar, { view: next });
+      saveState();
+      markCalView();
+      renderCalendar();
+    });
+  }
+
+  markCalView();
+}
+
+/* 两个视图按钮谁亮：跟存档里的 view 走，默认总览 */
+function markCalView() {
+  const cur = (state.calendar && state.calendar.view) === 'month' ? 'month' : 'all';
+  document.querySelectorAll('#calView [data-cal-view]').forEach(function (b) {
+    const on = b.dataset.calView === cur;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
 }
 
