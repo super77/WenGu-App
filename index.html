@@ -4492,6 +4492,12 @@ function renderParts(rounds) {
   const list = rounds || studyRounds(todayKey());
   const btn = document.getElementById('partsToggle');
 
+  // 去干别的了（吃晚饭、上厕所……）：今天的学习明细先收起来，不占视线
+  if (state.running) {
+    wrap.hidden = true;
+    return;
+  }
+
   if (!list.length) {
     wrap.hidden = true;
     box.hidden = true;
@@ -4590,52 +4596,56 @@ function renderCurStatus(rounds, todaySec) {
       : '';
   }
 
-  /* 第二层：每一项今天学了几次、每次多久。当前这项在最上面，其余按最近学的倒序 */
-  const now = Date.now();
-  const groups = {};
-  const order = [];
-
-  recordsOfDay(todayKey()).forEach(function (r) {
-    if (r.key !== 'study') return;
-    const label = (r.name || '').trim() || T.partNoName;
-    if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
-    groups[label].runs.push({ start: r.start, sec: r.seconds });
-  });
-
-  // 正在学的这一段算「这一项」的最新一次
-  if (f && f.phase === 'work') {
-    const label = (f.name || '').trim() || T.partNoName;
-    if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
-    groups[label].runs.push({
-      start: f.start, sec: Math.max(0, Math.floor((now - f.start) / 1000)), live: true
-    });
-  }
-
-  const tasks = order.map(function (k) {
-    const g = groups[k];
-    g.runs.sort(function (a, b) { return a.start - b.start; });
-    g.last = g.runs.length ? g.runs[g.runs.length - 1].start : 0;
-    return g;
-  }).sort(function (a, b) { return b.last - a.last; });   // 最近学的排前面
-
+  /* 第二层：学的过程中只列这一轮在学什么；不学的时候按任务看今天各次 */
   const lv2 = document.getElementById('curLv2');
   const tasksBox = document.getElementById('curTasks');
-  if (lv2 && tasksBox) {
+  const liveRound = (f && f.phase === 'work' && list.length) ? list[list.length - 1] : null;
+
+  if (lv2 && tasksBox && liveRound) {
+    // 本轮：任务名 + 这一轮在这项上花了多久，正在学的那项秒秒走
+    tasksBox.innerHTML = liveRound.items.map(function (p) {
+      const dur = p.running ? fmtClock(p.sec) : fmtDur(p.sec);
+      return '<div class="cur-task-row' + (p.running ? ' on' : '') + '">' +
+        '<span class="cur-task-name">' + esc(p.name || T.partNoName) + '</span>' +
+        '<span class="cur-task-parts"><span class="cur-part' + (p.running ? ' on' : '') + '">' +
+          esc(dur) + '</span></span>' +
+      '</div>';
+    }).join('');
+    lv2.hidden = !liveRound.items.length;
+  } else if (lv2 && tasksBox && !state.running) {
+    const groups = {};
+    const order = [];
+
+    recordsOfDay(todayKey()).forEach(function (r) {
+      if (r.key !== 'study') return;
+      const label = (r.name || '').trim() || T.partNoName;
+      if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
+      groups[label].runs.push({ start: r.start, sec: r.seconds });
+    });
+
+    const tasks = order.map(function (k) {
+      const g = groups[k];
+      g.runs.sort(function (a, b) { return a.start - b.start; });
+      g.last = g.runs.length ? g.runs[g.runs.length - 1].start : 0;
+      return g;
+    }).sort(function (a, b) { return b.last - a.last; });   // 最近学的排前面
+
     lv2.hidden = !tasks.length;
     tasksBox.innerHTML = tasks.slice(0, 8).map(function (g) {
       // 次数从 1 数，最近的这一次排最前
       const parts = g.runs.slice().reverse().slice(0, 4).map(function (r, idx) {
         const n = g.runs.length - idx;
-        const dur = r.live ? fmtClock(r.sec) : fmtDur(r.sec);
-        return '<span class="cur-part' + (r.live ? ' on' : '') + '">' +
-          esc(tpl(T.curRoundItem, { n: n, dur: dur })) + '</span>';
+        return '<span class="cur-part">' +
+          esc(tpl(T.curRoundItem, { n: n, dur: fmtDur(r.sec) })) + '</span>';
       }).join('');
 
-      return '<div class="cur-task-row' + (g.runs[g.runs.length - 1].live ? ' on' : '') + '">' +
+      return '<div class="cur-task-row">' +
         '<span class="cur-task-name">' + esc(g.name) + '</span>' +
         '<span class="cur-task-parts">' + parts + '</span>' +
       '</div>';
     }).join('');
+  } else if (lv2) {
+    lv2.hidden = true;                       // 在做别的活动，就只看这一件
   }
 
   const stop = document.getElementById('curStop');
