@@ -670,6 +670,7 @@
     gap: 12px;
     padding: 13px 0;
     border-top: 1px solid var(--line);
+    cursor: pointer;
   }
 
   .rec-dot {
@@ -1256,6 +1257,129 @@
     border-radius: 14px;
     cursor: pointer;
   }
+
+  /* ===== 记录编辑弹窗：比普通弹窗宽一点，要放时间选择 ===== */
+  .dialog-card-wide { max-width: 360px; }
+
+  .rec-input {
+    width: 100%;
+    margin-top: 14px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1.5px solid transparent;
+    border-radius: 12px;
+    outline: none;
+  }
+
+  .rec-input:focus { border-color: var(--accent2); background: #ffffff; }
+
+  .rec-times,
+  .rec-split {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .rec-field {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+
+  .rec-field input {
+    width: 100%;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    outline: none;
+  }
+
+  .rec-field input:focus { border-color: var(--accent2); background: #ffffff; }
+
+  .rec-btn {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--accent2, #7b5cff), var(--accent, #ff4d8d));
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .dialog-actions .rec-del {
+    flex: 0 0 auto;
+    padding: 12px 14px;
+    color: #c2410c;
+    background: #fff1dc;
+  }
+
+  /* 学习块展开后的每一段 */
+  .seg-list { list-style: none; margin-top: 6px; }
+
+  .seg {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 6px;
+    border-top: 1px dashed var(--line);
+    cursor: pointer;
+  }
+
+  .seg:active { background: rgba(123, 92, 255, 0.06); }
+
+  .seg-time {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--sub);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seg-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .seg-dur {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--accentInk, #b0347a);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .grp-head { cursor: pointer; }
+
+  .grp-toggle {
+    display: block;
+    margin-top: 6px;
+    padding: 0;
+    font-size: 11.5px;
+    font-family: inherit;
+    color: var(--sub);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-decoration: underline;
+  }
 </style>
 </head>
 <body>
@@ -1415,6 +1539,37 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="askNo" type="button"></button>
       <button class="btn-ok" id="askYes" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 记录编辑：改名字 / 改起止 / 拆两段 / 删掉 ===== -->
+<div class="dialog" id="recDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.recEdit">
+  <div class="dialog-card dialog-card-wide">
+    <span class="dialog-title" data-s="text.recEdit"></span>
+    <input class="rec-input" id="recName" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.recNamePh">
+    <div class="rec-times">
+      <label class="rec-field">
+        <span data-s="text.recStart"></span>
+        <input id="recStart" type="time" step="60">
+      </label>
+      <label class="rec-field">
+        <span data-s="text.recEnd"></span>
+        <input id="recEnd" type="time" step="60">
+      </label>
+    </div>
+    <div class="rec-split">
+      <label class="rec-field">
+        <span data-s="text.recCutAt"></span>
+        <input id="recCut" type="time" step="60" data-s-attr="placeholder" data-s="text.recCutPh">
+      </label>
+      <button class="rec-btn" id="recSplit" type="button" data-s="text.recSplit"></button>
+    </div>
+    <span class="dialog-tip" id="recTip" data-s="text.recEditTip"></span>
+    <div class="dialog-actions">
+      <button class="rec-del" id="recDel" type="button" data-s="text.recDelete"></button>
+      <button class="btn-skip" id="recCancel" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-ok" id="recSave" type="button" data-s="text.noteSave"></button>
     </div>
   </div>
 </div>
@@ -2167,6 +2322,7 @@ function buildRecRow(r) {
 
   const li = document.createElement('li');
   li.className = 'rec';
+  li.dataset.rec = r.id;
   li.innerHTML =
     '<span class="rec-dot" style="background:' + a.main + '"></span>' +
     '<span class="rec-main">' +
@@ -2180,6 +2336,9 @@ function buildRecRow(r) {
     '</span>';
   return li;
 }
+
+/* 学习块默认只看标签累计，点开才看每一段 */
+let studyOpenSegs = false;
 
 /* 学习：所有段落合成一块，先给总时长，再按标签累计 */
 function buildStudyGroup(list) {
@@ -2219,7 +2378,19 @@ function buildStudyGroup(list) {
           '<span class="tag-time" style="color:' + t.color + '">' + esc(fmtDur(t.sec)) + '</span>' +
         '</span>';
       }).join('') +
-    '</div>';
+    '</div>' +
+    (studyOpenSegs
+      ? '<ul class="seg-list">' +
+          list.map(function (r) {
+            return '<li class="seg" data-rec="' + r.id + '">' +
+              '<span class="seg-time">' + esc(tpl(T.timeRange, { start: fmtHM(r.start), end: fmtHM(r.end) })) + '</span>' +
+              '<span class="seg-name">' + esc(r.name || T.studyUntagged) + '</span>' +
+              '<span class="seg-dur">' + esc(fmtDur(r.seconds)) + '</span>' +
+            '</li>';
+          }).join('') +
+        '</ul>'
+      : '') +
+    '<button class="grp-toggle" type="button">' + esc(T.recSegs) + '</button>';
   return li;
 }
 
@@ -2236,6 +2407,125 @@ function renderList() {
 
   if (study.length) ul.appendChild(buildStudyGroup(study));
   others.forEach(function (r) { ul.appendChild(buildRecRow(r)); });
+}
+
+/* ===================== 记录编辑：改名字 / 改起止 / 拆两段 / 删掉 ===================== */
+let recEditingId = 0;
+
+function findRecord(id) {
+  return state.records.filter(function (r) { return r.id === id; })[0] || null;
+}
+
+/* "09:43" 落回这条记录所在的那一天 */
+function timeToTs(dayTs, hhmm) {
+  const parts = String(hhmm || '').split(':');
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (!isFinite(h) || !isFinite(m)) return 0;
+  const d = new Date(dayTs);
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+}
+
+function openRecDialog(id) {
+  const rec = findRecord(id);
+  if (!rec) return;
+
+  recEditingId = id;
+  document.getElementById('recName').value = rec.name || '';
+  document.getElementById('recStart').value = fmtHM(rec.start);
+  document.getElementById('recEnd').value = fmtHM(rec.end);
+  document.getElementById('recCut').value = '';
+  document.getElementById('recTip').textContent = T.recEditTip;
+  document.getElementById('recDialog').classList.add('open');
+}
+
+function closeRecDialog() {
+  recEditingId = 0;
+  document.getElementById('recDialog').classList.remove('open');
+}
+
+function recDialogTip(msg) {
+  document.getElementById('recTip').textContent = msg;
+}
+
+function saveRecEdit() {
+  const rec = findRecord(recEditingId);
+  if (!rec) { closeRecDialog(); return; }
+
+  const start = timeToTs(rec.start, document.getElementById('recStart').value);
+  const end = timeToTs(rec.start, document.getElementById('recEnd').value);
+
+  if (!start || !end || end <= start) {
+    recDialogTip(T.recBadTime);
+    return;
+  }
+
+  const name = document.getElementById('recName').value.trim();
+  rec.start = start;
+  rec.end = end;
+  rec.seconds = Math.round((end - start) / 1000);
+  if (name) rec.name = name;
+  else delete rec.name;
+
+  saveState();
+  closeRecDialog();
+  renderAll();
+  toast(T.recSaved);
+}
+
+/* 从中间拆成两段：前段还在原来那条上，后段新开一条 */
+function splitRecEdit() {
+  const rec = findRecord(recEditingId);
+  if (!rec) { closeRecDialog(); return; }
+
+  const cut = timeToTs(rec.start, document.getElementById('recCut').value);
+  if (!cut || cut <= rec.start || cut >= rec.end) {
+    recDialogTip(T.recBadCut);
+    return;
+  }
+
+  const tail = Object.assign({}, rec, {
+    id: rec.end,
+    start: cut,
+    end: rec.end,
+    seconds: Math.round((rec.end - cut) / 1000)
+  });
+
+  rec.end = cut;
+  rec.id = cut;
+  rec.seconds = Math.round((cut - rec.start) / 1000);
+
+  state.records.push(tail);
+  saveState();
+  closeRecDialog();
+  renderAll();
+  toast(T.recSplitDone);
+}
+
+function deleteRecEdit() {
+  state.records = state.records.filter(function (r) { return r.id !== recEditingId; });
+  saveState();
+  closeRecDialog();
+  renderAll();
+  toast(T.recDeleted);
+}
+
+function initRecDialog() {
+  document.getElementById('recSave').addEventListener('click', saveRecEdit);
+  document.getElementById('recSplit').addEventListener('click', splitRecEdit);
+  document.getElementById('recDel').addEventListener('click', deleteRecEdit);
+  document.getElementById('recCancel').addEventListener('click', closeRecDialog);
+
+  document.getElementById('recList').addEventListener('click', function (e) {
+    const seg = e.target.closest('[data-rec]');
+    if (seg) { openRecDialog(Number(seg.dataset.rec)); return; }
+
+    if (e.target.closest('.grp-toggle') || e.target.closest('.grp-head')) {
+      studyOpenSegs = !studyOpenSegs;
+      renderList();
+    }
+  });
 }
 
 function renderAll() {
@@ -3527,6 +3817,7 @@ function init() {
   renderAll();
   initStudyForm();
   initHomework();
+  initRecDialog();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
 
