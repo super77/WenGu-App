@@ -7556,6 +7556,24 @@ function drawDonut(ctx, cx, cy, r, hole, slices) {
   return total;
 }
 
+/* 当天第一条几点开始、到几点收工：记了睡觉就用睡觉那一刻，否则用最后一条的结束 */
+function daySpan(k) {
+  const list = recordsOfDay(k);
+  if (!list.length) return null;
+
+  let start = Infinity;
+  let end = -Infinity;
+  let sleep = 0;
+
+  list.forEach(function (r) {
+    start = Math.min(start, r.start);
+    end = Math.max(end, r.end);
+    if (r.key === 'sleep') sleep = sleep ? Math.min(sleep, r.start) : r.start;
+  });
+
+  return { start: start, end: sleep || end };
+}
+
 function buildReport() {
   const grouped = groupToday();
   const items = grouped.items;
@@ -7568,38 +7586,46 @@ function buildReport() {
   const P = R.pie;
   const D = P.donut;
   const L = P.legend;
+  const cols = Math.max(1, safeNum(L.cols, 2));
+  const keep = Math.max(2, safeNum(L.maxRows, 6));
 
   const studyItems = items.filter(function (it) { return it.study && it.sec > 0; });
   const studySec = studyItems.reduce(function (s, it) { return s + it.sec; }, 0);
-  const otherSec = Math.max(0, total - studySec);
+  const others = items.filter(function (it) { return !it.study && it.sec > 0; });
 
-  // 学习内容最多列 5 条，多出来的并成一行，免得饼图旁边挂一长串
-  const legendLimit = safeNum(L.maxRows, 5);
-  const legendItems = studyItems.slice(0, legendLimit);
-  if (studyItems.length > legendLimit) {
-    const rest = studyItems.slice(legendLimit);
-    legendItems.push({
+  // 一张饼放不下太多块，尾巴并成「其他 N 项」
+  const cap = function (list, n) {
+    if (list.length <= n) return list.slice();
+    const rest = list.slice(n - 1);
+    return list.slice(0, n - 1).concat([{
       label: tpl(T.reportMore, { n: rest.length }),
       color: CFG.palette.empty,
       sec: rest.reduce(function (s, it) { return s + it.sec; }, 0)
-    });
-  }
+    }]);
+  };
+
+  // 左饼：学习算一整块，其他活动一项一项列出来；右饼：学习拆到每个任务
+  const listA = [{ label: T.reportLearn, color: CFG.palette.study[0], sec: studySec }]
+    .concat(cap(others, keep - 1));
+  const listB = cap(studyItems, keep);
 
   const W = R.width;
   const gap = safeNum(P.gap, 28);
   const inner = W - R.padX * 2;
+  const cardW = (inner - gap) / 2;
 
-  // 三块：学习vs其他、学习内容、明细
-  const cardA = { top: R.cardTop, h: safeNum(P.cardAH, 360) };
-  const rowsB = Math.max(2, legendItems.length);
-  const spanB = (rowsB - 1) * L.rowH;
-  const cardB = {
-    top: cardA.top + cardA.h + gap,
-    h: Math.max(safeNum(P.cardBH, 360), Math.max(D.r * 2, spanB + 30) + safeNum(P.padY, 56) * 2)
+  const pieBlock = safeNum(D.top, 30) + D.r * 2;
+  const rowsA = Math.ceil(listA.length / cols);
+  const rowsB = Math.max(1, Math.ceil(listB.length / cols));
+  const pieCard = {
+    top: R.cardTop,
+    h: pieBlock + safeNum(L.top, 22) + Math.max(rowsA, rowsB) * L.rowH + safeNum(P.cardPadBottom, 24)
   };
+
+  // 第三块：明细
   const cardC = {
-    top: cardB.top + cardB.h + gap,
-    h: safeNum(P.detailTop, 26) + R.row.top + items.length * R.rowH + safeNum(P.detailBottom, 46)
+    top: pieCard.top + pieCard.h + gap,
+    h: safeNum(P.detailTop, 24) + R.row.top + items.length * R.rowH + safeNum(P.detailBottom, 24)
   };
 
   const H = cardC.top + cardC.h + R.footerSpace;
@@ -7640,17 +7666,17 @@ function buildReport() {
   ctx.font = '400 ' + R.date.size + 'px ' + R.font;
   ctx.fillText(dateLine, R.padX, R.date.y);
 
-  const totalStr = total >= 3600
-    ? tpl(T.reportHourMin, { h: Math.floor(total / 3600), m: Math.round((total % 3600) / 60) })
-    : tpl(T.reportMinOnly, { m: Math.round(total / 60) });
+  // 顶部：今天第一条几点开始、到几点收工（记了睡觉就写睡觉那一刻），不再写「今日累计」
+  const sp = daySpan(todayKey());
+  const spanStr = sp ? fmtHM(sp.start) + ' – ' + fmtHM(sp.end) : T.dash;
 
   ctx.fillStyle = 'rgba(255,255,255,' + R.alpha.today + ')';
   ctx.font = '400 ' + R.today.size + 'px ' + R.font;
-  ctx.fillText(T.reportToday, R.padX, R.today.y);
+  ctx.fillText(T.reportSpanLabel, R.padX, R.today.y);
 
   ctx.fillStyle = CFG.palette.white;
   ctx.font = '800 ' + R.total.size + 'px ' + R.font;
-  ctx.fillText(totalStr, R.padX, R.total.y);
+  ctx.fillText(spanStr, R.padX, R.total.y);
 
   // 一行小字：今天几段、几次打断、几次提醒、作业完成情况
   const st = todayStats();
@@ -7665,92 +7691,74 @@ function buildReport() {
   ctx.fillText(fitText(ctx, brief, W - R.padX * 2), R.padX, R.brief.y);
 
   // 白卡片
-  const drawCard = function (top, h) {
+  const drawCard = function (x, top, w, h) {
     ctx.save();
     ctx.shadowColor = R.shadow.color;
     ctx.shadowBlur = R.shadow.blur;
     ctx.shadowOffsetY = R.shadow.offsetY;
     ctx.fillStyle = CFG.palette.white;
-    roundRect(ctx, R.padX, top, inner, h, R.cardRadius);
+    roundRect(ctx, x, top, w, h, R.cardRadius);
     ctx.fill();
     ctx.restore();
   };
 
-  const pct = function (sec) {
-    return total > 0 ? Math.round(sec / total * 100) : 0;
-  };
+  // 左边一张饼：上面圆环，下面两列图例（色点 + 名字 + 时长）
+  const drawPieCard = function (x, list, emptyText) {
+    drawCard(x, pieCard.top, cardW, pieCard.h);
 
-  // 跟饼图并排的图例：色点 + 名字 + 占比 + 时长
-  const drawLegend = function (x, firstY, list, showPct) {
+    const cx = x + cardW / 2;
+    const cy = pieCard.top + safeNum(D.top, 30) + D.r;
+
+    if (!list.length) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, D.r, 0, Math.PI * 2);
+      ctx.fillStyle = CFG.palette.empty;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = CFG.palette.fallback;
+      ctx.font = '600 ' + safeNum(P.center.sub, 22) + 'px ' + R.font;
+      ctx.fillText(emptyText, cx, cy + 8);
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    drawDonut(ctx, cx, cy, D.r, D.hole, list.map(function (it) {
+      return { sec: it.sec, color: it.color };
+    }));
+
+    const rows = Math.ceil(list.length / cols);
+    const colGap = safeNum(L.colGap, 26);
+    const colW = (cardW - safeNum(L.padX, 26) * 2 - colGap * (cols - 1)) / cols;
+
     list.forEach(function (it, i) {
-      const y = firstY + i * L.rowH;
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      const lx = x + safeNum(L.padX, 26) + c * (colW + colGap);
+      const ly = pieCard.top + pieBlock + safeNum(L.top, 22) + r * L.rowH;
 
       ctx.beginPath();
-      ctx.arc(x + L.dotR, y - 10, L.dotR, 0, Math.PI * 2);
+      ctx.arc(lx + L.dotR, ly - L.dotR - 1, L.dotR, 0, Math.PI * 2);
       ctx.fillStyle = it.color;
       ctx.fill();
 
       ctx.fillStyle = CFG.palette.ink;
       ctx.font = '600 ' + L.size + 'px ' + R.font;
-      ctx.fillText(fitText(ctx, it.label, L.labelW), x + L.dotR * 2 + L.dotGap, y);
+      ctx.fillText(fitText(ctx, it.label, colW - L.dotR * 2 - L.dotGap - safeNum(L.valW, 74)),
+        lx + L.dotR * 2 + L.dotGap, ly);
 
       ctx.textAlign = 'right';
-      if (showPct) {
-        ctx.fillStyle = CFG.palette.fallback;
-        ctx.font = '400 ' + L.pctSize + 'px ' + R.font;
-        ctx.fillText(pct(it.sec) + '%', W - R.padX - L.pctRight, y);
-      }
-      ctx.fillStyle = CFG.palette.ink;
       ctx.font = '700 ' + L.valSize + 'px ' + R.font;
-      ctx.fillText(it.sec > 0 ? fmtDur(it.sec) : T.dash, W - R.padX - L.valRight, y);
+      ctx.fillText(it.sec > 0 ? fmtDur(it.sec) : T.dash, lx + colW - 4, ly);
       ctx.textAlign = 'left';
     });
   };
 
-  const donutCx = R.padX + D.cx;
-  // 饼和图例都在卡片里垂直居中，行数多了卡片自己长高
-  const midOf = function (card) { return card.top + card.h / 2; };
-  const legendX = R.padX + L.x;
-  const firstRowOf = function (card, n) { return midOf(card) - (n - 1) * L.rowH / 2; };
-
-  // 第一块：学习 vs 其他
-  drawCard(cardA.top, cardA.h);
-  drawDonut(ctx, donutCx, midOf(cardA), D.r, D.hole, [
-    { sec: studySec, color: CFG.palette.study[0] },
-    { sec: otherSec, color: P.other }
-  ]);
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = CFG.palette.ink;
-  ctx.font = '800 ' + P.center.size + 'px ' + R.font;
-  ctx.fillText(pct(studySec) + '%', donutCx, midOf(cardA) + 6);
-  ctx.fillStyle = CFG.palette.fallback;
-  ctx.font = '600 ' + P.center.sub + 'px ' + R.font;
-  ctx.fillText(T.reportLearn, donutCx, midOf(cardA) + P.center.gap);
-  ctx.textAlign = 'left';
-
-  drawLegend(legendX, firstRowOf(cardA, 2), [
-    { label: T.reportLearn, color: CFG.palette.study[0], sec: studySec },
-    { label: T.reportOther, color: P.other, sec: otherSec }
-  ], true);
-
-  // 第二块：学习内容分布
-  drawCard(cardB.top, cardB.h);
-  if (legendItems.length) {
-    drawDonut(ctx, donutCx, midOf(cardB), D.r, D.hole, legendItems.map(function (it) {
-      return { sec: it.sec, color: it.color };
-    }));
-    drawLegend(legendX, firstRowOf(cardB, legendItems.length), legendItems, false);
-  } else {
-    ctx.textAlign = 'center';
-    ctx.fillStyle = CFG.palette.fallback;
-    ctx.font = '600 ' + P.center.sub + 'px ' + R.font;
-    ctx.fillText(T.reportNoStudy, W / 2, midOf(cardB));
-    ctx.textAlign = 'left';
-  }
+  // 第一排：左「学习 + 各项活动」，右「学习内容」
+  drawPieCard(R.padX, listA, T.reportEmpty);
+  drawPieCard(R.padX + cardW + gap, listB, T.reportNoStudy);
 
   // 第三块：明细
-  drawCard(cardC.top, cardC.h);
+  drawCard(R.padX, cardC.top, inner, cardC.h);
 
   const baseX = R.padX + R.detail.inset;
   const barX = baseX + R.bar.x;
