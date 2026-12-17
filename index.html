@@ -556,6 +556,34 @@
   .stat.hot .stat-value { color: #c2410c; }
   .stat.good .stat-value { color: #1b7f4d; }
 
+  /* 在校学习：科目点一下就用 */
+  .note-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+    margin-bottom: 8px;
+  }
+
+  .note-chips[hidden] { display: none; }
+
+  .note-chip {
+    padding: 6px 11px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .note-chip.on {
+    color: var(--accentInk, #b0347a);
+    background: var(--accentTint, #ffe3ef);
+    border-color: #ffd0e4;
+  }
+
   /* ===== 作业：状态标签一点就往前推一格 ===== */
   .hw-list { list-style: none; }
 
@@ -1524,6 +1552,7 @@
       <form class="note-form" id="noteForm" hidden>
         <span class="note-form-tip" id="noteFormTip"></span>
         <input class="note-input" id="noteName" type="text" maxlength="40">
+        <div class="note-chips" id="noteChips" hidden></div>
         <input class="note-input" id="noteExtra" type="text" maxlength="20">
         <input class="note-input" id="noteMemo" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.noteMemo">
         <div class="form-actions">
@@ -3507,6 +3536,35 @@ function renderToday() {
   renderNoteList('paper');
 }
 
+/* 在校学习内容：科目点一下就填进"科目"那格 */
+function buildNoteChips(list, input, box) {
+  box.innerHTML = '';
+  list.forEach(function (label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'note-chip';
+    b.textContent = label;
+    b.addEventListener('click', function () {
+      input.value = label;
+      box.querySelectorAll('.note-chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+      input.focus();
+    });
+    box.appendChild(b);
+  });
+}
+
+function syncNoteChips(type, input) {
+  const box = document.getElementById('noteChips');
+  if (!box) return;
+  const show = type === 'study' && CFG.schoolSubjects && CFG.schoolSubjects.length;
+  box.hidden = !show;
+  if (!show) { box.innerHTML = ''; return; }
+  if (!box.childElementCount) buildNoteChips(CFG.schoolSubjects, input, box);
+  box.querySelectorAll('.note-chip').forEach(function (x) {
+    x.classList.toggle('on', x.textContent === input.value.trim());
+  });
+}
+
 /* ＋ 号：把共用的小表单挪到对应小节下面 */
 function openNoteForm(type) {
   const form = document.getElementById('noteForm');
@@ -3523,6 +3581,7 @@ function openNoteForm(type) {
   document.getElementById('noteName').value = '';
   document.getElementById('noteExtra').value = '';
   document.getElementById('noteMemo').value = '';
+  syncNoteChips(type, document.getElementById('noteExtra'));
   document.getElementById('noteName').focus();
 }
 
