@@ -523,6 +523,65 @@
 
   .export:active { opacity: 0.7; }
 
+  /* 当前状态：学习卡上方那块，只看现在在干嘛、今天第几次、今天多久 */
+  .cur {
+    margin-top: 14px;
+    padding: 13px 16px;
+    background: var(--card);
+    border-radius: 20px;
+    box-shadow: 0 6px 18px var(--card-shadow);
+  }
+
+  .cur[hidden] { display: none; }
+
+  .cur-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cur-tag { font-size: 11.5px; font-weight: 700; color: var(--sub); }
+
+  .cur-what {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cur-round { font-size: 12px; color: var(--sub); white-space: nowrap; }
+
+  .cur-total {
+    flex: 0 0 auto;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .cur-rows {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 9px;
+  }
+
+  .cur-rows:empty { display: none; }
+
+  .cur-row {
+    font-size: 12.5px;
+    color: var(--sub);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cur-row.on { color: var(--accent-ink); font-weight: 700; }
+
   /* 按钮网格：学习一整行，其余 6 个迷你按钮并排一行 */
   .grid {
     display: grid;
@@ -2516,6 +2575,17 @@
       <span class="hw-tip-arrow" aria-hidden="true">›</span>
     </button>
 
+    <!-- 当前状态：现在在做什么、今天第几次、今天一共多久，放在学习卡上方 -->
+    <section class="cur" id="curStatus" hidden>
+      <div class="cur-top">
+        <span class="cur-tag" data-s="text.curTitle"></span>
+        <span class="cur-what" id="curWhat"></span>
+        <span class="cur-round" id="curRound"></span>
+        <span class="cur-total" id="curTotal"></span>
+      </div>
+      <div class="cur-rows" id="curRows"></div>
+    </section>
+
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
 
     <!-- 娱乐区：默认折叠，点标题展开 -->
@@ -4215,6 +4285,38 @@ function renderParts(rounds) {
   }).join('');
 }
 
+/* 当前状态区：现在在做什么、今天第几次、今天一共多久，下面按次列出每轮时长 */
+function renderCurStatus(rounds, todaySec) {
+  const box = document.getElementById('curStatus');
+  if (!box) return;
+
+  const f = state.focus;
+  const list = rounds || studyRounds(todayKey());
+
+  if (!list.length && !f) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+
+  const act = state.running
+    ? BTNS.filter(function (a) { return a.key === state.running.key; })[0]
+    : null;
+  const what = f
+    ? (f.phase === 'break' ? T.curRest : (f.name || T.partNoName))
+    : (act ? act.label : (list.length ? T.curIdlePast : T.curIdle));
+  document.getElementById('curWhat').textContent = what;
+  document.getElementById('curRound').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
+  document.getElementById('curTotal').textContent = tpl(T.curTotal, { dur: fmtDur(Math.round(todaySec || 0)) });
+
+  document.getElementById('curRows').innerHTML = list.map(function (rd, i) {
+    const on = i === list.length - 1 && f && f.phase === 'work' ? ' on' : '';
+    return '<span class="cur-row' + on + '">' +
+      esc(tpl(T.curRoundItem, { n: i + 1, dur: fmtDur(rd.sec) })) +
+    '</span>';
+  }).join('');
+}
+
 function renderButtons() {
   const list = todayRecords();
   const now = Date.now();
@@ -4270,6 +4372,7 @@ function renderButtons() {
           : T.subIdleStudy;
       }
       renderParts(rounds);
+      renderCurStatus(rounds, studySec);
       return;
     }
 
