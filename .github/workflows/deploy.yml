@@ -54,6 +54,7 @@ jobs:
           set -e
           mkdir -p dist
           cp index.html 404.html wengu.config.js .nojekyll dist/
+          cp icon-180.png icon-512.png favicon-32.png dist/
           echo "站点产物："
           ls -la dist
 
