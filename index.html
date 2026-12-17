@@ -1942,6 +1942,58 @@
 
   .form-row { display: flex; align-items: center; gap: 8px; }
 
+  /* 学习输入：一行写完，图标按钮跟在右边，不再单独占两行 */
+  .study-row { display: flex; align-items: flex-start; gap: 7px; }
+
+  .study-input {
+    flex: 1 1 auto;
+  }
+
+  /* 用双类压过 .form-input 的默认大高度：输入框就一行高，跟右边的图标齐平 */
+  .form-input.study-input {
+    width: auto;
+    height: 40px;
+    min-height: 40px;
+    max-height: 84px;
+    margin-top: 0;
+    padding: 9px 13px;
+    font-size: 15px;
+    line-height: 1.45;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .form-input.study-input::-webkit-scrollbar { display: none; }
+
+  .study-ico {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", inherit;
+    font-size: 17px;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--track, #f6f1fd);
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .study-ico[hidden] { display: none; }
+  .study-ico.on { background: var(--accent2); }
+  .study-ico:active { transform: scale(0.94); }
+
+  .study-hint {
+    display: block;
+    margin-top: 7px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--sub);
+  }
+
+  .study-hint:empty { display: none; }
+
   .form-hint {
     flex: 1 1 auto;
     font-size: 12px;
@@ -1969,6 +2021,18 @@
   .form-input:focus { border-color: var(--accent2); background: #ffffff; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+  /* 任务备选排一行，多了左右滑，不再折成两行占高度 */
+  .chips-line {
+    flex-wrap: nowrap;
+    gap: 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chips-line::-webkit-scrollbar { display: none; }
+
+  .chips-line .chip { flex: 0 0 auto; }
 
   .chips:empty { display: none; }
 
@@ -3358,15 +3422,15 @@ function buildStudyArea(a) {
     '</div>' +
     '<div class="parts" id="partList" hidden></div>' +
     '<div class="study-form" id="studyForm">' +
-      '<div class="form-row">' +
-        '<span class="form-hint" id="nameHint"></span>' +
-        '<button class="tool" id="photoBtn" type="button" data-s="text.photoBtn"></button>' +
-        '<button class="tool" id="micBtn" type="button" data-s="text.micBtn" hidden></button>' +
+      '<div class="study-row">' +
+        '<textarea class="form-input study-input" id="nameInput" rows="1" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
+        '<button class="study-ico" id="photoBtn" type="button" data-s-attr="aria-label" data-s="text.photoBtn">📷</button>' +
+        '<button class="study-ico" id="micBtn" type="button" hidden data-s-attr="aria-label" data-s="text.micBtn">🎤</button>' +
         '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
       '</div>' +
-      '<textarea class="form-input" id="nameInput" rows="2" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
-      '<div class="chips" id="ocrChips"></div>' +
-      '<div class="chips" id="chips"></div>' +
+      '<span class="study-hint" id="nameHint"></span>' +
+      '<div class="chips chips-line" id="ocrChips"></div>' +
+      '<div class="chips chips-line" id="chips"></div>' +
       '<div class="est-row">' +
         '<span class="est-label" data-s="text.estLabel"></span>' +
         '<div class="est-opts" id="estOpts"></div>' +
@@ -5776,10 +5840,10 @@ function syncStudyBtns() {
   skip.hidden = !running;
 }
 
-/* 多行输入框跟着内容长高，最多长到 4 行左右 */
+/* 输入框跟着内容长高，一行起步，最多到两行多 */
 function autoGrow(el) {
   el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 132) + 'px';
+  el.style.height = Math.min(el.scrollHeight, 84) + 'px';
 }
 
 function nameValue() {
@@ -5856,8 +5920,10 @@ function syncMicBtn() {
   const b = document.getElementById('micBtn');
   if (!b) return;
   b.hidden = !(window.SpeechRecognition || window.webkitSpeechRecognition);
-  b.textContent = recogRunning ? T.micBtnStop : T.micBtn;
   b.classList.toggle('on', recogRunning);
+  // 按钮只显示一个话筒图标，状态和意思放 aria-label / title
+  b.setAttribute('aria-label', recogRunning ? T.micBtnStop : T.micBtn);
+  b.title = recogRunning ? T.micBtnStop : T.micBtn;
 }
 
 /* 建识别引擎：页面加载时预热一次，之后一直复用；start 才真正要麦克风 */
@@ -6150,15 +6216,16 @@ function initStudyForm() {
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
   document.getElementById('nameSkip').addEventListener('click', onStudySkip);
 
-  // 多行输入：Enter 换行，Ctrl / Cmd + Enter 直接确定
+  // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      onStudyOk();
-    }
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if (e.shiftKey) return;
+    e.preventDefault();
+    onStudyOk();
   });
 
   input.addEventListener('input', function () { autoGrow(input); });
+  autoGrow(input);
 
   // 拍作业识别
   const photoBtn = document.getElementById('photoBtn');
