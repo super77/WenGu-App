@@ -2067,6 +2067,13 @@
   /* 学习输入：一行写完，图标按钮跟在右边，不再单独占两行 */
   .study-row { display: flex; align-items: flex-start; gap: 7px; }
 
+  /* 输入框挪到最后：预设任务和预计时长排在前面 */
+  .study-form .study-row { margin-top: 12px; }
+
+  .study-form .est-row { margin-top: 0; }
+
+  .study-form .chips + .est-row { margin-top: 10px; }
+
   .study-input {
     flex: 1 1 auto;
   }
@@ -3598,10 +3605,14 @@ function buildStudyArea(a) {
           '<span class="study-sum" id="studySum"></span>' +
         '</span>' +
       '</button>' +
-      '<button class="study-rest" id="studyRest" type="button" hidden></button>' +
-    '</div>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
+      '<div class="chips chips-line" id="chips"></div>' +
+      '<div class="chips chips-line" id="ocrChips"></div>' +
+      '<div class="est-row">' +
+        '<span class="est-label" data-s="text.estLabel"></span>' +
+        '<div class="est-opts" id="estOpts"></div>' +
+      '</div>' +
       '<div class="study-row">' +
         '<textarea class="form-input study-input" id="nameInput" rows="1" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
         '<button class="study-ico" id="photoBtn" type="button" data-s-attr="aria-label" data-s="text.photoBtn">📷</button>' +
@@ -3609,12 +3620,6 @@ function buildStudyArea(a) {
         '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
       '</div>' +
       '<span class="study-hint" id="nameHint"></span>' +
-      '<div class="chips chips-line" id="ocrChips"></div>' +
-      '<div class="chips chips-line" id="chips"></div>' +
-      '<div class="est-row">' +
-        '<span class="est-label" data-s="text.estLabel"></span>' +
-        '<div class="est-opts" id="estOpts"></div>' +
-      '</div>' +
       '<div class="form-actions">' +
         '<button class="btn-ok" id="nameOk" type="button"></button>' +
       '</div>' +
@@ -3645,10 +3650,6 @@ function buildStudyArea(a) {
 
   applyStatics(sec);
   sec.querySelector('#studyToggle').addEventListener('click', function () { onActClick(a.key); });
-  sec.querySelector('#studyRest').addEventListener('click', function (e) {
-    e.stopPropagation();      // 别把点击冒泡成「点学习卡」
-    onRestClick();
-  });
   sec.querySelector('#partsToggle').addEventListener('click', function (e) {
     e.stopPropagation();
     setPartsOpen(!partsOpen);
@@ -4525,7 +4526,6 @@ function renderButtons() {
     if (a.pomodoro) {
       const clock = btn.querySelector('[data-clock]');
       const sumEl = document.getElementById('studySum');
-      const restBtn = document.getElementById('studyRest');
       const rounds = studyRounds(todayKey(), now);
       const times = Math.max(1, rounds.length);
       const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
@@ -4550,18 +4550,14 @@ function renderButtons() {
         if (f.phase === 'break') {
           btn.classList.add('breaking');
           sub.textContent = tpl(T.subBreak, { round: times });
-          if (restBtn) restBtn.textContent = T.resumeBtn;
         } else {
           btn.classList.remove('breaking');
           // 头部只留「第几次」，学到哪一项放在下面的清单里
           sub.textContent = tpl(T.subFocus, { round: times, name: f.name || '' });
-          if (restBtn) restBtn.textContent = T.restBtn;
         }
-        if (restBtn) restBtn.hidden = false;
       } else {
         clock.textContent = '';
         btn.classList.remove('active', 'breaking');
-        if (restBtn) restBtn.hidden = true;
         sub.textContent = total > 0 || times > 1
           ? tpl(T.subIdleTimes, { n: times })
           : T.subIdleStudy;
