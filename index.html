@@ -4743,16 +4743,6 @@ function primeRecog() {
   }
 }
 
-/* 空闲时预热，不跟首屏渲染抢主线程 */
-function warmUpRecog() {
-  const run = function () { primeRecog(); };
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(run, { timeout: 2000 });
-  } else {
-    setTimeout(run, 0);
-  }
-}
-
 function stopRecog() {
   if (recogTimer) { clearTimeout(recogTimer); recogTimer = null; }
   try { if (recog) recog.stop(); } catch (e) {}
@@ -4813,6 +4803,52 @@ function switchStudy(name, checked) {
 const OCR_CDN = CFG.ocr.cdn;
 let ocrWorker = null;
 let ocrBusy = false;
+let ocrPrime = null;      // 预热中的 Promise，防止重复下载
+let ocrIdleTimer = null;
+
+/* 拿 worker：预热过就直接用，没预热过就现场建；并发调用共用同一个 Promise */
+function ensureOcrWorker(onProgress) {
+  if (ocrWorker) return Promise.resolve(ocrWorker);
+  if (ocrPrime) return ocrPrime;
+
+  ocrPrime = (async function () {
+    if (!window.Tesseract) await loadScriptOnce(OCR_CDN);
+    const w = await window.Tesseract.createWorker(CFG.ocr.lang, 1, {
+      logger: function (m) { if (onProgress) onProgress(m); }
+    });
+    ocrWorker = w;
+    ocrPrime = null;
+    touchOcrIdle();
+    return w;
+  })();
+
+  // 失败别把位置占住，下次还能重试
+  ocrPrime.catch(function () { ocrPrime = null; });
+  return ocrPrime;
+}
+
+/* 用完开始计时，久不用就把引擎释放掉，别一直占内存 */
+function touchOcrIdle() {
+  if (ocrIdleTimer) clearTimeout(ocrIdleTimer);
+  ocrIdleTimer = setTimeout(function () {
+    if (ocrWorker && !ocrBusy) {
+      try { ocrWorker.terminate(); } catch (e) {}
+      ocrWorker = null;
+    }
+  }, safeNum(CFG.ocr.idleMs, 600000));
+}
+
+/* 页面加载后异步预热拍图引擎：脚本和中文语言包先下好，拍照时直接识别 */
+function warmUpOcr() {
+  const run = function () {
+    ensureOcrWorker().catch(function () {});   // 预热失败就静默，真拍照时再试
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 3000 });
+  } else {
+    setTimeout(run, 800);
+  }
+}
 
 function loadScriptOnce(src) {
   return new Promise(function (resolve, reject) {
@@ -4892,24 +4928,16 @@ async function recognizeHomework(file) {
     hint.textContent = T.ocrShrink;
     const dataUrl = await shrinkImage(file, CFG.ocr.maxSide);
 
-    if (!window.Tesseract) {
-      hint.textContent = T.ocrLoading;
-      await loadScriptOnce(OCR_CDN);
-    }
-
-    if (!ocrWorker) {
-      ocrWorker = await window.Tesseract.createWorker(CFG.ocr.lang, 1, {
-        logger: function (m) {
-          if (m && m.status === 'recognizing text') {
-            document.getElementById('nameHint').textContent =
-              tpl(T.ocrProgress, { pct: Math.round((m.progress || 0) * 100) });
-          }
-        }
-      });
-    }
+    // 引擎多半已经预热好了；万一没好，就在这一步等它
+    hint.textContent = T.ocrLoading;
+    const worker = await ensureOcrWorker(function (m) {
+      if (m && m.status === 'recognizing text') {
+        hint.textContent = tpl(T.ocrProgress, { pct: Math.round((m.progress || 0) * 100) });
+      }
+    });
 
     hint.textContent = tpl(T.ocrProgress, { pct: 0 });
-    const res = await ocrWorker.recognize(dataUrl);
+    const res = await worker.recognize(dataUrl);
     const tags = extractTags(res && res.data ? res.data.text : '');
 
     renderOcrChips(tags);
@@ -4920,15 +4948,14 @@ async function recognizeHomework(file) {
   } finally {
     ocrBusy = false;
     btn.disabled = false;
+    touchOcrIdle();
   }
 }
 
 function resetOcr() {
-  document.getElementById('ocrChips').innerHTML = '';
-  if (ocrWorker) {
-    try { ocrWorker.terminate(); } catch (e) {}
-    ocrWorker = null;
-  }
+  const box = document.getElementById('ocrChips');
+  if (box) box.innerHTML = '';
+  // 引擎留着复用，下次拍照不用重新下载语言包
 }
 
 function initStudyForm() {
@@ -6002,7 +6029,7 @@ function init() {
   initRecDialog();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
-  warmUpRecog();   // 首屏渲染完再预热语音识别，点麦克风时即时可用
+  warmUpOcr();   // 首屏渲染完再预热拍图引擎，语音识别仍等用到时再建
 
   document.getElementById('exportBtn').addEventListener('click', exportBackup);
   initImport();
