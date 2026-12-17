@@ -1008,6 +1008,15 @@
 
   .cal-gkey span { display: inline-flex; align-items: center; gap: 4px; }
 
+  /* 年级色键在前、状态图例在后，中间一条细线分开 */
+  .cal-sep {
+    width: 1px;
+    height: 10px;
+    background: rgba(120, 110, 160, 0.28);
+  }
+
+  .cal-gkey:empty + .cal-sep { display: none; }
+
   .cal-gkey i {
     display: inline-block;
     width: 10px;
@@ -2482,10 +2491,11 @@
       </div>
 
       <div class="cal-legend" id="calLegend">
+        <span class="cal-gkey" id="calGkey"></span>
+        <span class="cal-sep" aria-hidden="true"></span>
         <span class="cal-key"><span class="cal-dot done"></span><span data-s="text.calLegendDone"></span></span>
         <span class="cal-key"><span class="cal-dot left"></span><span data-s="text.calLegendLeft"></span></span>
         <span class="cal-key"><span class="cal-dot today"></span><span data-s="text.calLegendToday"></span></span>
-        <span class="cal-gkey" id="calGkey"></span>
       </div>
 
       <div id="calGrades"></div>
