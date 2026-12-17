@@ -1202,25 +1202,106 @@ function applyTheme() {
 let state = loadState();
 let ticker = null;
 
+/* ---------- 旧数据兜底：老版本没有的字段一律给默认值，脏数据过滤掉，页面不报错 ---------- */
+function safeGet(obj, key, def) {
+  if (obj === null || obj === undefined) return def;
+  if (!Object.prototype.hasOwnProperty.call(obj, key)) return def;
+  return obj[key] === undefined ? def : obj[key];
+}
+
+function safeStr(v, def) {
+  return typeof v === 'string' ? v : (v === null || v === undefined ? def : String(v));
+}
+
+function safeNum(v, def) {
+  return typeof v === 'number' && isFinite(v) ? v : def;
+}
+
+/* 记录：key / start / end 缺一个就丢掉，seconds 缺了用 start~end 补算 */
+function normalizeRecord(r) {
+  if (!r || typeof r !== 'object') return null;
+  const key = safeStr(r.key, '');
+  const start = safeNum(r.start, 0);
+  const end = safeNum(r.end, start);
+  if (!key || start <= 0) return null;
+  const seconds = safeNum(r.seconds, Math.max(0, Math.round((end - start) / 1000)));
+  return {
+    id: safeNum(r.id, end),
+    key: key,
+    start: start,
+    end: end,
+    seconds: seconds,
+    name: safeStr(r.name, '')
+  };
+}
+
+function normalizeRecords(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (r) {
+    const rec = normalizeRecord(r);
+    if (rec) out.push(rec);
+  });
+  return out;
+}
+
+function normalizeRunning(r) {
+  if (!r || typeof r !== 'object' || !r.key) return null;
+  return { key: safeStr(r.key, ''), start: safeNum(r.start, Date.now()) };
+}
+
+function normalizeFocus(f) {
+  if (!f || typeof f !== 'object') return null;
+  const start = safeNum(f.start, 0);
+  if (start <= 0) return null;
+  return {
+    phase: f.phase === 'break' ? 'break' : 'work',
+    start: start,
+    name: safeStr(f.name, '')
+  };
+}
+
+/* 今日记录：name / extra / memo 都是后加的字段，旧数据没有就是空串 */
+function normalizeNote(n) {
+  if (!n || typeof n !== 'object') return null;
+  const at = safeNum(n.at, 0);
+  const name = safeStr(n.name, '').trim();
+  if (!name || at <= 0) return null;
+  return {
+    id: safeNum(n.id, at),
+    type: safeStr(n.type, 'study'),
+    name: name,
+    extra: safeStr(n.extra, ''),
+    memo: safeStr(n.memo, ''),
+    at: at
+  };
+}
+
+function normalizeNotes(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (n) {
+    const note = normalizeNote(n);
+    if (note) out.push(note);
+  });
+  return out;
+}
+
 function loadState() {
   const empty = { records: [], running: null, focus: null, notes: [] };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
     const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return empty;
     return {
-      records: Array.isArray(data.records) ? data.records : [],
-      running: data.running && data.running.key ? data.running : null,
-      focus: data.focus && data.focus.start
-        ? {
-            phase: data.focus.phase === 'break' ? 'break' : 'work',
-            start: data.focus.start,
-            name: data.focus.name || ''
-          }
-        : null,
-      notes: Array.isArray(data.notes) ? data.notes : []
+      records: normalizeRecords(safeGet(data, 'records', [])),
+      running: normalizeRunning(safeGet(data, 'running', null)),
+      focus: normalizeFocus(safeGet(data, 'focus', null)),
+      notes: normalizeNotes(safeGet(data, 'notes', []))
     };
   } catch (e) {
+    console.warn(T.logLoadFailed, e);
     return empty;
   }
 }
