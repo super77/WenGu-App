@@ -812,6 +812,69 @@
   .stat:nth-child(5) { --dopa: var(--dopa5); background: var(--dopaT5); }
   .stat:nth-child(6) { --dopa: var(--dopa6); background: var(--dopaT6); }
 
+  /* ===== 回看：挑一天看当天明细 ===== */
+  .day-pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 10px;
+  }
+
+  .day-pick .tool { padding: 7px 11px; font-size: 12px; }
+
+  .day-input {
+    flex: 1 1 118px;
+    min-width: 0;
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .day-sum {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 8px;
+  }
+
+  .day-sum[hidden] { display: none; }
+
+  .day-cell {
+    padding: 8px 4px 9px;
+    background: #f8f5fd;
+    border-radius: 12px;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .day-cell:nth-child(1) { background: var(--dopaT1); }
+  .day-cell:nth-child(2) { background: var(--dopaT2); }
+  .day-cell:nth-child(3) { background: var(--dopaT3); }
+  .day-cell:nth-child(4) { background: var(--dopaT4); }
+
+  .day-cell-v {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .day-cell-k {
+    display: block;
+    margin-top: 2px;
+    font-size: 10px;
+    color: var(--sub);
+  }
+
   /* ===== 学习日历：一格一个上学日 ===== */
   .cal-legend {
     display: flex;
@@ -2142,6 +2205,48 @@
     <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
+  <!-- ===== 回看 tab：挑一天，看看那天到底做了什么 ===== -->
+  <div class="page" id="pageDay" hidden>
+    <section class="records">
+      <div class="records-head">
+        <div class="records-title-box">
+          <span class="records-title" data-s="text.dayTitle"></span>
+          <span class="records-total" id="dayDigest"></span>
+        </div>
+      </div>
+
+      <div class="day-pick">
+        <button class="tool" id="dayPrev" type="button" data-s="text.dayPrev"></button>
+        <input class="day-input" id="dayInput" type="date" data-s-attr="aria-label" data-s="text.dayTitle">
+        <button class="tool" id="dayNext" type="button" data-s="text.dayNext"></button>
+        <button class="tool" id="dayTodayBtn" type="button" data-s="text.dayToday"></button>
+      </div>
+
+      <div class="day-sum" id="daySum"></div>
+
+      <div class="sec-head">
+        <span class="sec-title" data-s="text.daySecRecs"></span>
+      </div>
+      <ul class="rec-list" id="dayRecList"></ul>
+      <span class="empty" id="dayEmpty" data-s="text.dayEmpty"></span>
+
+      <div class="sec-head">
+        <span class="sec-title" data-s="text.todayStudy"></span>
+      </div>
+      <ul class="rec-list" id="dayNoteList"></ul>
+
+      <div class="sec-head">
+        <span class="sec-title" data-s="text.daySecHw"></span>
+      </div>
+      <ul class="rec-list" id="dayHwList"></ul>
+
+      <div class="sec-head">
+        <span class="sec-title" data-s="text.mistakeSec"></span>
+      </div>
+      <ul class="rec-list" id="dayMissList"></ul>
+    </section>
+  </div>
+
   <!-- ===== 今日 tab：学了什么 / 考了什么 / 讲过哪些本子和卷子 ===== -->
   <div class="page" id="pageToday" hidden>
     <section class="records">
@@ -2299,6 +2404,10 @@
     <button class="tab" data-tab="records" type="button" role="tab" aria-selected="false" aria-controls="pageRecords">
       <span class="tab-ico" aria-hidden="true">📋</span>
       <span class="tab-label" data-s="text.tabRecords"></span>
+    </button>
+    <button class="tab" data-tab="day" type="button" role="tab" aria-selected="false" aria-controls="pageDay">
+      <span class="tab-ico" aria-hidden="true">🕰️</span>
+      <span class="tab-label" data-s="text.tabDay"></span>
     </button>
     <button class="tab" data-tab="today" type="button" role="tab" aria-selected="false" aria-controls="pageToday">
       <span class="tab-ico" aria-hidden="true">📔</span>
@@ -3206,7 +3315,7 @@ function initWeatherPage() {
 }
 
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', wx: 'pageWx' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', day: 'pageDay', today: 'pageToday', cal: 'pageCal', wx: 'pageWx' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -3570,6 +3679,7 @@ function renderAll() {
   renderList();
   renderToday();
   renderCalendar();
+  renderDayView();
 }
 
 // 每秒只刷新计时相关的部分，列表不重建（避免滚动被打断）
@@ -3867,6 +3977,135 @@ function renderCalendar() {
 }
 
 /* 点一个格子：这天学了多久、作业做到哪、留了几条记录 */
+/* ===================== 回看：挑一天看那天做了什么 ===================== */
+let dayPick = todayKey();
+
+function recordsOfDay(k) {
+  return state.records.filter(function (r) { return dayKey(r.start) === k; })
+    .sort(function (a, b) { return a.start - b.start; });
+}
+
+function dayCell(value, label) {
+  return '<div class="day-cell">' +
+      '<span class="day-cell-v">' + esc(value) + '</span>' +
+      '<span class="day-cell-k">' + esc(label) + '</span>' +
+    '</div>';
+}
+
+/* 一行明细：左色点 + 标题/副标题 + 右侧小标签 */
+function dayRow(title, sub, tag) {
+  const color = CFG.palette.fallback;
+  return '<li class="rec">' +
+    '<span class="rec-dot" style="background:' + esc(color) + '"></span>' +
+    '<span class="rec-main">' +
+      '<span class="rec-name">' + esc(title) + '</span>' +
+      (sub ? '<span class="rec-time">' + esc(sub) + '</span>' : '') +
+    '</span>' +
+    (tag
+      ? '<span class="rec-dur" style="color:' + esc(color) + ';background:' + esc(CFG.palette.track) + '">' + esc(tag) + '</span>'
+      : '') +
+  '</li>';
+}
+
+function renderDayView() {
+  const list = document.getElementById('dayRecList');
+  if (!list) return;
+
+  const k = dayPick;
+  const inp = document.getElementById('dayInput');
+  if (inp && inp.value !== k) inp.value = k;
+
+  const recs = recordsOfDay(k);
+  const studySec = sumBy(recs, 'study');
+  const segs = recs.filter(function (r) { return r.key === 'study'; }).length;
+  const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; })
+    .sort(function (a, b) { return a.at - b.at; });
+  const hwDone = hw.filter(function (h) { return h.status === 'done'; }).length;
+  const notes = state.notes.filter(function (n) { return dayKey(n.at) === k; })
+    .sort(function (a, b) { return a.at - b.at; });
+  const miss = state.mistakes.filter(function (m) { return dayKey(m.at) === k; })
+    .sort(function (a, b) { return a.at - b.at; });
+
+  const digest = document.getElementById('dayDigest');
+  if (digest) digest.textContent = k + ' · ' + tpl(T.dayRecCount, { n: recs.length });
+
+  const sum = document.getElementById('daySum');
+  if (sum) {
+    sum.innerHTML =
+      dayCell(studySec > 0 ? fmtDur(studySec) : T.statsNone, T.statsStudy) +
+      dayCell(String(segs), T.statsSegs) +
+      dayCell(hw.length ? hwDone + '/' + hw.length : T.statsNone, T.statsHw) +
+      dayCell(String(notes.length + miss.length), T.dayOtherCount);
+  }
+
+  // 那天做了什么：一条一条按时间排
+  list.innerHTML = recs.map(function (r) { return buildRecRow(r).outerHTML; }).join('');
+  const empty = document.getElementById('dayEmpty');
+  if (empty) empty.style.display = recs.length ? 'none' : 'block';
+
+  // 在校内容
+  const noteBox = document.getElementById('dayNoteList');
+  if (noteBox) {
+    noteBox.innerHTML = notes.length ? notes.map(function (n) {
+      const typeLabel = n.type === 'exam' ? T.todayExams
+        : (n.type === 'paper' ? T.todayPapers : T.todayStudy);
+      const sub = [n.extra, n.memo].filter(Boolean).join(' · ') || fmtHM(n.at);
+      return dayRow(n.name, sub, typeLabel);
+    }).join('') : dayRow(T.dayNoNotes, '', '');
+  }
+
+  // 作业
+  const hwBox = document.getElementById('dayHwList');
+  if (hwBox) {
+    hwBox.innerHTML = hw.length ? hw.map(function (h) {
+      const st = h.status === 'done' ? T.hwStatusDone
+        : (h.status === 'doing' ? T.hwStatusDoing : T.hwStatusTodo);
+      return dayRow(h.title, h.subject || '', h.missing ? T.dayMissingTag : st);
+    }).join('') : dayRow(T.dayNoHw, '', '');
+  }
+
+  // 错题
+  const missBox = document.getElementById('dayMissList');
+  if (missBox) {
+    missBox.innerHTML = miss.length ? miss.map(function (m) {
+      return dayRow(m.title, [m.subject, m.why].filter(Boolean).join(' · '),
+        m.fixed ? T.mistakeFixed : T.mistakeTodo);
+    }).join('') : dayRow(T.dayNoMiss, '', '');
+  }
+}
+
+function dayShift(n) {
+  const d = parseDayKey(dayPick) || new Date();
+  const next = new Date(d.getTime());
+  next.setDate(next.getDate() + n);
+  dayPick = dayKey(next.getTime());
+  renderDayView();
+}
+
+function initDayView() {
+  const inp = document.getElementById('dayInput');
+  if (!inp) return;
+
+  dayPick = todayKey();
+  inp.value = dayPick;
+
+  inp.addEventListener('change', function () {
+    const v = String(inp.value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { inp.value = dayPick; return; }
+    dayPick = v;
+    renderDayView();
+  });
+
+  document.getElementById('dayPrev').addEventListener('click', function () { dayShift(-1); });
+  document.getElementById('dayNext').addEventListener('click', function () { dayShift(1); });
+  document.getElementById('dayTodayBtn').addEventListener('click', function () {
+    dayPick = todayKey();
+    renderDayView();
+  });
+
+  renderDayView();
+}
+
 function showCalDay(k) {
   const box = document.getElementById('calDay');
   if (!box) return;
@@ -6094,6 +6333,7 @@ function init() {
   initHomework();
   initView();
   initCalendar();
+  initDayView();
   initCalSettings();
   initMistakes();
   initDeduct();
