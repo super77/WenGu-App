@@ -2951,6 +2951,55 @@ function pauseStudy() {
   saveState();
 }
 
+/* ===================== 跨天：昨天的计时收尾，今天的清单重来 ===================== */
+let lastDay = todayKey();
+
+function settleCrossDayRuns() {
+  const boundary = new Date().setHours(0, 0, 0, 0);   // 今天 00:00
+  let changed = false;
+
+  if (state.running && state.running.start < boundary) {
+    const end = Math.max(boundary - 1, state.running.start + 1000);
+    pushRecord(state.running.key, state.running.start, end, '', state.running.interrupt ? { interrupt: true } : null);
+    state.running = null;
+    state.paused = null;
+    changed = true;
+  }
+
+  if (state.focus && state.focus.start < boundary) {
+    const end = Math.max(boundary - 1, state.focus.start + 1000);
+    pushRecord(
+      state.focus.phase === 'break' ? 'break' : 'study',
+      state.focus.start, end,
+      state.focus.phase === 'break' ? '' : state.focus.name,
+      { sess: state.focus.sess, habits: state.focus.habits, est: state.focus.est }
+    );
+    state.focus = null;
+    changed = true;
+  }
+
+  return changed;
+}
+
+/* 页面一直开着跨过 0 点：换掉日期、清掉临时筛选、重画当天数据 */
+function rolloverIfNewDay() {
+  const k = todayKey();
+  if (k === lastDay) return false;
+  lastDay = k;
+
+  settleCrossDayRuns();
+  mistakeFilter = '';
+  saveState();
+
+  const dateEl = document.getElementById('dateText');
+  if (dateEl) dateEl.textContent = new Date().toLocaleDateString(CFG.locale.date, CFG.locale.dateParts);
+
+  renderAll();
+  idleStudyPanel();
+  toast(T.toastNewDay);
+  return true;
+}
+
 function stopRunning(silent) {
   if (!state.running) return;
   const end = Date.now();
@@ -3049,6 +3098,7 @@ function endFocus(silent) {
 
 /* 每秒刷新计时显示：不再自动切换，学多久、歇多久都由按钮决定 */
 function tick() {
+  rolloverIfNewDay();
   renderLive();
   checkEst();
 }
@@ -4592,6 +4642,7 @@ function init() {
   initToday();
   loadWeather();
   setInterval(loadWeather, CFG.weather.pollMs);
+  if (settleCrossDayRuns()) saveState();   // 上次关页面时还挂着计时：先按昨天收尾
   renderAll();
   initStudyForm();
   initHomework();
