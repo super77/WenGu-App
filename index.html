@@ -187,69 +187,37 @@
     background: #efe8ff;
   }
 
-  /* 天气 tab：当前温度 + 今日高低温/降水/紫外线 + 出门提醒 */
-  .wx-hero {
+  /* 天气 tab：今日天气压成一行，出门提醒 + 明天的穿衣指南在下 */
+  .wx-line {
     display: flex;
-    align-items: center;
-    gap: 14px;
-    margin: 4px 0 14px;
-    padding: 18px 16px;
-    border-radius: 18px;
-    background: linear-gradient(130deg, #eaf2ff, #f6f1ff);
-    border: 1px solid #e6ecff;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 2px 0 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: linear-gradient(120deg, #eef3ff, #f7f2ff);
+    border: 1px solid #e8ecff;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #4a5a7a;
   }
 
-  .wx-hero[hidden] { display: none; }
+  .wx-line[hidden] { display: none; }
 
-  .wx-hero-ico { font-size: 40px; line-height: 1; }
+  .wx-line-ico { font-size: 15px; line-height: 1; }
+  .wx-line-desc { color: #5a6b8c; }
 
-  .wx-hero-main {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .wx-hero-temp {
-    font-size: 34px;
-    font-weight: 700;
-    line-height: 1;
-    color: #1f2a44;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .wx-hero-desc { font-size: 13px; color: #4a5a7a; }
-
-  .wx-hero-place { font-size: 12px; color: var(--sub); }
-
-  .wx-cards {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  .wx-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 10px 8px;
-    border-radius: 12px;
-    background: #fff;
-    border: 1px solid #eef0f6;
-  }
-
-  .wx-card[hidden] { display: none; }
-
-  .wx-card-k { font-size: 11px; color: var(--sub); }
-
-  .wx-card-v {
+  .wx-line-temp {
     font-size: 16px;
     font-weight: 700;
-    color: #1f2a44;
+    color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
+
+  .wx-line-sep { color: #c2c8dc; font-size: 11px; }
+  .wx-line-range, .wx-line-pop { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wx-line-place { margin-left: auto; font-size: 11px; color: var(--sub); }
 
   .wx-hints {
     list-style: none;
@@ -2452,33 +2420,8 @@
         <button class="rec-btn" id="wxRefresh" type="button" data-s="text.wxRefresh"></button>
       </div>
 
-      <div class="wx-hero" id="wxHero" hidden>
-        <span class="wx-hero-ico" id="wxHeroIco" aria-hidden="true"></span>
-        <span class="wx-hero-main">
-          <span class="wx-hero-temp" id="wxHeroTemp"></span>
-          <span class="wx-hero-desc" id="wxHeroDesc"></span>
-          <span class="wx-hero-place" id="wxHeroPlace"></span>
-        </span>
-      </div>
-
-      <div class="wx-cards" id="wxCards">
-        <div class="wx-card" id="wxCardHi" hidden>
-          <span class="wx-card-k" data-s="text.wxHi"></span>
-          <span class="wx-card-v" id="wxHiVal"></span>
-        </div>
-        <div class="wx-card" id="wxCardLo" hidden>
-          <span class="wx-card-k" data-s="text.wxLo"></span>
-          <span class="wx-card-v" id="wxLoVal"></span>
-        </div>
-        <div class="wx-card" id="wxCardPop" hidden>
-          <span class="wx-card-k" data-s="text.wxPop"></span>
-          <span class="wx-card-v" id="wxPopVal"></span>
-        </div>
-        <div class="wx-card" id="wxCardUv" hidden>
-          <span class="wx-card-k" data-s="text.wxUv"></span>
-          <span class="wx-card-v" id="wxUvVal"></span>
-        </div>
-      </div>
+      <!-- 今日天气：一行说完，细节留给明天那块 -->
+      <div class="wx-line" id="wxLine" hidden></div>
 
       <!-- 明天：天气 + 穿什么，小人按温度换装 -->
       <div class="wx-next" id="wxNext" hidden>
@@ -3279,24 +3222,19 @@ function applyWeather(w) {
   renderWx(w);
 }
 
-/* 天气 tab：大字当前温度 + 今日四项 + 出门提醒；没数据就说明没数据 */
+/* 天气 tab：今日一行、出门提醒、明天穿什么；没数据就说明没数据 */
 function renderWx(w) {
-  const hero = document.getElementById('wxHero');
+  const line = document.getElementById('wxLine');
   const empty = document.getElementById('wxEmpty');
   const hints = document.getElementById('wxHints');
-  if (!hero || !empty) return;
+  if (!line || !empty) return;
 
   const ok = !!w && typeof w.temp === 'number';
   const info = ok ? wxInfo(w.code) : null;
 
-  hero.hidden = !ok;
+  line.hidden = !ok;
   empty.hidden = ok;
   if (hints) hints.textContent = '';
-
-  ['wxCardHi', 'wxCardLo', 'wxCardPop', 'wxCardUv'].forEach(function (id) {
-    const el = document.getElementById(id);
-    if (el) el.hidden = true;
-  });
 
   document.getElementById('wxUpdated').textContent = ok && w.at
     ? tpl(T.wxUpdated, { time: wxClock(w.at) })
@@ -3308,17 +3246,28 @@ function renderWx(w) {
     return;
   }
 
-  document.getElementById('wxHeroIco').textContent = info.ico;
-  document.getElementById('wxHeroTemp').textContent = Math.round(w.temp) + CFG.weather.unit;
-  document.getElementById('wxHeroDesc').textContent = info.label;
-  document.getElementById('wxHeroPlace').textContent = w.place
-    ? tpl(T.wxPlace, { place: w.place })
-    : '';
-
-  wxCard('wxCardHi', 'wxHiVal', w.tmax, function (v) { return Math.round(v) + CFG.weather.unit; });
-  wxCard('wxCardLo', 'wxLoVal', w.tmin, function (v) { return Math.round(v) + CFG.weather.unit; });
-  wxCard('wxCardPop', 'wxPopVal', w.pop, function (v) { return Math.round(v) + '%'; });
-  wxCard('wxCardUv', 'wxUvVal', w.uv, function (v) { return String(Math.round(v)); });
+  {
+    const U = CFG.weather.unit;
+    const sep = '<span class="wx-line-sep">' + esc(CFG.weather.barSep) + '</span>';
+    const parts = [
+      '<span class="wx-line-ico" aria-hidden="true">' + esc(info.ico) + '</span>',
+      '<span class="wx-line-desc">' + esc(info.label) + '</span>',
+      '<span class="wx-line-temp">' + esc(Math.round(w.temp) + U) + '</span>'
+    ];
+    if (typeof w.tmax === 'number' && typeof w.tmin === 'number') {
+      parts.push(sep, '<span class="wx-line-range">' + esc(tpl(T.wxRange, {
+        hi: Math.round(w.tmax) + U,
+        lo: Math.round(w.tmin) + U
+      })) + '</span>');
+    }
+    if (typeof w.pop === 'number') {
+      parts.push(sep, '<span class="wx-line-pop">' + esc(tpl(T.wxPopShort, { p: Math.round(w.pop) })) + '</span>');
+    }
+    if (w.place) {
+      parts.push('<span class="wx-line-place">' + esc(w.place) + '</span>');
+    }
+    line.innerHTML = parts.join('');
+  }
 
   if (hints) {
     weatherHints(w).forEach(function (text) {
@@ -3496,16 +3445,6 @@ function wxCharSvg(lv, w) {
 
   p.push('</svg>');
   return p.join('');
-}
-
-/* 有值才显示这张卡，缺哪项就少哪张，不显示 "--" */
-function wxCard(cardId, valId, value, fmt) {
-  if (typeof value !== 'number') return;
-  const card = document.getElementById(cardId);
-  const val = document.getElementById(valId);
-  if (!card || !val) return;
-  val.textContent = fmt(value);
-  card.hidden = false;
 }
 
 function wxClock(ts) {
