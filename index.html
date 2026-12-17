@@ -4919,6 +4919,23 @@ function renderParts(rounds) {
 }
 
 /* 当前状态区：一层是学习整体（第几次、这一轮多久、今日学习），二层是在学哪一项 */
+/* 今天休息了多少：自动休息（停下学习）＋手动「休整」，正在休息的这趟也算 */
+function restSecToday(now) {
+  const at = now || Date.now();
+  const list = todayRecords();
+  let sec = sumBy(list, 'break') + sumBy(list, 'rest');
+
+  const f = state.focus;
+  if (f && f.phase === 'break') {
+    const cap = safeNum(CFG.timing.restMaxMin, 30) * 60000;
+    sec += Math.min(cap, Math.max(0, at - f.start)) / 1000;
+  }
+  if (state.running && state.running.key === 'rest') {
+    sec += Math.max(0, at - state.running.start) / 1000;
+  }
+  return sec;
+}
+
 function renderCurStatus(rounds, todaySec) {
   const box = document.getElementById('curStatus');
   if (!box) return;
@@ -4965,6 +4982,20 @@ function renderCurStatus(rounds, todaySec) {
     document.getElementById('curSumAll').textContent = todayAct > 0
       ? tpl(T.curTotal, { dur: fmtDur(todayAct) })
       : '';
+  } else if (f && f.phase === 'break') {
+    // 停下学习就在休息：钟跑这一趟休息，右边给今天一共休息了多久
+    const restAct = ALL['rest'] || { ico: '🛋️' };
+    const elapsed = Math.max(0, Math.floor((Date.now() - f.start) / 1000));
+    const sum = restSecToday();
+    const cap = safeNum(CFG.timing.restMaxMin, 30) * 60;
+
+    document.getElementById('curIco').textContent = restAct.ico;
+    document.getElementById('curStudy').textContent = T.restLabel;
+    document.getElementById('curRoundAll').textContent = elapsed >= cap ? T.curRestOver : T.curRest;
+    document.getElementById('curClock').textContent = fmtClock(Math.min(elapsed, cap));
+    document.getElementById('curSumAll').textContent = sum > 0
+      ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
+      : '';
   } else if (hasStudy && studyAct) {
     document.getElementById('curIco').textContent = studyAct.ico;
     document.getElementById('curStudy').textContent = studyAct.label;
@@ -4993,7 +5024,8 @@ function renderCurStatus(rounds, todaySec) {
       '</div>';
     }).join('');
     lv2.hidden = !liveRound.items.length;
-  } else if (lv2 && tasksBox && !state.running) {
+  } else if (lv2 && tasksBox && !state.running && !(f && f.phase === 'break')) {
+    // 休息的时候不铺这一摊学习明细，只留上面一行休息时长，看着清爽
     const groups = {};
     const order = [];
 
@@ -5158,7 +5190,14 @@ function toiletInterruptsToday() {
 
 /* 普通活动：一行一条，右侧时长徽标 */
 function buildRecRow(r) {
-  const a = ALL[r.key] || { label: r.key, main: CFG.palette.fallback, tint: CFG.palette.track };
+  // 休息不是首页上的按钮，但记录里要有个正经名字和颜色
+  const a = r.key === 'break'
+    ? {
+        label: T.restLabel,
+        main: (ALL['rest'] && ALL['rest'].main) || '#22c3e6',
+        tint: (ALL['rest'] && ALL['rest'].tint) || '#ddf6fc'
+      }
+    : (ALL[r.key] || { label: r.key, main: CFG.palette.fallback, tint: CFG.palette.track });
   const title = r.name ? r.name : a.label;
   const span = tpl(T.timeRange, { start: fmtHM(r.start), end: fmtHM(r.end) });
 
@@ -5448,8 +5487,15 @@ function onActClick(key, skipWash) {
   const act = ALL[key];
 
   if (act && act.pomodoro) {
+    if (state.focus && state.focus.phase === 'break') {
+      // 休息中点学习卡：收掉休息，接着写刚学的那项
+      endRest();
+      resumeStudy();
+      renderAll();
+      return;
+    }
     if (state.focus) {
-      endFocus();                          // 计时中再点一下 = 结束本轮
+      endFocus();                          // 计时中再点一下 = 结束本轮（转成休息）
     } else {
       stopRunning(true);
       // 刚才去干别的把这一项收住了：回来点一下直接接着写，不新开一段空的
@@ -5494,6 +5540,12 @@ function onActClick(key, skipWash) {
 function pauseStudy(reason) {
   const f = state.focus;
   if (!f) return;
+
+  if (f.phase === 'break') {          // 正在休息就去干别的：这段休息记下来就收掉
+    if (reason === 'toilet') pushRecord('break', f.start, Date.now(), '', { sess: f.sess, interrupted: true, rest: true });
+    else endRest();
+    return;
+  }
 
   const extra = { sess: f.sess, habits: f.habits, part: safeNum(f.part, 1) };
   if (reason === 'toilet') extra.interrupted = true;
@@ -6421,17 +6473,46 @@ function onRestClick() {
   renderAll();
 }
 
+/* 学完停下＝开始休息：这一轮封存，紧接着起一段休息，计时跑起来并累计到今日休息 */
 function endFocus(silent) {
   if (!state.focus) return;
+
   const f = state.focus;
   const end = Date.now();
-  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess, habits: f.habits, est: f.est, part: safeNum(f.part, 1) });
+
+  if (f.phase === 'break') {          // 本来就是休息段，收掉就完事
+    pushRecord('break', f.start, end, '', { sess: f.sess });
+    state.focus = null;
+    saveState();
+    renderAll();
+    return;
+  }
+
+  pushRecord('study', f.start, end, f.name, { sess: f.sess, habits: f.habits, est: f.est, part: safeNum(f.part, 1) });
   setHwStatus(f.name, 'done');        // 这一轮收尾：这项作业标成已完成
-  state.focus = null;
+
+  // 学完接着休息：这段休息从停下那一刻开始算，回来「继续」就能接着写同一项
+  if (f.name) state.paused = { name: f.name, sess: f.sess, est: f.est };
+  state.focus = { phase: 'break', start: end, name: '', sess: f.sess, habits: {}, rest: true };
+
   saveState();
   idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
   renderHomework();
-  if (!silent) toast(T.toastStudyEnd);
+  renderAll();
+  if (!silent) toast(T.toastRestStart);
+}
+
+/* 结束这段休息（开始学、去干别的、按停止都会走这里），超过上限就按上限记 */
+function endRest() {
+  const f = state.focus;
+  if (!f || f.phase !== 'break') return false;
+
+  const now = Date.now();
+  const cap = safeNum(CFG.timing.restMaxMin, 30) * 60 * 1000;
+  pushRecord('break', f.start, Math.min(now, f.start + cap), '', { sess: f.sess, rest: true });
+  state.focus = null;
+  saveState();
+  return true;
 }
 
 /* 每秒刷新计时显示：不再自动切换，学多久、歇多久都由按钮决定 */
@@ -6439,6 +6520,20 @@ function tick() {
   rolloverIfNewDay();
   renderLive();
   checkEst();
+  checkRestCap();
+}
+
+/* 休息超过上限就不再往上累计，自动收掉这一段 */
+function checkRestCap() {
+  const f = state.focus;
+  if (!f || f.phase !== 'break') return;
+
+  const cap = safeNum(CFG.timing.restMaxMin, 30) * 60000;
+  if (Date.now() - f.start < cap) return;
+
+  endRest();
+  renderAll();
+  toast(tpl(T.toastRestOver, { n: safeNum(CFG.timing.restMaxMin, 30) }));
 }
 
 /* 预估时长到点：只提醒一次，不打断计时 */
@@ -6800,18 +6895,24 @@ function idleStudyPanel() {
   openStudyForm();
 }
 
-/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，在学就是「完成」，收住过就「继续」 */
+/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，在学就是「完成」，停下后是「继续」 */
 function onStudyOk() {
   const f = state.focus;
 
+  if (f && f.phase === 'break') {      // 休息中按一下：收掉休息，接着写刚学的那项
+    const typed = nameValue().slice(0, CFG.ocr.nameMax);
+    endRest();
+    if (typed && (!state.paused || typed !== state.paused.name)) startFocus(typed);
+    else resumeStudy();
+    return;
+  }
   if (f && f.phase === 'work') {
     const typed = nameValue().slice(0, CFG.ocr.nameMax);
     if (typed && typed !== f.name) { switchStudy(typed); return; }   // 家长手写了别的：换任务
     endFocus();
     return;
   }
-  if (f) { endFocus(); return; }        // 休息中，按一下就收尾
-  if (state.paused) { resumeStudy(); return; }   // 上一轮「一会再写」收住的，接着来
+  if (state.paused) { resumeStudy(); return; }   // 上一轮收住的，接着来
 
   const typed = nameValue().slice(0, CFG.ocr.nameMax);
   const name = typed || draftName;
@@ -9433,7 +9534,7 @@ function init() {
   syncRev = loadSyncRev();
   syncPull();
 
-  // 当前状态区的停止按钮：学习中结束这一轮，其他活动结束这一趟（上厕所回来会自动接着学）
+  // 当前状态区的停止按钮：学习中结束这一轮（转成休息），休息中就是收掉这段休息
   document.getElementById('curStop').addEventListener('click', function () {
     if (state.focus) { endFocus(); renderAll(); return; }
     if (state.running) stopRunning();
