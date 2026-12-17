@@ -835,6 +835,87 @@
 
   .cal-day-line { display: block; font-size: 12px; color: var(--sub); line-height: 1.7; }
 
+  /* 日历设置面板 */
+  .cal-form { display: block; margin: 4px 0 10px; }
+
+  .cal-form-tip {
+    display: block;
+    margin: 10px 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .cal-form-note { display: block; margin-bottom: 4px; font-size: 11.5px; color: var(--sub); }
+
+  .cal-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .cal-row-label {
+    flex: 0 0 62px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+
+  .cal-num { flex: 0 0 92px; }
+  .cal-md { flex: 1 1 0; min-width: 0; text-align: center; }
+  .cal-dash { flex: 0 0 auto; color: var(--sub); font-size: 12px; }
+
+  .cal-row .note-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .cal-years { display: block; }
+
+  .cal-year-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+
+  .cal-year-name {
+    flex: 0 0 74px;
+    font-size: 11.5px;
+    color: var(--sub);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-year-row input {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 11.5px;
+  }
+
+  .cal-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 2px; }
+
+  .cal-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--ink);
+    background: #f4efff;
+    border-radius: 999px;
+  }
+
+  .cal-tag-x {
+    padding: 0;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--sub);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
   .stat-label {
     display: block;
     font-size: 11px;
@@ -1935,6 +2016,57 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="washNo" type="button" data-s="text.washNo"></button>
       <button class="btn-ok" id="washYes" type="button" data-s="text.washYes"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 日历设置：入学年份、学期模板、按学年自定义、手动放假/补课 ===== -->
+<div class="dialog" id="calDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.calSetTitle">
+  <div class="dialog-card dialog-card-wide">
+    <span class="dialog-title" data-s="text.calSetTitle"></span>
+
+    <div class="cal-form">
+      <div class="cal-row">
+        <span class="cal-row-label" data-s="text.calSetFirstYear"></span>
+        <input class="note-input cal-num" id="calFirstYear" type="number" min="2010" max="2060" step="1" inputmode="numeric">
+      </div>
+
+      <span class="cal-form-tip" data-s="text.calSetTerms"></span>
+      <div class="cal-row">
+        <span class="cal-row-label" data-s="text.calSetAutumn"></span>
+        <input class="note-input cal-md" id="calAutumnStart" type="text" maxlength="5" placeholder="09-01">
+        <span class="cal-dash">–</span>
+        <input class="note-input cal-md" id="calAutumnEnd" type="text" maxlength="5" placeholder="01-20">
+      </div>
+      <div class="cal-row">
+        <span class="cal-row-label" data-s="text.calSetSpring"></span>
+        <input class="note-input cal-md" id="calSpringStart" type="text" maxlength="5" placeholder="02-24">
+        <span class="cal-dash">–</span>
+        <input class="note-input cal-md" id="calSpringEnd" type="text" maxlength="5" placeholder="07-10">
+      </div>
+
+      <span class="cal-form-tip" data-s="text.calSetYears"></span>
+      <span class="cal-form-note" data-s="text.calSetYearHint"></span>
+      <div class="cal-years" id="calYears"></div>
+
+      <span class="cal-form-tip" data-s="text.calSetOff"></span>
+      <div class="cal-row">
+        <input class="note-input" id="calOffDate" type="date">
+        <button class="note-link" id="calOffAdd" type="button" data-s="text.calSetAdd"></button>
+      </div>
+      <div class="cal-tags" id="calOffList"></div>
+
+      <span class="cal-form-tip" data-s="text.calSetSchool"></span>
+      <div class="cal-row">
+        <input class="note-input" id="calSchoolDate" type="date">
+        <button class="note-link" id="calSchoolAdd" type="button" data-s="text.calSetAdd"></button>
+      </div>
+      <div class="cal-tags" id="calSchoolList"></div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn-skip" id="calCancel" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-ok" id="calApply" type="button" data-s="text.calSetSave"></button>
     </div>
   </div>
 </div>
@@ -3119,7 +3251,10 @@ function calSettings() {
     firstYear: safeNum(mine.firstYear, base.firstYear),
     grades: safeNum(mine.grades, base.grades),
     cols: safeNum(mine.cols, base.cols),
-    terms: base.terms,
+    terms: {
+      autumn: Object.assign({}, base.terms.autumn, (mine.terms && mine.terms.autumn) || {}),
+      spring: Object.assign({}, base.terms.spring, (mine.terms && mine.terms.spring) || {})
+    },
     years: Object.assign({}, base.years, mine.years || {}),
     holidays: Object.assign({}, base.holidays, mine.holidays || {}),
     makeup: Object.assign({}, base.makeup, mine.makeup || {}),
@@ -3258,6 +3393,168 @@ function showCalDay(k) {
 
   document.getElementById('calDayClose').addEventListener('click', function () {
     box.hidden = true;
+  });
+}
+
+/* ===================== 日历设置：入学年份、学期、按学年自定义、手动放假 ===================== */
+let calDraft = null;
+
+function calYearRows(year, one) {
+  const v = function (k) { return esc(one[k] || ''); };
+  return '<div class="cal-year-row">' +
+      '<span class="cal-year-name">' + year + '–' + (year + 1) + '</span>' +
+      '<input type="date" data-cal-year="' + year + '" data-cal-k="autumnStart" value="' + v('autumnStart') + '">' +
+      '<span class="cal-dash">–</span>' +
+      '<input type="date" data-cal-year="' + year + '" data-cal-k="autumnEnd" value="' + v('autumnEnd') + '">' +
+    '</div>' +
+    '<div class="cal-year-row">' +
+      '<span class="cal-year-name">' + esc(T.calSetSpring) + '</span>' +
+      '<input type="date" data-cal-year="' + year + '" data-cal-k="springStart" value="' + v('springStart') + '">' +
+      '<span class="cal-dash">–</span>' +
+      '<input type="date" data-cal-year="' + year + '" data-cal-k="springEnd" value="' + v('springEnd') + '">' +
+    '</div>';
+}
+
+function renderCalTags() {
+  if (!calDraft) return;
+  [['off', calDraft.offdays], ['school', calDraft.schooldays]].forEach(function (pair) {
+    const box = document.getElementById(pair[0] === 'off' ? 'calOffList' : 'calSchoolList');
+    if (!box) return;
+    const list = pair[1].slice().sort();
+    box.innerHTML = list.length
+      ? list.map(function (d) {
+          return '<span class="cal-tag">' + esc(d) +
+            '<button class="cal-tag-x" type="button" data-cal-tag="' + pair[0] + '" data-cal-date="' + esc(d) +
+            '" aria-label="' + esc(T.calSetDel) + '">×</button></span>';
+        }).join('')
+      : '<span class="cal-form-note">' + esc(T.calSetEmpty) + '</span>';
+  });
+}
+
+function renderCalDraft() {
+  if (!calDraft) return;
+  const box = document.getElementById('calYears');
+  if (!box) return;
+
+  const first = safeNum(document.getElementById('calFirstYear').value, CFG.calendar.firstYear);
+  const grades = CFG.calendar.grades;
+  let html = '';
+  for (let i = 0; i < grades; i += 1) {
+    const y = first + i;
+    html += calYearRows(y, calDraft.years[String(y)] || {});
+  }
+  box.innerHTML = html;
+  renderCalTags();
+}
+
+function openCalSettings() {
+  const cfg = calSettings();
+  calDraft = {
+    years: Object.assign({}, cfg.years),
+    offdays: cfg.offdays.slice(),
+    schooldays: cfg.schooldays.slice()
+  };
+
+  document.getElementById('calFirstYear').value = cfg.firstYear;
+  document.getElementById('calAutumnStart').value = cfg.terms.autumn.start;
+  document.getElementById('calAutumnEnd').value = cfg.terms.autumn.end;
+  document.getElementById('calSpringStart').value = cfg.terms.spring.start;
+  document.getElementById('calSpringEnd').value = cfg.terms.spring.end;
+  document.getElementById('calOffDate').value = '';
+  document.getElementById('calSchoolDate').value = '';
+
+  renderCalDraft();
+  document.getElementById('calDialog').classList.add('open');
+}
+
+function closeCalSettings() {
+  const dlg = document.getElementById('calDialog');
+  if (dlg) dlg.classList.remove('open');
+  calDraft = null;
+}
+
+function saveCalSettings() {
+  const md = function (id) {
+    const v = document.getElementById(id).value.trim();
+    return /^\d{2}-\d{2}$/.test(v) ? v : '';
+  };
+  const aS = md('calAutumnStart');
+  const aE = md('calAutumnEnd');
+  const sS = md('calSpringStart');
+  const sE = md('calSpringEnd');
+  if (!aS || !aE || !sS || !sE) {
+    toast(T.calSetBadDate);
+    return;
+  }
+
+  const firstYear = Math.min(2060, Math.max(2010, safeNum(document.getElementById('calFirstYear').value, CFG.calendar.firstYear)));
+
+  const years = {};
+  document.querySelectorAll('#calYears [data-cal-year]').forEach(function (inp) {
+    const y = inp.dataset.calYear;
+    const k = inp.dataset.calK;
+    const v = inp.value;
+    if (!v) return;
+    years[y] = years[y] || {};
+    years[y][k] = v;
+  });
+
+  state.calendar = Object.assign({}, state.calendar, {
+    firstYear: firstYear,
+    terms: { autumn: { start: aS, end: aE }, spring: { start: sS, end: sE } },
+    years: years,
+    offdays: calDraft ? calDraft.offdays.slice() : [],
+    schooldays: calDraft ? calDraft.schooldays.slice() : []
+  });
+  saveState();
+  closeCalSettings();
+  renderCalendar();
+  toast(T.calSetSaved);
+}
+
+function initCalSettings() {
+  const btn = document.getElementById('calSetBtn');
+  const dlg = document.getElementById('calDialog');
+  if (!btn || !dlg) return;
+
+  btn.hidden = false;
+  btn.addEventListener('click', openCalSettings);
+  document.getElementById('calCancel').addEventListener('click', closeCalSettings);
+  document.getElementById('calApply').addEventListener('click', saveCalSettings);
+
+  document.getElementById('calFirstYear').addEventListener('change', renderCalDraft);
+
+  document.getElementById('calYears').addEventListener('change', function (e) {
+    const inp = e.target.closest('[data-cal-year]');
+    if (!inp || !calDraft) return;
+    const y = inp.dataset.calYear;
+    calDraft.years[y] = calDraft.years[y] || {};
+    if (inp.value) calDraft.years[y][inp.dataset.calK] = inp.value;
+    else delete calDraft.years[y][inp.dataset.calK];
+  });
+
+  const addDay = function (kind) {
+    const input = document.getElementById(kind === 'off' ? 'calOffDate' : 'calSchoolDate');
+    const v = input.value;
+    if (!v || !calDraft) return;
+    const list = kind === 'off' ? calDraft.offdays : calDraft.schooldays;
+    if (list.indexOf(v) < 0) list.push(v);
+    input.value = '';
+    renderCalTags();
+  };
+
+  document.getElementById('calOffAdd').addEventListener('click', function () { addDay('off'); });
+  document.getElementById('calSchoolAdd').addEventListener('click', function () { addDay('school'); });
+
+  dlg.addEventListener('click', function (e) {
+    const x = e.target.closest('[data-cal-tag]');
+    if (!x || !calDraft) return;
+    const kind = x.dataset.calTag;
+    const date = x.dataset.calDate;
+    const list = kind === 'off' ? calDraft.offdays : calDraft.schooldays;
+    const i = list.indexOf(date);
+    if (i >= 0) list.splice(i, 1);
+    renderCalTags();
   });
 }
 
@@ -4967,6 +5264,7 @@ function init() {
   initHomework();
   initView();
   initCalendar();
+  initCalSettings();
   initMistakes();
   initDeduct();
   initRecDialog();
