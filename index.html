@@ -1674,6 +1674,13 @@
   .tool:active { opacity: 0.7; }
   .tool:disabled { opacity: 0.5; }
 
+  /* 正在听的时候麦克风按钮亮起来，提示再点一下就停 */
+  .tool.on {
+    color: var(--accent);
+    background: var(--accent-tint);
+    border-color: var(--accent);
+  }
+
   .chip.ocr {
     color: var(--accent2);
     background: #f0eaff;
@@ -2908,6 +2915,7 @@ function buildStudyArea(a) {
       '<div class="form-row">' +
         '<span class="form-hint" id="nameHint"></span>' +
         '<button class="tool" id="photoBtn" type="button" data-s="text.photoBtn"></button>' +
+        '<button class="tool" id="micBtn" type="button" data-s="text.micBtn" hidden></button>' +
         '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden>' +
       '</div>' +
       '<textarea class="form-input" id="nameInput" rows="2" data-s-attr="placeholder" data-s="text.placeholder"></textarea>' +
@@ -4587,6 +4595,7 @@ function openStudyForm(listen) {
 
   form.hidden = false;                 // 兜底：旧版本可能留下了 hidden
   syncStudyBtns();
+  syncMicBtn();
   document.getElementById('nameHint').textContent = T.nameHintIdle;
 
   if (listen) {
@@ -4676,6 +4685,7 @@ function startRecog() {
     recogFinal = '';
     recog.start();
     hint.textContent = T.nameHintListening;
+    syncMicBtn();
 
     if (recogTimer) clearTimeout(recogTimer);
     // 说完还没停就自动收，避免一直占着麦克风
@@ -4686,6 +4696,15 @@ function startRecog() {
   } catch (e) {
     hint.textContent = T.nameHintError;
   }
+}
+
+/* 麦克风按钮跟着识别状态走：听的时候变成「停止」 */
+function syncMicBtn() {
+  const b = document.getElementById('micBtn');
+  if (!b) return;
+  b.hidden = !(window.SpeechRecognition || window.webkitSpeechRecognition);
+  b.textContent = recogRunning ? T.micBtnStop : T.micBtn;
+  b.classList.toggle('on', recogRunning);
 }
 
 /* 建识别引擎：页面加载时预热一次，之后一直复用；start 才真正要麦克风 */
@@ -4702,7 +4721,7 @@ function primeRecog() {
     r.continuous = false;
     r.maxAlternatives = 1;
 
-    r.onstart = function () { recogRunning = true; };
+    r.onstart = function () { recogRunning = true; syncMicBtn(); };
 
     r.onresult = function (e) {
       let interim = '';
@@ -4722,6 +4741,7 @@ function primeRecog() {
 
     r.onerror = function (ev) {
       recogRunning = false;
+      syncMicBtn();
       const hint = document.getElementById('nameHint');
       if (hint) {
         hint.textContent = (ev && ev.error === 'not-allowed')
@@ -4732,6 +4752,7 @@ function primeRecog() {
 
     r.onend = function () {
       recogRunning = false;
+      syncMicBtn();
       if (recogTimer) { clearTimeout(recogTimer); recogTimer = null; }
     };
 
@@ -4747,6 +4768,7 @@ function stopRecog() {
   if (recogTimer) { clearTimeout(recogTimer); recogTimer = null; }
   try { if (recog) recog.stop(); } catch (e) {}
   recogRunning = false;
+  syncMicBtn();
   // 实例留着复用，下次点麦克风直接 start，不再重新构造
 }
 
@@ -5001,6 +5023,15 @@ function initStudyForm() {
     if (f) recognizeHomework(f);
     photoInput.value = '';           // 允许连续拍同一张
   });
+
+  // 语音识别：跟在拍作业识别后面，随时能再听一轮
+  const micBtn = document.getElementById('micBtn');
+  if (micBtn) {
+    micBtn.addEventListener('click', function () {
+      if (recogRunning) stopRecog();
+      else startRecog();
+    });
+  }
 
   // 学习面板常驻：初始化就是展开的空面板
   buildHabits();
