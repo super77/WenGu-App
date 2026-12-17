@@ -972,6 +972,51 @@
 
   .cal-pane[hidden] { display: none; }
 
+  /* 设置弹窗底部的学年汇总：六行小字 + 合计 */
+  .cal-sum {
+    max-height: 148px;
+    overflow-y: auto;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .cal-sum-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .cal-sum-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .cal-sum-grand {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-sum-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    line-height: 1.75;
+    color: var(--sub);
+  }
+
+  .cal-sum-row b {
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
   .cal-form-tip {
     display: block;
     margin: 10px 0 4px;
@@ -2259,6 +2304,9 @@
         <div class="cal-tags" id="calGradeTags"></div>
       </div>
     </div>
+
+    <!-- 预览：六个学年各自从哪天到哪天、各多少上学日，改一处这里立刻跟着变 -->
+    <div class="cal-sum" id="calSummary"></div>
 
     <div class="dialog-actions">
       <button class="btn-skip" id="calCancel" type="button" data-s="text.noteCancel"></button>
@@ -3754,6 +3802,7 @@ function renderCalTags() {
       : '<span class="cal-form-note">' + esc(T.calSetEmpty) + '</span>';
   });
   renderCalGradeTags();
+  renderCalSummary();
 }
 
 function calTagHtml(kind, d) {
@@ -3773,12 +3822,57 @@ function calGradeRange() {
 /* 用草稿状态临时拼一份配置，让预览和上学日计算跟手改的一致 */
 function calDraftCfg() {
   const base = calSettings();
+  const md = function (id) {
+    const el = document.getElementById(id);
+    const v = el ? String(el.value || '').trim() : '';
+    return /^\d{2}-\d{2}$/.test(v) ? v : '';
+  };
+
   return Object.assign({}, base, {
     firstYear: calFirstYearOf(),
+    terms: {
+      autumn: {
+        start: md('calAutumnStart') || base.terms.autumn.start,
+        end: md('calAutumnEnd') || base.terms.autumn.end
+      },
+      spring: {
+        start: md('calSpringStart') || base.terms.spring.start,
+        end: md('calSpringEnd') || base.terms.spring.end
+      }
+    },
     years: calDraft ? calDraft.years : base.years,
     offdays: calDraft ? calDraft.offdays : base.offdays,
     schooldays: calDraft ? calDraft.schooldays : base.schooldays
   });
+}
+
+/* 六年级一共多少上学日，顺手给个区间：改一处立刻能看见结果 */
+function renderCalSummary() {
+  const box = document.getElementById('calSummary');
+  if (!box || !calDraft) return;
+
+  const cfg = calDraftCfg();
+  const grades = CFG.calendar.grades;
+  let total = 0;
+  let rows = '';
+
+  for (let i = 1; i <= grades; i += 1) {
+    const y = cfg.firstYear + i - 1;
+    const days = schoolDaysOf(y, cfg);
+    const seg = termRanges(cfg, y);
+    total += days.length;
+
+    rows += '<span class="cal-sum-row">' +
+        '<span>' + esc(tpl(T.calGradeLabel, { g: i })) + ' ' +
+          esc(tpl(T.calSumRange, { from: seg[0][0], to: seg[1][1] })) + '</span>' +
+        '<b>' + esc(tpl(T.calSumDays, { n: days.length })) + '</b>' +
+      '</span>';
+  }
+
+  box.innerHTML = '<span class="cal-sum-head">' +
+      '<span class="cal-sum-title">' + esc(T.calSumTitle) + '</span>' +
+      '<span class="cal-sum-grand">' + esc(tpl(T.calSumTotal, { n: total })) + '</span>' +
+    '</span>' + rows;
 }
 
 /* 年级页只列这一学年里的放假和补课，别把六年的都堆过来 */
@@ -3867,6 +3961,7 @@ function showCalPane() {
   if (paneG) paneG.hidden = common;
   if (!common) renderCalDraft();
   renderCalTabs();
+  renderCalSummary();
 }
 
 function openCalSettings() {
@@ -3956,6 +4051,12 @@ function initCalSettings() {
 
   document.getElementById('calFirstYear').addEventListener('change', showCalPane);
 
+  // 改学期模板、加放学日，底下的预览要立刻跟着变
+  ['calAutumnStart', 'calAutumnEnd', 'calSpringStart', 'calSpringEnd'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', renderCalSummary);
+  });
+
   document.getElementById('calTabs').addEventListener('click', function (e) {
     const b = e.target.closest('[data-cal-tab]');
     if (!b || !calDraft) return;
@@ -3970,6 +4071,7 @@ function initCalSettings() {
     calDraft.years[y] = calDraft.years[y] || {};
     if (inp.value) calDraft.years[y][inp.dataset.calK] = inp.value;
     else delete calDraft.years[y][inp.dataset.calK];
+    renderCalSummary();
   });
 
   const addDay = function (kind) {
