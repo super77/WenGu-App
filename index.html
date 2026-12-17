@@ -860,8 +860,9 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border: 2px solid var(--cc, #cbd5e6);
-    border-radius: 3px;
+    background: var(--cb, #fff);
+    border: 1px solid var(--cc, #cbd5e6);
+    border-radius: 2.5px;
   }
 
   /* 按月视图：宽度够就把两个月份并排，省一半高度 */
@@ -912,52 +913,52 @@
     .cal-all { --cal-dot: 7px; }
   }
 
-  /* 每个学年的格子边框换个颜色，连续一片也分得清是哪年 */
+  /* 每个学年的格子换个底色，连续一片也分得清是哪年 */
   .cal-cell {
     display: block;
     width: var(--cal-dot, 11px);
     height: var(--cal-dot, 11px);
     padding: 0;
-    background: #fff;
+    background: var(--gb, #fff);
     background-clip: padding-box;
-    border: 2px solid var(--gy, #dbe2ee);
-    border-radius: 3px;
+    border: 1px solid var(--gy, #e2e8f2);
+    border-radius: 2.5px;
     box-shadow: none;
     cursor: pointer;
   }
 
-  .cal-cell.cal-g1 { --gy: var(--gy1); }
-  .cal-cell.cal-g2 { --gy: var(--gy2); }
-  .cal-cell.cal-g3 { --gy: var(--gy3); }
-  .cal-cell.cal-g4 { --gy: var(--gy4); }
-  .cal-cell.cal-g5 { --gy: var(--gy5); }
-  .cal-cell.cal-g6 { --gy: var(--gy6); }
+  .cal-cell.cal-g1 { --gy: var(--gy1); --gb: var(--gb1); }
+  .cal-cell.cal-g2 { --gy: var(--gy2); --gb: var(--gb2); }
+  .cal-cell.cal-g3 { --gy: var(--gy3); --gb: var(--gb3); }
+  .cal-cell.cal-g4 { --gy: var(--gy4); --gb: var(--gb4); }
+  .cal-cell.cal-g5 { --gy: var(--gy5); --gb: var(--gb5); }
+  .cal-cell.cal-g6 { --gy: var(--gy6); --gb: var(--gb6); }
 
   .cal-cell.done {
-    background: #2fbe6e;
-    border-color: var(--gy, #2fbe6e);
+    background: var(--done, #2fbe6e);
+    border-color: var(--done, #2fbe6e);
     box-shadow: none;
   }
 
-  /* 学年之间那一个空格子的空档 */
-  .cal-gap {
-    display: block;
-    width: var(--cal-dot, 11px);
-    height: var(--cal-dot, 11px);
+  /* 配置成 doneColor:'grade' 时，已过的那天直接用学年色实心 */
+  .cal-cell.done.cal-done-grade {
+    background: var(--gy);
+    border-color: var(--gy);
   }
 
+  /* 今天是唯一还用描边强调的格子 */
   .cal-cell.today {
     background: var(--accent);
-    border-color: var(--gy, var(--accent));
+    border-color: var(--accent);
     box-shadow: 0 0 0 1.5px var(--accent-tint);
   }
 
   /* 预留：等有「家庭 + 学校」综合评分后，按 1~5 档给已过的那天换色 */
-  .cal-cell.cal-score-1 { background: var(--dopa1); border-color: var(--gy, var(--dopa1)); box-shadow: none; }
-  .cal-cell.cal-score-2 { background: var(--dopa6); border-color: var(--gy, var(--dopa6)); box-shadow: none; }
-  .cal-cell.cal-score-3 { background: var(--dopa4); border-color: var(--gy, var(--dopa4)); box-shadow: none; }
-  .cal-cell.cal-score-4 { background: var(--dopa2); border-color: var(--gy, var(--dopa2)); box-shadow: none; }
-  .cal-cell.cal-score-5 { background: var(--dopa3); border-color: var(--gy, var(--dopa3)); box-shadow: none; }
+  .cal-cell.cal-score-1 { background: var(--dopa1); border-color: var(--dopa1); box-shadow: none; }
+  .cal-cell.cal-score-2 { background: var(--dopa6); border-color: var(--dopa6); box-shadow: none; }
+  .cal-cell.cal-score-3 { background: var(--dopa4); border-color: var(--dopa4); box-shadow: none; }
+  .cal-cell.cal-score-4 { background: var(--dopa2); border-color: var(--dopa2); box-shadow: none; }
+  .cal-cell.cal-score-5 { background: var(--dopa3); border-color: var(--dopa3); box-shadow: none; }
 
   .cal-day {
     margin-top: 6px;
@@ -3731,19 +3732,31 @@ function schoolDaysOf(year, cfg) {
   return out;
 }
 
+/* 已过那天要不要跟着学年色走，由配置 calendar.doneColor === 'grade' 决定 */
+var calDoneGrade = false;
+
+/* 学年色兑淡成底纹：留着色相，又不会盖过「已过」的绿 */
+function calTint(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return 'transparent';
+  const n = parseInt(m[1], 16);
+  const mix = function (c) { return Math.round(255 - (255 - c) * 0.24); };
+  return 'rgb(' + mix((n >> 16) & 255) + ',' + mix((n >> 8) & 255) + ',' + mix(n & 255) + ')';
+}
+
 function calCellClass(k, today, scores, g) {
   let cls = 'cal-cell';
   const grade = safeNum(g, 0);
   if (grade >= 1 && grade <= 6) cls += ' cal-g' + grade;
   if (k === today) cls += ' today';
-  else if (k < today) cls += ' done';
+  else if (k < today) cls += calDoneGrade ? ' done cal-done-grade' : ' done';
   // 预留：以后按「家庭 + 学校」综合评分上色，1~5 对应多巴胺色阶
   const score = safeNum(scores[k], 0);
   if (score >= 1 && score <= 6) cls += ' cal-score-' + score;
   return cls;
 }
 
-/* 一天一格；年级决定边框颜色，已过/今天/评分各自覆盖底色 */
+/* 一天一格；学年决定底色，已过/今天/评分各自覆盖底色 */
 function calCell(k, today, scores, g) {
   return '<button class="' + calCellClass(k, today, scores, g) + '" type="button" data-cal-day="' + k +
     '" aria-label="' + k + '"></button>';
@@ -3771,12 +3784,17 @@ function renderCalendar() {
   const dot = Math.max(5, Math.min(20, safeNum(cfg.cellSize, 10)));
   const palette = (cfg.gradeColors && cfg.gradeColors.length) ? cfg.gradeColors : ['#e2dcee'];
   const byMonth = cfg.view === 'month';
+  // 已过那天的颜色：默认统一绿；配置成 'grade' 就跟着学年色走
+  const doneCfg = safeStr(cfg.doneColor, '#2fbe6e');
+  calDoneGrade = doneCfg === 'grade';
+  const doneColor = calDoneGrade ? '#2fbe6e' : doneCfg;
   let total = 0;
   let passed = 0;
   let months = '';
   let cells = '';
   let key = '';
   let vars = '';
+  vars += '--done:' + doneColor + ';';
 
   for (let g = 1; g <= cfg.grades; g += 1) {
     const year = cfg.firstYear + g - 1;
@@ -3799,15 +3817,14 @@ function renderCalendar() {
         return calMonthRow(m, group[m], today, cfg.scores, cols, g);
       }).join('') + '</div>';
     } else {
-      // 学年之间留一个空格子的空档，颜色换了、位置也断开一点
-      if (cells) cells += '<span class="cal-gap" aria-hidden="true"></span>';
+      // 学年之间不再留空档，靠格子底色换色连成一片
       cells += days.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('');
     }
 
     key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
-      '<i style="--cc:' + esc(color) + '"></i>' + esc(name) + '</span>';
+      '<i style="--cc:' + esc(color) + ';--cb:' + esc(calTint(color)) + '"></i>' + esc(name) + '</span>';
 
-    vars += '--gy' + g + ':' + color + ';';
+    vars += '--gy' + g + ':' + color + ';--gb' + g + ':' + calTint(color) + ';';
   }
 
   const body = byMonth ? months : '<div class="cal-strip">' + cells + '</div>';
