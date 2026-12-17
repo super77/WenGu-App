@@ -1296,7 +1296,8 @@ function normalizeFocus(f) {
   return {
     phase: f.phase === 'break' ? 'break' : 'work',
     start: start,
-    name: safeStr(f.name, '')
+    name: safeStr(f.name, ''),
+    sess: safeNum(f.sess, 0)          // 第几次学习；老数据没有，跑起来再补
   };
 }
 
@@ -1946,9 +1947,24 @@ function stopRunning(silent) {
   if (!silent) renderAll();
 }
 
-/* 今天第几次学习：跟「记录」里学习块的段数一致，跨天归零 */
+/* 今天第几次学习：按「段」算，一段里换几次任务都还是同一次 */
+function maxSessToday() {
+  let max = 0;
+  todayRecords().forEach(function (r) {
+    if (r.key === 'study') max = Math.max(max, safeNum(r.sess, 0));
+  });
+  return max;
+}
+
+/* 已经开始的段数：新数据看 sess，老数据没有 sess 就用学习段数近似 */
+function sessionsToday() {
+  const max = maxSessToday();
+  return max > 0 ? max : countStudySegmentsToday();
+}
+
 function studyTimesToday() {
-  return Math.max(1, countStudySegmentsToday());
+  if (state.focus) return Math.max(1, safeNum(state.focus.sess, 0) || sessionsToday());
+  return Math.max(1, sessionsToday());
 }
 
 /* 今天学了几段：和「记录」里学习块的段数一致 */
@@ -1958,7 +1974,7 @@ function countStudySegmentsToday() {
 
 /* 开始一次学习：只记开始时间，学多久由自己决定 */
 function startFocus() {
-  state.focus = { phase: 'work', start: Date.now(), name: '' };
+  state.focus = { phase: 'work', start: Date.now(), name: '', sess: sessionsToday() + 1 };
   saveState();
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
@@ -1971,12 +1987,12 @@ function onRestClick() {
   const now = Date.now();
 
   if (f.phase === 'work') {
-    pushRecord('study', f.start, now, f.name);
-    state.focus = { phase: 'break', start: now, name: f.name };
+    pushRecord('study', f.start, now, f.name, { sess: f.sess });
+    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess };
     toast(T.toastRest);
   } else {
-    pushRecord('break', f.start, now);
-    state.focus = { phase: 'work', start: now, name: f.name };
+    pushRecord('break', f.start, now, '', { sess: f.sess });
+    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess };
     toast(tpl(T.toastResume, { round: studyTimesToday() }));
   }
 
@@ -1988,7 +2004,7 @@ function endFocus(silent) {
   if (!state.focus) return;
   const f = state.focus;
   const end = Date.now();
-  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name);
+  pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess });
   state.focus = null;
   saveState();
   idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
@@ -2190,8 +2206,8 @@ function switchStudy(name, checked) {
   if (!f) return;
 
   const now = Date.now();
-  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked });
-  state.focus = { phase: 'work', start: now, name: name };
+  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked, sess: f.sess });
+  state.focus = { phase: 'work', start: now, name: name, sess: f.sess };
   saveState();
   resetNameInput();
   closeStudyForm();
