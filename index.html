@@ -2760,20 +2760,28 @@ function renderWeatherBar(w, info) {
   bar.hidden = false;
 }
 
-/* 提示规则写在配置里：命中哪条就说哪句 */
+/* 提示规则写在配置里：命中哪条说哪句，同组只留第一条（别把「冷」说两遍） */
 function weatherHints(w) {
   const rules = CFG.weather.hints || [];
+  const seen = {};
   const out = [];
+
   rules.forEach(function (r) {
     const v = w[r.key];
     if (typeof v !== 'number') return;
     if (typeof r.gte === 'number' && v < r.gte) return;
     if (typeof r.lte === 'number' && v > r.lte) return;
+
+    const group = r.group || r.key;
+    if (seen[group]) return;
+    seen[group] = true;
+
     out.push(tpl(r.text, {
       p: Math.round(typeof w.pop === 'number' ? w.pop : 0),
       t: Math.round(v) + CFG.weather.unit
     }));
   });
+
   return out.slice(0, CFG.weather.maxHints || 2);
 }
 
