@@ -592,6 +592,38 @@
 
   .mistake-fix { color: #1b7f4d; }
 
+  .mistake-sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0 2px;
+  }
+
+  .mistake-sum:empty { display: none; }
+
+  .mistake-sum-tip {
+    margin-right: 4px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+
+  .mistake-chip {
+    padding: 4px 9px;
+    font-size: 11px;
+    font-family: inherit;
+    color: var(--sub);
+    background: #f2f2f7;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .mistake-chip.on {
+    color: #fff;
+    background: linear-gradient(120deg, #8f6bff, #f16aaa);
+  }
+
   /* ===== 扣分表 ===== */
   .deduct-list { list-style: none; margin-top: 12px; }
 
@@ -1662,6 +1694,7 @@
         <span class="sec-title" data-s="text.mistakeSec"></span>
         <button class="sec-add" id="mistakeAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd"></button>
       </div>
+      <div class="mistake-sum" id="mistakeSum"></div>
       <ul class="note-list" id="mistakeList"></ul>
 
       <form class="note-form" id="mistakeForm" hidden>
@@ -3603,18 +3636,60 @@ function normalizeMistakes(list) {
   return out;
 }
 
+let mistakeFilter = '';
+
+function mistakeSubjectOf(m) {
+  return m.subject || T.mistakeNoSubject;
+}
+
+function renderMistakeSum() {
+  const box = document.getElementById('mistakeSum');
+  if (!box) return;
+
+  if (!state.mistakes.length) {
+    box.innerHTML = '';
+    mistakeFilter = '';
+    return;
+  }
+
+  const todo = state.mistakes.filter(function (m) { return !m.fixed; }).length;
+  const subjects = [];
+  state.mistakes.forEach(function (m) {
+    const s = mistakeSubjectOf(m);
+    if (subjects.indexOf(s) < 0) subjects.push(s);
+  });
+  if (mistakeFilter && subjects.indexOf(mistakeFilter) < 0) mistakeFilter = '';
+
+  let html = '<span class="mistake-sum-tip">' +
+    esc(tpl(T.mistakeSumTip, { n: state.mistakes.length, m: todo })) + '</span>';
+  html += '<button class="mistake-chip' + (mistakeFilter ? '' : ' on') + '" type="button" data-m-filter="">' +
+    esc(T.mistakeSumAll) + '</button>';
+  subjects.forEach(function (s) {
+    const left = state.mistakes.filter(function (m) { return mistakeSubjectOf(m) === s && !m.fixed; }).length;
+    html += '<button class="mistake-chip' + (mistakeFilter === s ? ' on' : '') + '" type="button" data-m-filter="' +
+      esc(s) + '">' + esc(s) + ' ' + left + '</button>';
+  });
+  box.innerHTML = html;
+}
+
 function renderMistakes() {
   const ul = document.getElementById('mistakeList');
   if (!ul) return;
 
-  const items = state.mistakes.slice().sort(function (a, b) { return b.at - a.at; });
+  renderMistakeSum();
+
+  const items = state.mistakes
+    .filter(function (m) { return !mistakeFilter || mistakeSubjectOf(m) === mistakeFilter; })
+    .sort(function (a, b) { return b.at - a.at; });
+
   if (!items.length) {
-    ul.innerHTML = '<li class="note-empty">' + esc(T.mistakeEmpty) + '</li>';
+    ul.innerHTML = '<li class="note-empty">' +
+      esc(state.mistakes.length ? T.mistakeFilterEmpty : T.mistakeEmpty) + '</li>';
     return;
   }
 
   ul.innerHTML = items.map(function (m) {
-    const subject = m.subject || T.mistakeNoSubject;
+    const subject = mistakeSubjectOf(m);
     return '<li class="mistake' + (m.fixed ? ' fixed' : '') + '">' +
       '<div class="mistake-row">' +
         '<span class="mistake-title">' + esc(m.title) + '</span>' +
@@ -3682,6 +3757,13 @@ function initMistakes() {
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     saveMistake();
+  });
+
+  document.getElementById('mistakeSum').addEventListener('click', function (e) {
+    const chip = e.target.closest('[data-m-filter]');
+    if (!chip) return;
+    mistakeFilter = chip.dataset.mFilter || '';
+    renderMistakes();
   });
 
   document.getElementById('mistakeList').addEventListener('click', function (e) {
