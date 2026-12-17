@@ -524,6 +524,66 @@
     border-top: 1px solid var(--line);
   }
 
+  .note-link {
+    padding: 0 2px;
+    font-size: 11.5px;
+    font-family: inherit;
+    color: var(--accentInk, #b0347a);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .note-deduct { color: #c2410c; background: #fff1dc; }
+
+  /* ===== 扣分表 ===== */
+  .deduct-list { list-style: none; margin-top: 12px; }
+
+  .deduct-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px dashed var(--line);
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .deduct-item .deduct-pts-val {
+    flex: 0 0 auto;
+    margin-left: auto;
+    font-weight: 700;
+    color: #c2410c;
+  }
+
+  .deduct-item .deduct-del {
+    flex: 0 0 auto;
+    padding: 0 2px;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--empty);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .deduct-empty {
+    padding: 10px 0;
+    font-size: 12.5px;
+    color: var(--sub);
+  }
+
+  .deduct-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .deduct-row .deduct-why { flex: 1 1 auto; margin-top: 0; min-width: 0; }
+  .deduct-row .deduct-pts { flex: 0 0 84px; margin-top: 0; }
+
   /* ===== 今日汇总卡片：把当天关键数字摊开看 ===== */
   .stats {
     display: grid;
@@ -1637,6 +1697,23 @@
   </div>
 </div>
 
+<!-- ===== 扣分表：一张卷子扣在哪几处 ===== -->
+<div class="dialog" id="deductDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.deductTitle">
+  <div class="dialog-card dialog-card-wide">
+    <span class="dialog-title" data-s="text.deductTitle"></span>
+    <ul class="deduct-list" id="deductList"></ul>
+    <div class="deduct-row">
+      <input class="rec-input deduct-why" id="deductWhy" type="text" maxlength="24" data-s-attr="placeholder" data-s="text.deductWhyPh">
+      <input class="rec-input deduct-pts" id="deductPts" type="number" min="0.5" step="0.5" inputmode="decimal" data-s-attr="placeholder" data-s="text.deductPtsPh">
+      <button class="rec-btn" id="deductAdd" type="button" data-s="text.deductAdd"></button>
+    </div>
+    <span class="dialog-tip" id="deductTotal"></span>
+    <div class="dialog-actions">
+      <button class="btn-ok" id="deductClose" type="button" data-s="text.deductClose"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 学习日报：图片形式，方便发微信 ===== -->
 <div class="report" id="report">
   <div class="report-body">
@@ -1837,8 +1914,22 @@ function normalizeNote(n) {
     name: name,
     extra: safeStr(n.extra, ''),
     memo: safeStr(n.memo, ''),
-    at: at
+    at: at,
+    deducts: normalizeDeducts(n.deducts)
   };
+}
+
+/* 扣分表：只留「原因 + 分数」两条有效信息 */
+function normalizeDeducts(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (d) {
+    if (!d || typeof d !== 'object') return;
+    const pts = safeNum(d.pts, 0);
+    if (pts <= 0) return;
+    out.push({ why: safeStr(d.why, ''), pts: pts });
+  });
+  return out;
 }
 
 function normalizeNotes(list) {
@@ -3392,11 +3483,109 @@ function renderNoteList(type) {
     const extraText = type === 'exam' ? scoreText(n.extra) : n.extra;
     const extra = extraText ? '<span class="note-extra">' + esc(extraText) + '</span>' : '';
     const memo = n.memo ? '<span class="note-memo">' + esc(n.memo) + '</span>' : '';
+
+    // 考试条目：扣分合计 + 进扣分表的按钮
+    let deduct = '';
+    if (type === 'exam') {
+      const sum = deductTotal(n);
+      deduct = sum > 0
+        ? '<span class="note-extra note-deduct">' + esc(tpl(T.deductTotal, { n: sum })) + '</span>'
+        : '';
+      deduct += '<button class="note-link" type="button" data-deduct="' + n.id + '">' + esc(T.deduct) + '</button>';
+    }
+
     return '<li class="note"><div class="note-row">' +
-      '<span class="note-name">' + esc(n.name) + '</span>' + extra +
+      '<span class="note-name">' + esc(n.name) + '</span>' + extra + deduct +
       '<button class="note-del" type="button" data-del="' + n.id + '" aria-label="' + esc(T.noteDel) + '">×</button>' +
       '</div>' + memo + '</li>';
   }).join('');
+}
+
+/* ---------- 扣分表：一张卷子扣在哪几处 ---------- */
+let deductNoteId = 0;
+
+function deductTotal(note) {
+  if (!note || !note.deducts) return 0;
+  return note.deducts.reduce(function (sum, d) { return sum + safeNum(d.pts, 0); }, 0);
+}
+
+function renderDeductDialog() {
+  const note = state.notes.filter(function (n) { return n.id === deductNoteId; })[0];
+  const ul = document.getElementById('deductList');
+  const total = document.getElementById('deductTotal');
+
+  if (!note) { ul.innerHTML = ''; total.textContent = ''; return; }
+  if (!note.deducts) note.deducts = [];
+
+  if (!note.deducts.length) {
+    ul.innerHTML = '<li class="deduct-empty">' + esc(T.deductEmpty) + '</li>';
+  } else {
+    ul.innerHTML = note.deducts.map(function (d, i) {
+      return '<li class="deduct-item">' +
+        '<span>' + esc(d.why || T.dash) + '</span>' +
+        '<span class="deduct-pts-val">-' + esc(String(d.pts)) + '</span>' +
+        '<button class="deduct-del" type="button" data-deduct-del="' + i + '" aria-label="' + esc(T.deductDel) + '">×</button>' +
+      '</li>';
+    }).join('');
+  }
+
+  total.textContent = note.deducts.length ? tpl(T.deductTotal, { n: deductTotal(note) }) : '';
+}
+
+function openDeductDialog(id) {
+  deductNoteId = id;
+  document.getElementById('deductWhy').value = '';
+  document.getElementById('deductPts').value = '';
+  renderDeductDialog();
+  document.getElementById('deductDialog').classList.add('open');
+}
+
+function closeDeductDialog() {
+  deductNoteId = 0;
+  document.getElementById('deductDialog').classList.remove('open');
+}
+
+function addDeduct() {
+  const note = state.notes.filter(function (n) { return n.id === deductNoteId; })[0];
+  if (!note) { closeDeductDialog(); return; }
+
+  const pts = Number(document.getElementById('deductPts').value);
+  if (!pts || pts <= 0) { document.getElementById('deductPts').focus(); return; }
+
+  if (!note.deducts) note.deducts = [];
+  note.deducts.push({ why: document.getElementById('deductWhy').value.trim(), pts: pts });
+  saveState();
+
+  document.getElementById('deductWhy').value = '';
+  document.getElementById('deductPts').value = '';
+  renderDeductDialog();
+  renderToday();
+  toast(T.deductAdded);
+}
+
+function deleteDeduct(idx) {
+  const note = state.notes.filter(function (n) { return n.id === deductNoteId; })[0];
+  if (!note || !note.deducts) return;
+  note.deducts.splice(idx, 1);
+  saveState();
+  renderDeductDialog();
+  renderToday();
+}
+
+function initDeduct() {
+  document.getElementById('deductAdd').addEventListener('click', addDeduct);
+  document.getElementById('deductClose').addEventListener('click', closeDeductDialog);
+  document.getElementById('deductList').addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-deduct-del]');
+    if (btn) deleteDeduct(Number(btn.dataset.deductDel));
+  });
+
+  ['examList', 'studyNoteList', 'paperList'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-deduct]');
+      if (btn) openDeductDialog(Number(btn.dataset.deduct));
+    });
+  });
 }
 
 /* ---------- 作业：今天的清单，状态一路往右推 ---------- */
@@ -3994,6 +4183,7 @@ function init() {
   renderAll();
   initStudyForm();
   initHomework();
+  initDeduct();
   initRecDialog();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
