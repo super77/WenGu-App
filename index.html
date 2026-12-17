@@ -894,8 +894,41 @@
     justify-content: start;
   }
 
-  /* 总览：一整学年连续铺开，靠容器宽度自动折行，六个年级一屏能看全 */
+  /* 总览：一个学期一个区域块，块底色不同，格子本身颜色一律统一 */
   .cal-all { --cal-dot: var(--cal-dot-base, 10px); }
+
+  .cal-terms {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .cal-term {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 5px 7px;
+    background: var(--tb, #f4f6fb);
+    border-radius: 9px;
+  }
+
+  /* 学期标签竖排在块左，不占高度 */
+  .cal-term-tag {
+    flex: 0 0 auto;
+    width: 21px;
+    font-size: 9px;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--sub);
+  }
+
+  .cal-term-strip {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, var(--cal-dot, 11px));
+    gap: 1.5px;
+    justify-content: start;
+  }
 
   .cal-strip {
     display: grid;
@@ -904,7 +937,7 @@
     justify-content: start;
   }
 
-  /* 窄屏再压一档，手机上也能一屏看全六个年级 */
+  /* 窄屏再压一档，手机上也能一屏看全 */
   @media (max-width: 430px) {
     .cal-all { --cal-dot: 8px; }
   }
@@ -913,26 +946,26 @@
     .cal-all { --cal-dot: 7px; }
   }
 
-  /* 每个学年的格子换个底色，连续一片也分得清是哪年 */
+  /* 格子：所有学年一个样，靠所在的区域块底色区分学期 */
   .cal-cell {
     display: block;
     width: var(--cal-dot, 11px);
     height: var(--cal-dot, 11px);
     padding: 0;
-    background: var(--gb, #fff);
+    background: #fff;
     background-clip: padding-box;
-    border: 1px solid var(--gy, #e2e8f2);
+    border: 1px solid #e2e8f2;
     border-radius: 2.5px;
     box-shadow: none;
     cursor: pointer;
   }
 
-  .cal-cell.cal-g1 { --gy: var(--gy1); --gb: var(--gb1); }
-  .cal-cell.cal-g2 { --gy: var(--gy2); --gb: var(--gb2); }
-  .cal-cell.cal-g3 { --gy: var(--gy3); --gb: var(--gb3); }
-  .cal-cell.cal-g4 { --gy: var(--gy4); --gb: var(--gb4); }
-  .cal-cell.cal-g5 { --gy: var(--gy5); --gb: var(--gb5); }
-  .cal-cell.cal-g6 { --gy: var(--gy6); --gb: var(--gb6); }
+  .cal-cell.cal-g1 { --gy: var(--gy1); }
+  .cal-cell.cal-g2 { --gy: var(--gy2); }
+  .cal-cell.cal-g3 { --gy: var(--gy3); }
+  .cal-cell.cal-g4 { --gy: var(--gy4); }
+  .cal-cell.cal-g5 { --gy: var(--gy5); }
+  .cal-cell.cal-g6 { --gy: var(--gy6); }
 
   .cal-cell.done {
     background: var(--done, #2fbe6e);
@@ -3735,12 +3768,13 @@ function schoolDaysOf(year, cfg) {
 /* 已过那天要不要跟着学年色走，由配置 calendar.doneColor === 'grade' 决定 */
 var calDoneGrade = false;
 
-/* 学年色兑淡成底纹：留着色相，又不会盖过「已过」的绿 */
-function calTint(hex) {
+/* 学年色兑淡：keep 是保留多少色量，越小越淡 */
+function calTint(hex, keep) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
   if (!m) return 'transparent';
+  const k = typeof keep === 'number' ? keep : 0.24;
   const n = parseInt(m[1], 16);
-  const mix = function (c) { return Math.round(255 - (255 - c) * 0.24); };
+  const mix = function (c) { return Math.round(255 - (255 - c) * k); };
   return 'rgb(' + mix((n >> 16) & 255) + ',' + mix((n >> 8) & 255) + ',' + mix(n & 255) + ')';
 }
 
@@ -3791,7 +3825,7 @@ function renderCalendar() {
   let total = 0;
   let passed = 0;
   let months = '';
-  let cells = '';
+  let terms = '';
   let key = '';
   let vars = '';
   vars += '--done:' + doneColor + ';';
@@ -3817,17 +3851,30 @@ function renderCalendar() {
         return calMonthRow(m, group[m], today, cfg.scores, cols, g);
       }).join('') + '</div>';
     } else {
-      // 学年之间不再留空档，靠格子底色换色连成一片
-      cells += days.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('');
+      // 一个学年拆成上/下两个学期，各成一个区域块，块底色深浅不同
+      const ranges = termRanges(cfg, year);
+      const buckets = [[], []];
+      days.forEach(function (k) { buckets[k <= ranges[0][1] ? 0 : 1].push(k); });
+      terms += buckets.map(function (ks, i) {
+        if (!ks.length) return '';
+        const tag = tpl(T.calTermTag, { g: g, t: i ? T.calTermDown : T.calTermUp });
+        const bg = calTint(color, i ? 0.26 : 0.11);
+        return '<div class="cal-term" style="--tb:' + bg + '">' +
+            '<span class="cal-term-tag">' + esc(tag) + '</span>' +
+            '<div class="cal-term-strip">' +
+              ks.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('') +
+            '</div>' +
+          '</div>';
+      }).join('');
     }
 
     key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
       '<i style="--cc:' + esc(color) + ';--cb:' + esc(calTint(color)) + '"></i>' + esc(name) + '</span>';
 
-    vars += '--gy' + g + ':' + color + ';--gb' + g + ':' + calTint(color) + ';';
+    vars += '--gy' + g + ':' + color + ';';
   }
 
-  const body = byMonth ? months : '<div class="cal-strip">' + cells + '</div>';
+  const body = byMonth ? months : '<div class="cal-terms">' + terms + '</div>';
   const hasAny = total > 0;
 
   wrap.innerHTML = hasAny
