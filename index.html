@@ -2061,6 +2061,64 @@
 
   .study-act:active { transform: scale(0.96); }
 
+  /* 学习中的第二个动作：一会再写（白底描边，压过主按钮） */
+  .study-act.ghost {
+    margin-right: 6px;
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--accent-ink);
+    box-shadow: 0 4px 12px rgba(43, 35, 80, 0.12);
+  }
+
+  .study-act[hidden] { display: none; }
+
+  /* 导出弹窗里的勾选项 */
+  .pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0 2px;
+    text-align: left;
+  }
+
+  .pick {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #f7f5fb;
+    cursor: pointer;
+  }
+
+  .pick-box {
+    flex: 0 0 auto;
+    width: 17px;
+    height: 17px;
+    margin: 2px 0 0;
+    accent-color: #8b5cf6;
+  }
+
+  /* 勾了「全部历史」就把三条细项压灰 */
+  .pick.off { opacity: 0.42; cursor: default; }
+  .pick-all { margin-top: 4px; background: #fff5fb; }
+
+  .pick-text { display: block; }
+
+  .pick-text b {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .pick-text i {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    font-style: normal;
+    color: var(--sub);
+  }
+
   /* 计时后面的「休息 / 继续学习」 */
   .study-rest {
     flex: 0 0 auto;
@@ -3257,6 +3315,36 @@
   </div>
 </div>
 
+<!-- ===== 导出数据：勾选要导出的范围，勾好再导 ===== -->
+<div class="dialog" id="exportDialog" role="dialog" aria-modal="true">
+  <div class="dialog-card">
+    <span class="dialog-title" data-s="text.exportTitle"></span>
+    <span class="dialog-tip" data-s="text.exportTip"></span>
+    <div class="pick-list">
+      <label class="pick">
+        <input class="pick-box" id="expHw" type="checkbox" checked>
+        <span class="pick-text"><b data-s="text.exportHw"></b><i id="expHwN"></i></span>
+      </label>
+      <label class="pick">
+        <input class="pick-box" id="expStudy" type="checkbox" checked>
+        <span class="pick-text"><b data-s="text.exportStudy"></b><i id="expStudyN"></i></span>
+      </label>
+      <label class="pick">
+        <input class="pick-box" id="expCfg" type="checkbox">
+        <span class="pick-text"><b data-s="text.exportCfg"></b><i data-s="text.exportCfgHint"></i></span>
+      </label>
+      <label class="pick pick-all">
+        <input class="pick-box" id="expAll" type="checkbox">
+        <span class="pick-text"><b data-s="text.exportAll"></b><i data-s="text.exportAllHint"></i></span>
+      </label>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="exportCancel" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-ok" id="exportGo" type="button" data-s="text.exportGo"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 导入备份前确认：会覆盖本机现有记录 ===== -->
 <div class="dialog" id="importDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.importBtn">
   <div class="dialog-card">
@@ -3835,6 +3923,7 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
+      '<button class="study-act ghost" id="laterBtn" type="button" hidden></button>' +
       '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
@@ -5265,7 +5354,7 @@ function onActClick(key, skipWash) {
   } else {
     if (state.focus) {
       // 学习中去上厕所算「打断」：把这一段存起来，回来接着学
-      if (key === TOILET_KEY) pauseStudy();
+      if (key === TOILET_KEY) pauseStudy('toilet');
       else endFocus(true);
     }
     stopRunning(true);
@@ -5277,11 +5366,16 @@ function onActClick(key, skipWash) {
   renderAll();
 }
 
-/* 学习暂停：封存当前段，记下是第几次、学的什么 */
-function pauseStudy() {
+/* 学习暂停：封存当前段，记下是第几次、学的什么。
+   reason = 'toilet' 是上厕所打断（记一次打断），'later' 是自己说「一会再写」（不算打断） */
+function pauseStudy(reason) {
   const f = state.focus;
   if (!f) return;
-  pushRecord('study', f.start, Date.now(), f.name, { sess: f.sess, interrupted: true, habits: f.habits });
+
+  const extra = { sess: f.sess, habits: f.habits };
+  if (reason === 'toilet') extra.interrupted = true;
+
+  pushRecord('study', f.start, Date.now(), f.name, extra);
   state.paused = { name: f.name, sess: f.sess, est: f.est };
   state.focus = null;
   saveState();
@@ -6156,6 +6250,7 @@ function startFocus(name) {
   setHwStatus(nm, 'doing');           // 学的是哪项作业，作业状态跟着变「在做」
   saveState();
   renderHomework();
+  syncStudyBtns();                    // 卡头立刻变「完成」，同时亮出「一会再写」
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
 
@@ -6507,11 +6602,20 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 主按钮：空闲时显示「确定」，学习中显示「完成」 */
+/* 卡头按钮：没开始「开始」，学习中「完成」，中途收住过就「继续」 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
+  const later = document.getElementById('laterBtn');
   if (!ok) return;
-  ok.textContent = state.focus ? T.nameDone : T.confirm;
+
+  const f = state.focus;
+  const working = !!(f && f.phase === 'work');
+
+  ok.textContent = working ? T.nameDone : (state.paused ? T.goOn : T.confirm);
+  if (later) {
+    later.hidden = !working;
+    later.textContent = T.later;
+  }
 }
 
 /* 输入框跟着内容长高，一行起步，最多到两行多 */
@@ -6545,7 +6649,7 @@ function idleStudyPanel() {
   openStudyForm();
 }
 
-/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，已经在学就是「完成」 */
+/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，在学就是「完成」，收住过就「继续」 */
 function onStudyOk() {
   const f = state.focus;
 
@@ -6556,6 +6660,7 @@ function onStudyOk() {
     return;
   }
   if (f) { endFocus(); return; }        // 休息中，按一下就收尾
+  if (state.paused) { resumeStudy(); return; }   // 上一轮「一会再写」收住的，接着来
 
   const typed = nameValue().slice(0, CFG.ocr.nameMax);
   const name = typed || draftName;
@@ -6564,6 +6669,34 @@ function onStudyOk() {
     return;
   }
   startFocus(name);
+}
+
+/* 「一会再写」：这一轮先收住，任务留着，回来点「继续」就接着写 */
+function pauseLater() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  pauseStudy('later');
+  renderAll();
+  renderHomework();
+  toast(T.toastLater);
+}
+
+/* 接着写上一轮：不换任务、不重新选，轮次沿用 */
+function resumeStudy() {
+  const p = state.paused;
+  if (!p || !p.name) { state.paused = null; saveState(); renderAll(); return; }
+
+  state.focus = {
+    phase: 'work', start: Date.now(), name: p.name, sess: p.sess,
+    habits: {}, est: p.est || 0, estHit: false
+  };
+  state.paused = null;
+  setHwStatus(p.name, 'doing');
+  saveState();
+  renderAll();
+  renderHomework();
+  toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
 
 function startRecog() {
@@ -6905,6 +7038,7 @@ function initStudyForm() {
   renderChips();
 
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
+  document.getElementById('laterBtn').addEventListener('click', pauseLater);
 
   // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
@@ -8818,7 +8952,193 @@ function exportAllData() {
   toast(tpl(T.exportAllOk, { n: state.records.length }));
 }
 
+/* ===================== 导出：先勾范围，再导出一个文件 ===================== */
+/* 基础设置只带偏好项，家长密码和天气缓存一概不出去 */
+const EXPORT_CFG_KEYS = ['tab', 'funOpen', 'parts', 'splash'];
+
+function exportScopeOf() {
+  return {
+    all: !!document.getElementById('expAll').checked,
+    hw: !!document.getElementById('expHw').checked,
+    study: !!document.getElementById('expStudy').checked,
+    cfg: !!document.getElementById('expCfg').checked
+  };
+}
+
+function exportScopeCount() {
+  const s = exportScopeOf();
+  if (s.all) return 1;
+  return (s.hw ? 1 : 0) + (s.study ? 1 : 0) + (s.cfg ? 1 : 0);
+}
+
+/* 勾了「全部」就把前三项压灰，避免以为能只要一半 */
+function syncExportGo() {
+  const s = exportScopeOf();
+  const go = document.getElementById('exportGo');
+  if (go) go.disabled = exportScopeCount() === 0;
+
+  ['expHw', 'expStudy', 'expCfg'].forEach(function (id) {
+    const box = document.getElementById(id);
+    box.disabled = s.all;
+    box.closest('.pick').classList.toggle('off', s.all);
+  });
+}
+
+function openExportDialog() {
+  const k = todayKey();
+  const hwN = state.homework.filter(function (h) { return dayKey(h.at) === k; }).length;
+  const recN = state.records.filter(function (r) { return dayKey(r.start) === k; }).length;
+
+  document.getElementById('expHwN').textContent = tpl(T.exportHwN, { n: hwN });
+  document.getElementById('expStudyN').textContent = tpl(T.exportStudyN, { n: recN });
+  document.getElementById('expAll').checked = false;
+  document.getElementById('expHw').checked = true;
+  document.getElementById('expStudy').checked = true;
+  document.getElementById('expCfg').checked = false;
+
+  document.getElementById('exportDialog').classList.add('open');
+  syncExportGo();
+}
+
+function closeExportDialog() {
+  const dlg = document.getElementById('exportDialog');
+  if (dlg) dlg.classList.remove('open');
+}
+
+/* 按勾选只取今天的那部分：作业 / 学习内容 / 偏好设置 */
+function collectScopedData(scope) {
+  const k = todayKey();
+  const st = {};
+  const parts = [];
+
+  if (scope.hw) {
+    st.homework = state.homework.filter(function (h) { return dayKey(h.at) === k; });
+    parts.push('homework');
+  }
+
+  if (scope.study) {
+    st.records = state.records.filter(function (r) { return dayKey(r.start) === k; });
+    st.notes = state.notes.filter(function (n) { return dayKey(n.at) === k; });
+    st.mistakes = state.mistakes.filter(function (m) { return dayKey(m.at) === k; });
+    st.school = state.school.filter(function (s) { return dayKey(s.at) === k; });
+    parts.push('study');
+  }
+
+  const out = {
+    app: CFG.brand.full,
+    kind: 'wengu-part',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    day: k,
+    scope: parts,
+    state: st
+  };
+
+  if (scope.cfg) {
+    const store = {};
+    EXPORT_CFG_KEYS.forEach(function (key) {
+      const name = CFG.storage[key];
+      let v = null;
+      try { v = localStorage.getItem(name); } catch (e) { v = null; }
+      if (v != null) store[name] = v;
+    });
+    try {
+      const fun = localStorage.getItem(FUN_SHOW_KEY);
+      if (fun != null) store[FUN_SHOW_KEY] = fun;
+    } catch (e) { /* 读不出来就算了 */ }
+
+    out.storage = store;
+    out.calendar = state.calendar || {};
+    parts.push('settings');
+  }
+
+  return out;
+}
+
+function runExport() {
+  const scope = exportScopeOf();
+  if (exportScopeCount() === 0) { toast(T.exportEmpty); return; }
+
+  if (scope.all) {
+    exportAllData();
+    closeExportDialog();
+    return;
+  }
+
+  const data = collectScopedData(scope);
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: T.backupMime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = T.backupPrefix + data.scope.join('-') + '-' + todayKey() + T.jsonExt;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+
+  closeExportDialog();
+  toast(tpl(T.exportPartOk, { n: data.scope.length }));
+}
+
+function initExport() {
+  const btn = document.getElementById('exportBtn');
+  const dlg = document.getElementById('exportDialog');
+  if (!btn || !dlg) return;
+
+  btn.addEventListener('click', openExportDialog);
+  document.getElementById('exportCancel').addEventListener('click', closeExportDialog);
+  document.getElementById('exportGo').addEventListener('click', runExport);
+
+  ['expHw', 'expStudy', 'expCfg', 'expAll'].forEach(function (id) {
+    document.getElementById(id).addEventListener('change', syncExportGo);
+  });
+
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) closeExportDialog(); });
+}
+
 /* ===================== 导入备份（把另一台设备的 JSON 灌回来） ===================== */
+/* 同 id 的留新的那条，其余追加；导两次不会翻倍 */
+function mergeById(oldList, newList, stampKey) {
+  const out = (oldList || []).slice();
+  (newList || []).forEach(function (item) {
+    if (!item || typeof item !== 'object') return;
+    const idx = out.findIndex(function (o) { return o && o.id === item.id; });
+    if (idx < 0) { out.push(item); return; }
+    const a = safeNum(out[idx][stampKey || 'updated'], 0);
+    const b = safeNum(item[stampKey || 'updated'], 0);
+    if (b >= a) out[idx] = item;
+  });
+  return out;
+}
+
+/* 分片备份（今日作业 / 今日学习 / 设置）：只并进对应的那几块，别的原样不动 */
+function mergePartBackup(data) {
+  const part = (data.state && typeof data.state === 'object') ? data.state : {};
+
+  if (Array.isArray(part.homework)) state.homework = mergeById(state.homework, part.homework, 'at');
+  if (Array.isArray(part.records)) state.records = mergeById(state.records, part.records, 'end');
+  if (Array.isArray(part.notes)) state.notes = mergeById(state.notes, part.notes, 'at');
+  if (Array.isArray(part.mistakes)) state.mistakes = mergeById(state.mistakes, part.mistakes, 'at');
+  if (Array.isArray(part.school)) state.school = mergeById(state.school, part.school, 'at');
+
+  if (data.calendar && typeof data.calendar === 'object') {
+    state.calendar = Object.assign({}, state.calendar, data.calendar);
+  }
+  if (data.storage && typeof data.storage === 'object') {
+    Object.keys(data.storage).forEach(function (name) {
+      if (typeof data.storage[name] !== 'string') return;
+      try { localStorage.setItem(name, data.storage[name]); } catch (e) { /* 写不进去就算了 */ }
+    });
+  }
+
+  Object.assign(state, normalizeState(state));
+  saveState();
+  renderAll();
+  applyView();
+  toast(tpl(T.importPartOk, { n: state.records.length }));
+}
+
+
 function importBackupText(text) {
   let data = null;
   try {
@@ -8833,6 +9153,13 @@ function importBackupText(text) {
   }
 
   // 新格式是整包（state + storage），老格式就是 state 本体，两种都认
+  const isPart = data.kind === 'wengu-part';
+
+  if (isPart) {
+    mergePartBackup(data);
+    return true;
+  }
+
   const payload = (data.state && typeof data.state === 'object') ? data.state : data;
   const next = normalizeState(payload);
   Object.assign(state, next);
@@ -8936,7 +9263,7 @@ function init() {
   initSplash();
   warmUpOcr();   // 首屏渲染完再预热拍图引擎，语音识别仍等用到时再建
 
-  document.getElementById('exportBtn').addEventListener('click', exportAllData);
+  initExport();
   initImport();
 
   // 当前状态区的停止按钮：学习中结束这一轮，其他活动结束这一趟（上厕所回来会自动接着学）
