@@ -736,6 +736,105 @@
   .stat:nth-child(5) { --dopa: var(--dopa5); background: var(--dopaT5); }
   .stat:nth-child(6) { --dopa: var(--dopa6); background: var(--dopaT6); }
 
+  /* ===== 学习日历：一格一个上学日 ===== */
+  .cal-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 2px 0 12px;
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+
+  .cal-key { display: inline-flex; align-items: center; gap: 5px; }
+
+  .cal-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    background: #2fbe6e;
+  }
+
+  .cal-dot.left {
+    background: transparent;
+    border: 1.5px solid #fff;
+    box-shadow: inset 0 0 0 1px #e2dcee;
+  }
+
+  .cal-dot.today { background: var(--accent); }
+
+  .cal-grade { margin-bottom: 15px; }
+
+  .cal-grade-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+
+  .cal-grade-name { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .cal-grade-year { font-size: 11.5px; color: var(--sub); }
+
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 16), minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .cal-cell {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    padding: 0;
+    background: transparent;
+    border: 1.5px solid #fff;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px #e2dcee;
+    cursor: pointer;
+  }
+
+  .cal-cell.done {
+    background: #2fbe6e;
+    border-color: #2fbe6e;
+    box-shadow: none;
+  }
+
+  .cal-cell.today {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-tint);
+  }
+
+  .cal-day {
+    margin-top: 6px;
+    padding: 11px 12px;
+    background: #faf7ff;
+    border-radius: 14px;
+  }
+
+  .cal-day[hidden] { display: none; }
+
+  .cal-day-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .cal-day-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+  .cal-day-close {
+    padding: 0;
+    font-family: inherit;
+    font-size: 11.5px;
+    color: var(--sub);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .cal-day-line { display: block; font-size: 12px; color: var(--sub); line-height: 1.7; }
+
   .stat-label {
     display: block;
     font-size: 11px;
@@ -1783,6 +1882,29 @@
   </div>
 
   <!-- ===== 底部 tab 栏 ===== -->
+  <!-- ===== 日历 tab：一至六年级的每个上学日，一格一天 ===== -->
+  <div class="page" id="pageCal" hidden>
+    <section class="records">
+      <div class="records-head">
+        <div class="records-title-box">
+          <span class="records-title" data-s="text.calTitle"></span>
+          <span class="records-total" id="calDigest"></span>
+        </div>
+        <button class="rec-btn" id="calSetBtn" type="button" data-s="text.calSetBtn" hidden></button>
+      </div>
+
+      <div class="cal-legend">
+        <span class="cal-key"><span class="cal-dot done"></span><span data-s="text.calLegendDone"></span></span>
+        <span class="cal-key"><span class="cal-dot left"></span><span data-s="text.calLegendLeft"></span></span>
+        <span class="cal-key"><span class="cal-dot today"></span><span data-s="text.calLegendToday"></span></span>
+      </div>
+
+      <div id="calGrades"></div>
+
+      <div class="cal-day" id="calDay" hidden></div>
+    </section>
+  </div>
+
   <nav class="tabs" id="tabs" role="tablist">
     <button class="tab on" data-tab="home" type="button" role="tab" aria-selected="true" aria-controls="pageHome">
       <span class="tab-ico" aria-hidden="true">⏱️</span>
@@ -1795,6 +1917,10 @@
     <button class="tab" data-tab="today" type="button" role="tab" aria-selected="false" aria-controls="pageToday">
       <span class="tab-ico" aria-hidden="true">📔</span>
       <span class="tab-label" data-s="text.tabToday"></span>
+    </button>
+    <button class="tab" data-tab="cal" type="button" role="tab" aria-selected="false" aria-controls="pageCal">
+      <span class="tab-ico" aria-hidden="true">🗓️</span>
+      <span class="tab-label" data-s="text.tabCal"></span>
     </button>
   </nav>
 </main>
@@ -2168,12 +2294,13 @@ function normalizeState(data) {
     notes: normalizeNotes(safeGet(data, 'notes', [])),
     homework: normalizeHomeworks(safeGet(data, 'homework', [])),
     mistakes: normalizeMistakes(safeGet(data, 'mistakes', [])),
+    calendar: (safeGet(data, 'calendar', null) && typeof safeGet(data, 'calendar', null) === 'object') ? safeGet(data, 'calendar', null) : {},
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
 }
 
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], view: 'kid' };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], calendar: {}, view: 'kid' };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -2511,7 +2638,7 @@ function loadWeather() {
 }
 
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -2874,6 +3001,7 @@ function renderAll() {
   renderStats();
   renderList();
   renderToday();
+  renderCalendar();
 }
 
 // 每秒只刷新计时相关的部分，列表不重建（避免滚动被打断）
@@ -2981,6 +3109,165 @@ function pauseStudy() {
   state.paused = { name: f.name, sess: f.sess, est: f.est };
   state.focus = null;
   saveState();
+}
+
+/* ===================== 学习日历：一至六年级的每个上学日 ===================== */
+function calSettings() {
+  const base = CFG.calendar;
+  const mine = (state.calendar && typeof state.calendar === 'object') ? state.calendar : {};
+  return {
+    firstYear: safeNum(mine.firstYear, base.firstYear),
+    grades: safeNum(mine.grades, base.grades),
+    cols: safeNum(mine.cols, base.cols),
+    terms: base.terms,
+    years: Object.assign({}, base.years, mine.years || {}),
+    holidays: Object.assign({}, base.holidays, mine.holidays || {}),
+    makeup: Object.assign({}, base.makeup, mine.makeup || {}),
+    offdays: Array.isArray(mine.offdays) ? mine.offdays : (base.offdays || []),
+    schooldays: Array.isArray(mine.schooldays) ? mine.schooldays : (base.schooldays || []),
+    scores: (mine.scores && typeof mine.scores === 'object') ? mine.scores : {}
+  };
+}
+
+function parseDayKey(s) {
+  const p = String(s).split('-').map(Number);
+  return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+}
+
+/* 一个学年两段：秋季（跨年）+ 次年春季 */
+function termRanges(cfg, year) {
+  const y = cfg.years[String(year)] || {};
+  const next = year + 1;
+  return [
+    [y.autumnStart || (year + '-' + cfg.terms.autumn.start), y.autumnEnd || (next + '-' + cfg.terms.autumn.end)],
+    [y.springStart || (next + '-' + cfg.terms.spring.start), y.springEnd || (next + '-' + cfg.terms.spring.end)]
+  ];
+}
+
+/* 这一年到底哪些天要上学：周末、法定假日不算；串休和手动补课算；手动放假不算 */
+function schoolDaysOf(year, cfg) {
+  const off = cfg.offdays.reduce(function (m, d) { m[d] = true; return m; }, {});
+  const add = cfg.schooldays.reduce(function (m, d) { m[d] = true; return m; }, {});
+  const makeup = {};
+  Object.keys(cfg.makeup).forEach(function (k) {
+    (cfg.makeup[k] || []).forEach(function (d) { makeup[d] = true; });
+  });
+  const hols = [];
+  Object.keys(cfg.holidays).forEach(function (k) {
+    (cfg.holidays[k] || []).forEach(function (p) { hols.push(p); });
+  });
+
+  const out = [];
+  termRanges(cfg, year).forEach(function (seg) {
+    const from = parseDayKey(seg[0]);
+    const to = parseDayKey(seg[1]);
+    for (let t = from.getTime(); t <= to.getTime(); t += 86400000) {
+      const d = new Date(t);
+      const k = dayKey(t);
+      const wd = d.getDay();
+      let school;
+
+      if (add[k]) school = true;
+      else if (off[k]) school = false;
+      else if (makeup[k]) school = true;
+      else if (hols.some(function (p) { return k >= p[0] && k <= p[1]; })) school = false;
+      else if (wd === 0 || wd === 6) school = false;
+      else school = true;
+
+      if (school) out.push(k);
+    }
+  });
+  return out;
+}
+
+function calCellClass(k, today, scores) {
+  let cls = 'cal-cell';
+  if (k === today) cls += ' today';
+  else if (k < today) cls += ' done';
+  // 预留：以后按「家庭 + 学校」综合评分上色，1~5 对应多巴胺色阶
+  const score = safeNum(scores[k], 0);
+  if (score >= 1 && score <= 6) cls += ' cal-score-' + score;
+  return cls;
+}
+
+function renderCalendar() {
+  const wrap = document.getElementById('calGrades');
+  if (!wrap) return;
+
+  const cfg = calSettings();
+  const today = todayKey();
+  let total = 0;
+  let passed = 0;
+  let html = '';
+
+  for (let g = 1; g <= cfg.grades; g += 1) {
+    const year = cfg.firstYear + g - 1;
+    const days = schoolDaysOf(year, cfg);
+    if (!days.length) continue;
+
+    total += days.length;
+    const cells = days.map(function (k) {
+      if (k < today) passed += 1;
+      return '<button class="' + calCellClass(k, today, cfg.scores) + '" type="button" data-cal-day="' + k +
+        '" aria-label="' + k + '"></button>';
+    }).join('');
+
+    html += '<div class="cal-grade">' +
+      '<div class="cal-grade-head">' +
+        '<span class="cal-grade-name">' + esc(tpl(T.calGradeLabel, { g: g })) + '</span>' +
+        '<span class="cal-grade-year">' + esc(tpl(T.calYearRange, { a: year, b: year + 1 })) + '</span>' +
+      '</div>' +
+      '<div class="cal-grid" style="--cols:' + cfg.cols + '">' + cells + '</div>' +
+    '</div>';
+  }
+
+  wrap.innerHTML = html || '<span class="empty">' + esc(T.calEmpty) + '</span>';
+
+  const digest = document.getElementById('calDigest');
+  if (digest) {
+    digest.textContent = total ? tpl(T.calDigest, { p: passed, t: total }) : '';
+  }
+}
+
+/* 点一个格子：这天学了多久、作业做到哪、留了几条记录 */
+function showCalDay(k) {
+  const box = document.getElementById('calDay');
+  if (!box) return;
+
+  const recs = state.records.filter(function (r) { return dayKey(r.start) === k; });
+  const studySec = sumBy(recs, 'study');
+  const segs = recs.filter(function (r) { return r.key === 'study'; }).length;
+  const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; });
+  const hwDone = hw.filter(function (h) { return h.status === 'done'; }).length;
+  const notes = state.notes.filter(function (n) { return dayKey(n.at) === k; });
+
+  const lines = [];
+  if (studySec > 0) lines.push(tpl(T.calDayStudy, { dur: fmtDur(studySec) }));
+  if (segs > 0) lines.push(tpl(T.calDaySegs, { n: segs }));
+  if (hw.length) lines.push(tpl(T.calDayHw, { a: hwDone, b: hw.length }));
+  if (notes.length) lines.push(tpl(T.calDayNotes, { n: notes.length }));
+  if (!lines.length) lines.push(T.calDayNone);
+
+  box.hidden = false;
+  box.innerHTML =
+    '<div class="cal-day-head">' +
+      '<span class="cal-day-title">' + esc(tpl(T.calDayTitle, { date: k })) + '</span>' +
+      '<button class="cal-day-close" id="calDayClose" type="button">' + esc(T.calClose) + '</button>' +
+    '</div>' +
+    lines.map(function (s) { return '<span class="cal-day-line">' + esc(s) + '</span>'; }).join('');
+
+  document.getElementById('calDayClose').addEventListener('click', function () {
+    box.hidden = true;
+  });
+}
+
+function initCalendar() {
+  const wrap = document.getElementById('calGrades');
+  if (!wrap) return;
+  wrap.addEventListener('click', function (e) {
+    const cell = e.target.closest('[data-cal-day]');
+    if (cell) showCalDay(cell.dataset.calDay);
+  });
 }
 
 /* ===================== 跨天：昨天的计时收尾，今天的清单重来 ===================== */
@@ -4679,6 +4966,7 @@ function init() {
   initStudyForm();
   initHomework();
   initView();
+  initCalendar();
   initMistakes();
   initDeduct();
   initRecDialog();
