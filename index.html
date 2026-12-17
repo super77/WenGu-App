@@ -738,6 +738,13 @@
     text-decoration: underline;
   }
 
+  .note-link.on { color: #15803d; }
+
+  /* 在校四块：上课 / 自习课 / 午休 / 课后辅导 */
+  .slots .slot { margin-top: 14px; }
+  .slots .slot:first-child { margin-top: 4px; }
+  .slots .slot .sec-head { margin-top: 0; }
+
   .note-deduct { color: #c2410c; background: #fff1dc; }
 
   /* ===== 错题：一条一块，弄懂了变浅 ===== */
@@ -2305,7 +2312,7 @@
     </section>
   </div>
 
-  <!-- ===== 记录 tab：今日累计 + 明细 ===== -->
+  <!-- ===== 记录 tab：挑一天，看那天的时长、明细、在校内容、作业、错题（默认今天） ===== -->
   <div class="page" id="pageRecords" hidden>
     <section class="records">
       <div class="records-head">
@@ -2317,25 +2324,6 @@
         <button class="export" id="reportBtn" type="button" data-s="text.reportBtn"></button>
       </div>
 
-      <div class="stats" id="stats"></div>
-
-      <ul class="rec-list" id="recList"></ul>
-      <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
-    </section>
-
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
-  </div>
-
-  <!-- ===== 回看 tab：挑一天，看看那天到底做了什么 ===== -->
-  <div class="page" id="pageDay" hidden>
-    <section class="records">
-      <div class="records-head">
-        <div class="records-title-box">
-          <span class="records-title" data-s="text.dayTitle"></span>
-          <span class="records-total" id="dayDigest"></span>
-        </div>
-      </div>
-
       <div class="day-pick">
         <button class="tool" id="dayPrev" type="button" data-s="text.dayPrev"></button>
         <input class="day-input" id="dayInput" type="date" data-s-attr="aria-label" data-s="text.dayTitle">
@@ -2343,13 +2331,10 @@
         <button class="tool" id="dayTodayBtn" type="button" data-s="text.dayToday"></button>
       </div>
 
-      <div class="day-sum" id="daySum"></div>
+      <div class="stats" id="stats"></div>
 
-      <div class="sec-head">
-        <span class="sec-title" data-s="text.daySecRecs"></span>
-      </div>
-      <ul class="rec-list" id="dayRecList"></ul>
-      <span class="empty" id="dayEmpty" data-s="text.dayEmpty"></span>
+      <ul class="rec-list" id="recList"></ul>
+      <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayStudy"></span>
@@ -2366,21 +2351,36 @@
       </div>
       <ul class="rec-list" id="dayMissList"></ul>
     </section>
+
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
-  <!-- ===== 今日 tab：学了什么 / 考了什么 / 讲过哪些本子和卷子 ===== -->
+  <!-- ===== 在校 tab：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
   <div class="page" id="pageToday" hidden>
     <section class="records">
       <div class="records-head">
         <div class="records-title-box">
-          <span class="records-title" data-s="text.todayTitle"></span>
+          <span class="records-title" data-s="text.schoolTitle"></span>
           <span class="records-total" id="todayDigest"></span>
         </div>
       </div>
 
+      <div class="slots" id="slotList"></div>
+
+      <form class="note-form" id="slotForm" hidden>
+        <span class="note-form-tip" id="slotFormTip"></span>
+        <div class="note-chips" id="slotChips" hidden></div>
+        <input class="note-input" id="slotSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.schoolSubjectPh">
+        <input class="note-input" id="slotWhat" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.schoolWhatPh">
+        <div class="form-actions">
+          <button class="btn-skip" id="slotCancel" type="button" data-s="text.noteCancel"></button>
+          <button class="btn-ok" id="slotSave" type="submit" data-s="text.noteSave"></button>
+        </div>
+      </form>
+
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayHomework"></span>
-        <button class="sec-add" id="hwAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+        <button class="sec-add" id="hwAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
       <span class="hw-missing" id="hwMissing" hidden></span>
       <ul class="hw-list" id="hwList"></ul>
@@ -2397,19 +2397,19 @@
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayStudy"></span>
-        <button class="sec-add" type="button" data-note="study" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+        <button class="sec-add" type="button" data-note="study" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
       <ul class="note-list" id="studyNoteList"></ul>
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayExams"></span>
-        <button class="sec-add" type="button" data-note="exam" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+        <button class="sec-add" type="button" data-note="exam" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
       <ul class="note-list" id="examList"></ul>
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.mistakeSec"></span>
-        <button class="sec-add" id="mistakeAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+        <button class="sec-add" id="mistakeAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
       <div class="mistake-sum" id="mistakeSum"></div>
       <ul class="note-list" id="mistakeList"></ul>
@@ -2429,7 +2429,7 @@
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayPapers"></span>
-        <button class="sec-add" type="button" data-note="paper" data-s-attr="aria-label" data-s="text.noteAdd"></button>
+        <button class="sec-add" type="button" data-note="paper" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
       <ul class="note-list" id="paperList"></ul>
 
@@ -2522,12 +2522,8 @@
       <span class="tab-ico" aria-hidden="true">📋</span>
       <span class="tab-label" data-s="text.tabRecords"></span>
     </button>
-    <button class="tab" data-tab="day" type="button" role="tab" aria-selected="false" aria-controls="pageDay">
-      <span class="tab-ico" aria-hidden="true">🕰️</span>
-      <span class="tab-label" data-s="text.tabDay"></span>
-    </button>
     <button class="tab" data-tab="today" type="button" role="tab" aria-selected="false" aria-controls="pageToday">
-      <span class="tab-ico" aria-hidden="true">📔</span>
+      <span class="tab-ico" aria-hidden="true">🏫</span>
       <span class="tab-label" data-s="text.tabToday"></span>
     </button>
     <button class="tab" data-tab="cal" type="button" role="tab" aria-selected="false" aria-controls="pageCal">
@@ -2817,6 +2813,8 @@ function applyTheme() {
    } */
 /* 作业状态只认这三档，循环往前推；要在 loadState 之前声明好 */
 const HW_STATUS = ['todo', 'doing', 'done'];
+/* 在校的四个时段，同样要在 loadState 之前声明好 */
+const SCHOOL_SLOTS = ['class', 'self', 'nap', 'tutor'];
 
 let state = loadState();
 let ticker = null;
@@ -2918,7 +2916,8 @@ function normalizeNote(n) {
     extra: safeStr(n.extra, ''),
     memo: safeStr(n.memo, ''),
     at: at,
-    deducts: normalizeDeducts(n.deducts)
+    deducts: normalizeDeducts(n.deducts),
+    fixed: n.fixed === true              // 试卷：改完订正了没
   };
 }
 
@@ -2983,6 +2982,32 @@ function normalizeHomeworks(list) {
   return out;
 }
 
+/* 在校一天：时段 + 科目 + 内容，用作评估这一天的依据 */
+function normalizeSchool(s) {
+  if (!s || typeof s !== 'object') return null;
+  const at = safeNum(s.at, 0);
+  const what = safeStr(s.what, '').trim();
+  const subject = safeStr(s.subject, '').trim();
+  if (at <= 0 || (!what && !subject)) return null;
+  return {
+    id: safeNum(s.id, at),
+    at: at,
+    slot: SCHOOL_SLOTS.indexOf(safeStr(s.slot, '')) >= 0 ? s.slot : 'class',
+    subject: subject,
+    what: what
+  };
+}
+
+function normalizeSchools(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(function (s) {
+    const one = normalizeSchool(s);
+    if (one) out.push(one);
+  });
+  return out;
+}
+
 /* 把任意一份 JSON（本地存档或导入的备份）整理成当前版本认识的形状 */
 function normalizeState(data) {
   return {
@@ -2993,13 +3018,14 @@ function normalizeState(data) {
     notes: normalizeNotes(safeGet(data, 'notes', [])),
     homework: normalizeHomeworks(safeGet(data, 'homework', [])),
     mistakes: normalizeMistakes(safeGet(data, 'mistakes', [])),
+    school: normalizeSchools(safeGet(data, 'school', [])),
     calendar: (safeGet(data, 'calendar', null) && typeof safeGet(data, 'calendar', null) === 'object') ? safeGet(data, 'calendar', null) : {},
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
 }
 
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], calendar: {}, view: 'kid' };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, view: 'kid' };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -3822,7 +3848,7 @@ function initWeatherPage() {
 }
 
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', day: 'pageDay', today: 'pageToday', cal: 'pageCal', wx: 'pageWx' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', wx: 'pageWx' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -3838,6 +3864,10 @@ function setTab(name) {
   });
 
   localStorage.setItem(TAB_KEY, name);
+
+  // 切到记录页时按当前日期重刷一遍（在校页记的内容也要出现在这里）
+  if (name === 'records') renderDayView();
+  if (name === 'today') renderToday();
 }
 
 function initTabs() {
@@ -3922,18 +3952,24 @@ function renderButtons() {
 }
 
 /* 今日累计：放在记录卡标题下面，跟着记录一起看 */
+function isTodayKey(k) { return k === todayKey(); }
+
 function renderSummary() {
-  const list = todayRecords();
+  const k = dayPick;
+  const list = recordsOfDay(k);
   const now = Date.now();
   let total = 0;
   list.forEach(function (r) { total += r.seconds; });
 
-  if (state.running) {
-    total += Math.floor((now - state.running.start) / 1000);
-  }
+  // 只有看今天时，正在进行的活动/专注才算进合计
+  if (isTodayKey(k)) {
+    if (state.running) {
+      total += Math.floor((now - state.running.start) / 1000);
+    }
 
-  if (state.focus) {
-    total += Math.max(0, Math.floor((now - state.focus.start) / 1000));
+    if (state.focus) {
+      total += Math.max(0, Math.floor((now - state.focus.start) / 1000));
+    }
   }
 
   document.getElementById('todayTotal').textContent =
@@ -3942,10 +3978,17 @@ function renderSummary() {
   // 学习期间上厕所的次数：有才显示，没有就整行不占位
   const tip = document.getElementById('interruptTip');
   if (tip) {
-    const n = toiletInterruptsToday();
+    const n = isTodayKey(k) ? toiletInterruptsToday() : 0;
     tip.hidden = n === 0;
     tip.textContent = n ? tpl(T.interruptLine, { n: n }) : '';
   }
+
+  // 日报只对今天生成；回头看历史时把按钮收起来
+  const rep = document.getElementById('reportBtn');
+  if (rep) rep.hidden = !isTodayKey(k);
+
+  const dInp = document.getElementById('dayInput');
+  if (dInp && dInp.value !== k) dInp.value = k;
 }
 
 /* 今天学习被上厕所打断了几次 */
@@ -4044,7 +4087,7 @@ function buildStudyGroup(list) {
 function renderList() {
   const ul = document.getElementById('recList');
   const empty = document.getElementById('emptyTip');
-  const list = todayRecords().slice().sort(function (a, b) { return b.start - a.start; });
+  const list = recordsOfDay(dayPick).slice().sort(function (a, b) { return b.start - a.start; });
 
   ul.innerHTML = '';
   empty.style.display = list.length ? 'none' : 'block';
@@ -4513,50 +4556,40 @@ function dayRow(title, sub, tag) {
 }
 
 function renderDayView() {
-  const list = document.getElementById('dayRecList');
-  if (!list) return;
-
   const k = dayPick;
+
   const inp = document.getElementById('dayInput');
   if (inp && inp.value !== k) inp.value = k;
 
-  const recs = recordsOfDay(k);
-  const studySec = sumBy(recs, 'study');
-  const segs = recs.filter(function (r) { return r.key === 'study'; }).length;
   const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; })
     .sort(function (a, b) { return a.at - b.at; });
-  const hwDone = hw.filter(function (h) { return h.status === 'done'; }).length;
   const notes = state.notes.filter(function (n) { return dayKey(n.at) === k; })
     .sort(function (a, b) { return a.at - b.at; });
   const miss = state.mistakes.filter(function (m) { return dayKey(m.at) === k; })
     .sort(function (a, b) { return a.at - b.at; });
+  const school = state.school.filter(function (s) { return dayKey(s.at) === k; })
+    .sort(function (a, b) { return a.at - b.at; });
 
-  const digest = document.getElementById('dayDigest');
-  if (digest) digest.textContent = k + ' · ' + tpl(T.dayRecCount, { n: recs.length });
+  // 顶部合计 / 四格统计 / 明细列表都按所选这天来
+  renderSummary();
+  renderStats();
+  renderList();
 
-  const sum = document.getElementById('daySum');
-  if (sum) {
-    sum.innerHTML =
-      dayCell(studySec > 0 ? fmtDur(studySec) : T.statsNone, T.statsStudy) +
-      dayCell(String(segs), T.statsSegs) +
-      dayCell(hw.length ? hwDone + '/' + hw.length : T.statsNone, T.statsHw) +
-      dayCell(String(notes.length + miss.length), T.dayOtherCount);
-  }
-
-  // 那天做了什么：一条一条按时间排
-  list.innerHTML = recs.map(function (r) { return buildRecRow(r).outerHTML; }).join('');
-  const empty = document.getElementById('dayEmpty');
-  if (empty) empty.style.display = recs.length ? 'none' : 'block';
-
-  // 在校内容
+  // 在校内容：先列「上课/自习/午休/课后辅导」，再列学习内容、考试、试卷
   const noteBox = document.getElementById('dayNoteList');
   if (noteBox) {
-    noteBox.innerHTML = notes.length ? notes.map(function (n) {
+    const schoolRows = school.map(function (s) {
+      const main = [s.subject, s.what].filter(Boolean).join(' · ');
+      return dayRow(main || slotLabel(s.slot), fmtHM(s.at), slotLabel(s.slot));
+    });
+    const noteRows = notes.map(function (n) {
       const typeLabel = n.type === 'exam' ? T.todayExams
         : (n.type === 'paper' ? T.todayPapers : T.todayStudy);
       const sub = [n.extra, n.memo].filter(Boolean).join(' · ') || fmtHM(n.at);
       return dayRow(n.name, sub, typeLabel);
-    }).join('') : dayRow(T.dayNoNotes, '', '');
+    });
+    const rows = schoolRows.concat(noteRows);
+    noteBox.innerHTML = rows.length ? rows.join('') : dayRow(T.dayNoNotes, '', '');
   }
 
   // 作业
@@ -5894,6 +5927,12 @@ function renderNoteList(type) {
       deduct += '<button class="note-link" type="button" data-deduct="' + n.id + '">' + esc(T.deduct) + '</button>';
     }
 
+    // 试卷条目：点一下标成「已订正 / 没订正」
+    if (type === 'paper') {
+      deduct = '<button class="note-link' + (n.fixed ? ' on' : '') + '" type="button" data-fixed="' + n.id + '">' +
+        esc(n.fixed ? T.paperFixed : T.paperTodo) + '</button>';
+    }
+
     return '<li class="note"><div class="note-row">' +
       '<span class="note-name">' + esc(n.name) + '</span>' + extra + deduct +
       '<button class="note-del" type="button" data-del="' + n.id + '" aria-label="' + esc(T.noteDel) + '">×</button>' +
@@ -6545,16 +6584,164 @@ function initHwTip() {
   box.addEventListener('click', function () { setTab('today'); });
 }
 
-function renderToday() {
-  const digest = tpl(T.todayDigest, {
-    total: fmtDur(groupToday().total),
-    homework: todayHomework().filter(function (h) { return h.status !== 'done'; }).length,
-    study: todayNotes('study').length,
-    exams: todayNotes('exam').length,
-    papers: todayNotes('paper').length
+/* ===================== 在校：上课 / 自习课 / 午休 / 课后辅导 ===================== */
+function schoolOfDay(k) {
+  return state.school.filter(function (s) { return dayKey(s.at) === k; })
+    .sort(function (a, b) { return a.at - b.at; });
+}
+
+function slotLabel(slot) {
+  return T['schoolSlot_' + slot] || T.schoolTitle;
+}
+
+/* 一句话看今天在学校怎么样：记了几个时段、作业交了几项、考了几场、试卷订正了没 */
+function schoolLine(k) {
+  const list = schoolOfDay(k);
+  const used = SCHOOL_SLOTS.filter(function (sl) {
+    return list.some(function (s) { return s.slot === sl; });
+  }).length;
+
+  const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; });
+  const hwDone = hw.filter(function (h) { return h.status === 'done'; }).length;
+  const exams = state.notes.filter(function (n) { return n.type === 'exam' && dayKey(n.at) === k; });
+  const papers = state.notes.filter(function (n) { return n.type === 'paper' && dayKey(n.at) === k; });
+  const fixed = papers.filter(function (n) { return n.fixed === true; }).length;
+
+  const parts = [tpl(T.schoolSlotLine, { n: used, t: SCHOOL_SLOTS.length })];
+  if (hw.length) parts.push(tpl(T.schoolHwLine, { done: hwDone, all: hw.length }));
+  if (exams.length) parts.push(tpl(T.schoolExamLine, { n: exams.length }));
+  if (papers.length) parts.push(tpl(T.schoolPaperLine, { done: fixed, all: papers.length }));
+  return parts.join(' · ');
+}
+
+function renderSchool() {
+  const box = document.getElementById('slotList');
+  if (!box) return;
+
+  const list = schoolOfDay(todayKey());
+  const kid = isKid();
+
+  box.innerHTML = SCHOOL_SLOTS.map(function (slot) {
+    const rows = list.filter(function (s) { return s.slot === slot; }).map(function (s) {
+      const main = [s.subject, s.what].filter(Boolean).join(' · ');
+      return '<li class="note"><div class="note-row">' +
+        '<span class="note-name">' + esc(main) + '</span>' +
+        (kid ? '' : '<button class="note-del" type="button" data-slotdel="' + s.id +
+          '" aria-label="' + esc(T.noteDel) + '">×</button>') +
+        '</div></li>';
+    }).join('');
+
+    return '<div class="slot" data-slot="' + slot + '">' +
+      '<div class="sec-head">' +
+        '<span class="sec-title">' + esc(slotLabel(slot)) + '</span>' +
+        (kid ? '' : '<button class="sec-add" type="button" data-slotadd="' + slot +
+          '" aria-label="' + esc(T.noteAdd) + '">＋</button>') +
+      '</div>' +
+      '<ul class="note-list">' + (rows || '<li class="note-empty">' + esc(T.schoolEmpty) + '</li>') + '</ul>' +
+      '</div>';
+  }).join('');
+
+  document.getElementById('todayDigest').textContent = schoolLine(todayKey());
+}
+
+const slotForm = document.getElementById('slotForm');
+let slotEditing = '';
+
+function openSlotForm(slot) {
+  const holder = document.querySelector('.slot[data-slot="' + slot + '"]');
+  if (!holder || !slotForm) return;
+
+  slotEditing = slot;
+  const ul = holder.querySelector('.note-list');
+  ul.parentNode.insertBefore(slotForm, ul.nextSibling);
+  slotForm.dataset.slot = slot;
+  slotForm.hidden = false;
+
+  document.getElementById('slotFormTip').textContent = slotLabel(slot);
+  const subj = document.getElementById('slotSubject');
+  const what = document.getElementById('slotWhat');
+  subj.value = '';
+  what.value = '';
+
+  // 上课才有科目可选，其他三段只要写做什么
+  const chips = document.getElementById('slotChips');
+  const subjects = CFG.schoolSubjects || [];
+  const showChips = slot === 'class' && subjects.length > 0;
+  chips.hidden = !showChips;
+  if (showChips) {
+    if (!chips.childElementCount) buildNoteChips(subjects, subj, chips);
+    chips.querySelectorAll('.note-chip').forEach(function (x) { x.classList.remove('on'); });
+  }
+
+  subj.hidden = slot !== 'class';
+  (slot === 'class' ? subj : what).focus();
+}
+
+function closeSlotForm() {
+  if (!slotForm) return;
+  slotForm.hidden = true;
+  slotForm.dataset.slot = '';
+  slotEditing = '';
+}
+
+function saveSlot() {
+  const slot = slotEditing;
+  if (!slot) return;
+
+  const subjEl = document.getElementById('slotSubject');
+  const whatEl = document.getElementById('slotWhat');
+  const subject = slot === 'class' ? subjEl.value.trim() : '';
+  const what = whatEl.value.trim();
+
+  if (!subject && !what) { whatEl.focus(); return; }
+
+  state.school.push({
+    id: Date.now(),
+    at: Date.now(),
+    slot: slot,
+    subject: subject,
+    what: what
   });
 
-  document.getElementById('todayDigest').textContent = digest;
+  saveState();
+  closeSlotForm();
+  renderToday();
+  toast(T.noteSaved);
+}
+
+function initSchool() {
+  const box = document.getElementById('slotList');
+  if (!box) return;
+
+  box.addEventListener('click', function (e) {
+    const add = e.target.closest('[data-slotadd]');
+    if (add) {
+      if (isKid()) { toast(T.modeLocked); return; }
+      openSlotForm(add.getAttribute('data-slotadd'));
+      return;
+    }
+
+    const del = e.target.closest('[data-slotdel]');
+    if (del) {
+      if (isKid()) { toast(T.modeLocked); return; }
+      const id = Number(del.getAttribute('data-slotdel'));
+      state.school = state.school.filter(function (s) { return s.id !== id; });
+      saveState();
+      renderToday();
+    }
+  });
+
+  if (slotForm) {
+    slotForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      saveSlot();
+    });
+    document.getElementById('slotCancel').addEventListener('click', closeSlotForm);
+  }
+}
+
+function renderToday() {
+  renderSchool();
   renderHomework();
   renderMistakes();
   renderNoteList('study');
@@ -6646,6 +6833,7 @@ function saveNote() {
 
 function initToday() {
   document.querySelectorAll('.sec-add').forEach(function (b) {
+    if (!b.dataset.note) return;
     b.addEventListener('click', function () { openNoteForm(b.dataset.note); });
   });
 
@@ -6657,6 +6845,17 @@ function initToday() {
 
   ['studyNoteList', 'examList', 'paperList'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) {
+      // 试卷：点一下切换「已订正 / 没订正」
+      const fx = e.target.closest('[data-fixed]');
+      if (fx) {
+        if (isKid()) { toast(T.modeLocked); return; }
+        const nid = Number(fx.getAttribute('data-fixed'));
+        state.notes.forEach(function (n) { if (n.id === nid) n.fixed = !n.fixed; });
+        saveState();
+        renderToday();
+        return;
+      }
+
       const btn = e.target.closest('[data-del]');
       if (!btn) return;
       if (isKid()) { toast(T.modeLocked); return; }
@@ -6666,6 +6865,8 @@ function initToday() {
       renderToday();
     });
   });
+
+  initSchool();
 }
 
 /* ===================== 学习日报：画成一张图片 ===================== */
@@ -6689,23 +6890,23 @@ function fitText(ctx, text, maxW) {
   return t + '…';
 }
 
-/* ---------- 今日汇总：学习 / 段数 / 打断 / 提醒 / 作业 / 玩耍 ---------- */
-function todayStats() {
-  const list = todayRecords();
+/* ---------- 某一天的汇总：学习 / 段数 / 打断 / 提醒 / 作业 / 玩耍 ---------- */
+function statsOfDay(k) {
+  const list = recordsOfDay(k);
   const study = list.filter(function (r) { return r.key === 'study'; });
 
   let habits = 0;
   study.forEach(function (r) {
     if (!r.habits) return;
-    Object.keys(r.habits).forEach(function (k) { habits += safeNum(r.habits[k], 0); });
+    Object.keys(r.habits).forEach(function (key) { habits += safeNum(r.habits[key], 0); });
   });
 
-  const hw = todayHomework();
+  const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; });
 
   return {
     studySec: sumBy(list, 'study'),
     segs: study.length,
-    interrupts: toiletInterruptsToday(),
+    interrupts: list.filter(function (r) { return r.key === TOILET_KEY && r.interrupt === true; }).length,
     habits: habits,
     hwDone: hw.filter(function (h) { return h.status === 'done'; }).length,
     hwAll: hw.length,
@@ -6713,11 +6914,13 @@ function todayStats() {
   };
 }
 
+function todayStats() { return statsOfDay(todayKey()); }
+
 function renderStats() {
   const box = document.getElementById('stats');
   if (!box) return;
 
-  const s = todayStats();
+  const s = statsOfDay(dayPick);
   const cells = [
     { label: T.statsStudy, value: s.studySec > 0 ? fmtDur(s.studySec) : T.statsNone },
     { label: T.statsSegs, value: s.segs > 0 ? tpl(T.statsSegUnit, { n: s.segs }) : T.statsNone },
