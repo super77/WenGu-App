@@ -2291,6 +2291,40 @@
     border-color: transparent;
   }
 
+  /* 任务按语文 / 数学 / 英语 / 其他分组，每组一行，前面一个小标签 */
+  .chip-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .chip-groups:empty { display: none; }
+
+  .chip-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chip-cat {
+    flex: 0 0 auto;
+    min-width: 2.2em;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(43, 35, 80, 0.45);
+  }
+
+  .chip-cat[data-cat="chn"] { color: #e8337c; }
+  .chip-cat[data-cat="math"] { color: #2f6bd8; }
+  .chip-cat[data-cat="eng"] { color: #12a06a; }
+
+  .chip-group .chips { flex: 1 1 auto; }
+
+  .study-form .chip[data-cat="chn"] { background: #ffeef6; }
+  .study-form .chip[data-cat="math"] { background: #eaf1ff; }
+  .study-form .chip[data-cat="eng"] { background: #e8fbf1; }
+  .study-form .chip[data-cat="other"] { background: #f4eeff; }
+
   .study-form .chip.on {
     color: #ffffff;
     background: linear-gradient(135deg, #ff7ab8, #9b6bff);
@@ -3779,7 +3813,7 @@ function buildStudyArea(a) {
       '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
-      '<div class="chips chips-line" id="chips"></div>' +
+      '<div class="chip-groups" id="chips"></div>' +
       '<div class="chips chips-line" id="ocrChips"></div>' +
       '<div class="est-row">' +
         '<span class="est-label" data-s="text.estLabel"></span>' +
@@ -6346,26 +6380,76 @@ function syncChips() {
   });
 }
 
+/* 任务认科目：先按配置里的关键词匹配，一个都不中就落到「其他」 */
+function chipCatOf(name) {
+  const s = String(name || '').toLowerCase();
+  const cats = CFG.chipCats || [];
+  for (let i = 0; i < cats.length; i += 1) {
+    const words = cats[i].words || [];
+    for (let j = 0; j < words.length; j += 1) {
+      if (s.indexOf(String(words[j]).toLowerCase()) >= 0) return cats[i].key;
+    }
+  }
+  return 'other';
+}
+
+/* 任务按科目分组显示：语文 / 数学 / 英语 / 其他，空组不占行 */
 function renderChips() {
   const box = document.getElementById('chips');
   if (!box) return;
 
   const done = submittedNames();
-  const list = [];
+  const cats = (CFG.chipCats && CFG.chipCats.length)
+    ? CFG.chipCats
+    : [{ key: 'other', label: '', words: [] }];
+
+  const groups = {};
+  const order = [];
+  cats.forEach(function (c) {
+    groups[c.key] = { cat: c, items: [] };
+    order.push(c.key);
+  });
+
   chipPool().forEach(function (raw) {
     const t = String(raw || '').trim();
-    if (!t || done[t] || list.indexOf(t) >= 0) return;
-    list.push(t);
+    if (!t || done[t]) return;
+    const key = chipCatOf(t);
+    const g = groups[key] || groups.other;
+    if (!g || g.items.indexOf(t) >= 0) return;
+    g.items.push(t);
   });
 
   box.innerHTML = '';
-  list.forEach(function (t) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip' + (t === draftName ? ' on' : '');
-    b.textContent = t;
-    b.addEventListener('click', function () { onChipClick(t); });
-    box.appendChild(b);
+  order.forEach(function (key) {
+    const g = groups[key];
+    if (!g || !g.items.length) return;
+
+    const row = document.createElement('div');
+    row.className = 'chip-group';
+
+    if (g.cat.label) {
+      const lab = document.createElement('span');
+      lab.className = 'chip-cat';
+      lab.dataset.cat = g.cat.key;
+      lab.textContent = g.cat.label;
+      row.appendChild(lab);
+    }
+
+    const line = document.createElement('div');
+    line.className = 'chips chips-line';
+
+    g.items.forEach(function (t) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (t === draftName ? ' on' : '');
+      b.dataset.cat = g.cat.key;
+      b.textContent = t;
+      b.addEventListener('click', function () { onChipClick(t); });
+      line.appendChild(b);
+    });
+
+    row.appendChild(line);
+    box.appendChild(row);
   });
 }
 
