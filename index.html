@@ -4244,7 +4244,7 @@ function onActClick(key, skipWash) {
         closeStudyForm();
         resetNameInput();
       } else {
-        openStudyForm(true);               // 没名字就立刻开始听，表单留在展开状态
+        openStudyForm();                   // 没名字就展开表单让她写，不自动开麦
       }
     }
     renderAll();
@@ -5317,8 +5317,9 @@ let recogBase = '';
 let recogFinal = '';
 let recogRunning = false;
 
-/* 学习区永久展开：表单一直留在卡里，没有收起状态 */
-function openStudyForm(listen) {
+/* 学习区永久展开：表单一直留在卡里，没有收起状态。
+   开麦只由「语音」按钮触发，点开始专注不会自己去听 */
+function openStudyForm() {
   const form = document.getElementById('studyForm');
   if (!form) return;
 
@@ -5326,11 +5327,6 @@ function openStudyForm(listen) {
   syncStudyBtns();
   syncMicBtn();
   document.getElementById('nameHint').textContent = T.nameHintIdle;
-
-  if (listen) {
-    document.getElementById('nameHint').textContent = T.nameHintListening;
-    startRecog();
-  }
 }
 
 /* 只收掉麦克风和识别候选，表单本身不收起 */
@@ -5378,7 +5374,7 @@ function idleStudyPanel() {
   resetOcr();
   const est = document.getElementById('estMin');
   if (est) { est.value = ''; est.classList.remove('est-hit'); }
-  openStudyForm(false);
+  openStudyForm();
 }
 
 /* 主按钮：没开始就开一轮，已经开始就把名字定下来 */
