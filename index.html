@@ -455,6 +455,8 @@
     text-align: left;
   }
 
+  .fun-head[hidden] { display: none; }
+
   .fun-title { font-size: 13px; font-weight: 600; color: var(--ink); }
 
   .fun-count { font-size: 11px; color: var(--sub); }
@@ -472,6 +474,37 @@
   .fun-body { padding: 0 8px 8px; }
 
   .fun-body[hidden] { display: none; }
+
+  /* 家长开关行：孩子视图不出现；娱乐区藏起来时就只剩这一行 */
+  .fun-swap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .fun-swap[hidden] { display: none; }
+
+  .fun-swap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+
+  .fun-swap-tip { font-size: 11.5px; color: var(--sub); }
+
+  .fun-swap-tip[hidden] { display: none; }
+
+  .fun-swap-btn {
+    margin-left: auto;
+    padding: 7px 13px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .fun-swap-btn:active { transform: scale(0.96); }
 
   .fun-grid {
     display: grid;
@@ -2834,8 +2867,13 @@
 
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
 
-    <!-- 娱乐区：默认折叠，点标题展开 -->
+    <!-- 娱乐区：默认藏起来，只有家长视图能一键放出来 -->
     <section class="fun" id="fun">
+      <div class="fun-swap" id="funSwap" hidden>
+        <span class="fun-swap-label" data-s="text.funTitle"></span>
+        <span class="fun-swap-tip" id="funSwapTip" data-s="text.funHiddenTip"></span>
+        <button class="fun-swap-btn" id="funSwapBtn" type="button"></button>
+      </div>
       <button class="fun-head" id="funToggle" type="button" aria-expanded="false" aria-controls="funBody">
         <span class="fun-title" data-s="text.funTitle"></span>
         <span class="fun-count" id="funCount"></span>
@@ -3818,7 +3856,7 @@ function syncWindows(now) {
   });
 }
 
-/* 娱乐区：默认折叠，展开状态记在 localStorage */
+/* 娱乐区：默认由家长藏着；展开状态记在 localStorage */
 function setFunOpen(open) {
   const body = document.getElementById('funBody');
   const btn = document.getElementById('funToggle');
@@ -3832,6 +3870,48 @@ function toggleFun() {
   setFunOpen(document.getElementById('funBody').hidden);
 }
 
+/* 家长允许显示娱乐区没有：默认不给，只有家长视图能切 */
+const FUN_SHOW_KEY = 'wengu_fun_show';
+
+function funShown() {
+  return localStorage.getItem(FUN_SHOW_KEY) === '1';
+}
+
+function applyFunShow() {
+  const box = document.getElementById('fun');
+  const swap = document.getElementById('funSwap');
+  const head = document.getElementById('funToggle');
+  const body = document.getElementById('funBody');
+  const btn = document.getElementById('funSwapBtn');
+  const tip = document.getElementById('funSwapTip');
+  if (!box || !swap || !head || !body) return;
+
+  const shown = funShown();
+  const kid = isKid();
+  const open = shown && localStorage.getItem(FUN_KEY) === '1';
+
+  // 孩子视图 + 没开放 → 整块消失，孩子看不到入口
+  box.hidden = !shown && kid;
+  if (box.hidden) return;
+
+  swap.hidden = kid;              // 开关只给家长
+  head.hidden = !shown;           // 没开放时只剩开关那一行
+  body.hidden = !open;
+  box.classList.toggle('open', open);
+
+  if (tip) { tip.textContent = shown ? '' : T.funHiddenTip; tip.hidden = shown; }
+  if (btn) btn.textContent = shown ? T.funHide : T.funShow;
+}
+
+function toggleFunShow() {
+  if (isKid()) { toast(T.modeLocked); return; }
+  const next = !funShown();
+  localStorage.setItem(FUN_SHOW_KEY, next ? '1' : '0');
+  if (next) setFunOpen(true);     // 放出来就顺手展开，直接能点
+  applyFunShow();
+  toast(next ? T.funShownToast : T.funHiddenToast);
+}
+
 function buildFun() {
   const box = document.getElementById('funGrid');
   FUN.forEach(function (a) { box.appendChild(makeActBtn(a)); });
@@ -3843,6 +3923,10 @@ function buildFun() {
     return a.key === state.running.key;
   });
   setFunOpen(remembered || runningFun);
+
+  const swapBtn = document.getElementById('funSwapBtn');
+  if (swapBtn) swapBtn.addEventListener('click', toggleFunShow);
+  applyFunShow();
 }
 
 /* ===================== 天气 ===================== */
@@ -6967,6 +7051,7 @@ function applyView() {
   const kid = isKid();
   document.body.classList.toggle('view-kid', kid);
   renderHwTip();
+  applyFunShow();          // 娱乐区要不要出现，跟着视图与家长开关走
 
   const btn = document.getElementById('viewSwitch');
   if (!btn) return;
