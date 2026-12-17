@@ -282,7 +282,34 @@
   body.view-kid .note-del,
   body.view-kid .hw-del,
   body.view-kid #recDel,
-  body.view-kid .mistake-del { display: none !important; }
+  body.view-kid .mistake-del,
+  body.view-kid .sec-add,
+  body.view-kid #exportBtn,
+  body.view-kid #importBtn,
+  body.view-kid #pinManageBtn,
+  body.view-kid #calSetBtn,
+  body.view-kid #reportBtn { display: none !important; }
+
+  /* 家长密码输入框：4 位数字，字大、居中、好按 */
+  .pin-input {
+    display: block;
+    width: 100%;
+    margin-top: 16px;
+    padding: 12px 14px;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 8px;
+    text-align: center;
+    color: var(--ink);
+    background: #f8f5fd;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    outline: none;
+  }
+
+  .pin-input:focus { border-color: var(--accent); background: #fff; }
+
+  .pin-err { color: var(--accent-ink); }
 
   /* 日期区：只留日期与视图切换，天气搬去独立 tab */
   .top-right { display: flex; align-items: baseline; gap: 8px; }
@@ -2202,7 +2229,7 @@
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
     </section>
 
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
   <!-- ===== 回看 tab：挑一天，看看那天到底做了什么 ===== -->
@@ -2528,6 +2555,19 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="askNo" type="button"></button>
       <button class="btn-ok" id="askYes" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 家长密码：切到家长模式要输 4 位数字 ===== -->
+<div class="dialog" id="pinDialog" role="dialog" aria-modal="true">
+  <div class="dialog-card">
+    <span class="dialog-title" id="pinTitle"></span>
+    <span class="dialog-tip" id="pinTip"></span>
+    <input class="pin-input" id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="4" data-s-attr="placeholder" data-s="text.pinPh">
+    <div class="dialog-actions">
+      <button class="btn-skip" id="pinCancel" type="button"></button>
+      <button class="btn-ok" id="pinOk" type="button" data-s="text.pinOkBtn"></button>
     </div>
   </div>
 </div>
@@ -3571,6 +3611,7 @@ function timeToTs(dayTs, hhmm) {
 }
 
 function openRecDialog(id) {
+  if (isKid()) { toast(T.modeLocked); return; }   // 孩子模式只看不改
   const rec = findRecord(id);
   if (!rec) return;
 
@@ -5348,9 +5389,152 @@ function renderNoteList(type) {
   }).join('');
 }
 
+/* ---------- 家长密码：4 位数字，挡住孩子自己切到家长模式 ---------- */
+const PIN_KEY = CFG.storage.pin;
+const PIN_ROUNDS = 1500;
+
+function pinHash(pin, salt) {
+  let h = 0x811c9dc5;
+  const src = salt + '|' + pin + '|wengu';
+  for (let i = 0; i < PIN_ROUNDS; i++) {
+    for (let j = 0; j < src.length; j++) {
+      h ^= src.charCodeAt(j) + i;
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+  }
+  return ('0000000' + h.toString(16)).slice(-8);
+}
+
+function pinSalt() {
+  const buf = new Uint8Array(8);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+  else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  return Array.prototype.map.call(buf, function (b) {
+    return ('0' + b.toString(16)).slice(-2);
+  }).join('');
+}
+
+function getPinRecord() {
+  try {
+    const raw = localStorage.getItem(PIN_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return o && o.hash && o.salt ? o : null;
+  } catch (e) { return null; }
+}
+
+function hasPin() { return !!getPinRecord(); }
+
+function savePin(pin) {
+  const salt = pinSalt();
+  try {
+    localStorage.setItem(PIN_KEY, JSON.stringify({ v: 1, salt: salt, hash: pinHash(pin, salt) }));
+    return true;
+  } catch (e) { return false; }
+}
+
+function checkPin(pin) {
+  const rec = getPinRecord();
+  return !!rec && pinHash(pin, rec.salt) === rec.hash;
+}
+
+/* 弹窗状态：goal = parent（切家长）/ change（改密码），step = check / set1 / set2 */
+let pinFlow = null;
+
+function pinDialogEl() { return document.getElementById('pinDialog'); }
+
+function pinSetText(title, tip, isErr) {
+  const t = document.getElementById('pinTitle');
+  const p = document.getElementById('pinTip');
+  if (t) t.textContent = title;
+  if (p) {
+    p.textContent = tip;
+    p.classList.toggle('pin-err', !!isErr);
+  }
+  const inp = document.getElementById('pinInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+}
+
+function pinPrompt(step) {
+  if (!pinFlow) return;
+  pinFlow.step = step;
+
+  const cancel = document.getElementById('pinCancel');
+  if (step === 'check') {
+    pinSetText(T.pinTitleCheck, pinFlow.goal === 'change' ? T.pinManageTip : T.pinTipCheck, false);
+    if (cancel) cancel.textContent = T.pinCancel;
+    return;
+  }
+  if (step === 'set1') {
+    pinSetText(T.pinTitleSet, T.pinTipSet, false);
+    if (cancel) cancel.textContent = pinFlow.goal === 'parent' ? T.pinSkip : T.pinCancel;
+    return;
+  }
+  pinSetText(T.pinTitleSet, T.pinTipSet2, false);
+  if (cancel) cancel.textContent = T.pinCancel;
+}
+
+function openPinFlow(step, goal) {
+  pinFlow = { goal: goal, step: step, pending: '' };
+  const dlg = pinDialogEl();
+  if (!dlg) return;
+  pinPrompt(step);
+  dlg.classList.add('open');
+}
+
+function pinClose() {
+  pinFlow = null;
+  const dlg = pinDialogEl();
+  if (dlg) dlg.classList.remove('open');
+  const p = document.getElementById('pinTip');
+  if (p) p.classList.remove('pin-err');
+}
+
+function pinFail(msg) {
+  const p = document.getElementById('pinTip');
+  if (p) { p.textContent = msg; p.classList.add('pin-err'); }
+  const inp = document.getElementById('pinInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+}
+
+function pinSubmit() {
+  if (!pinFlow) return;
+  const inp = document.getElementById('pinInput');
+  const v = String(inp.value || '').replace(/\D/g, '');
+  if (v.length !== 4) { pinFail(T.pinErrLen); return; }
+
+  const goal = pinFlow.goal;
+
+  if (pinFlow.step === 'check') {
+    if (!checkPin(v)) { pinFail(T.pinErrWrong); return; }
+    if (goal === 'parent') { pinClose(); enterParent(); return; }
+    pinPrompt('set1');
+    return;
+  }
+
+  if (pinFlow.step === 'set1') {
+    pinFlow.pending = v;
+    pinPrompt('set2');
+    return;
+  }
+
+  if (v !== pinFlow.pending) {
+    pinPrompt('set1');
+    pinFail(T.pinErrDiff);
+    return;
+  }
+
+  if (!savePin(v)) { pinClose(); return; }
+  pinClose();
+  toast(goal === 'change' ? T.pinChanged : T.pinSetDone);
+  if (goal === 'parent') enterParent();
+}
+
 /* ---------- 家长 / 孩子视图 ---------- */
+function isKid() { return state.view !== 'parent'; }
+
 function applyView() {
-  const kid = state.view !== 'parent';
+  const kid = isKid();
   document.body.classList.toggle('view-kid', kid);
 
   const btn = document.getElementById('viewSwitch');
@@ -5361,17 +5545,59 @@ function applyView() {
   btn.setAttribute('title', kid ? T.viewToParent : T.viewToKid);
 }
 
+function enterParent() {
+  state.view = 'parent';
+  saveState();
+  applyView();
+  toast(T.toastViewParent);
+}
+
+function enterKid() {
+  state.view = 'kid';
+  saveState();
+  applyView();
+  toast(T.toastViewKid);
+}
+
 function initView() {
   const btn = document.getElementById('viewSwitch');
-  if (!btn) return;
-  btn.addEventListener('click', function () {
-    const toParent = state.view !== 'parent';
-    state.view = toParent ? 'parent' : 'kid';
-    saveState();
-    applyView();
-    toast(toParent ? T.toastViewParent : T.toastViewKid);
-  });
+  if (btn) {
+    btn.addEventListener('click', function () {
+      if (!isKid()) { enterKid(); return; }
+      openPinFlow(hasPin() ? 'check' : 'set1', 'parent');
+    });
+  }
   applyView();
+}
+
+function initPin() {
+  const dlg = pinDialogEl();
+  if (!dlg) return;
+
+  document.getElementById('pinOk').addEventListener('click', pinSubmit);
+
+  document.getElementById('pinCancel').addEventListener('click', function () {
+    const skip = pinFlow && pinFlow.goal === 'parent' && pinFlow.step === 'set1';
+    pinClose();
+    if (skip) enterParent();   // 暂不设置密码，仍进家长模式
+  });
+
+  const inp = document.getElementById('pinInput');
+  inp.addEventListener('input', function () {
+    inp.value = inp.value.replace(/\D/g, '').slice(0, 4);
+  });
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); pinSubmit(); }
+  });
+
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) pinClose(); });
+
+  const mgr = document.getElementById('pinManageBtn');
+  if (mgr) {
+    mgr.addEventListener('click', function () {
+      openPinFlow(hasPin() ? 'check' : 'set1', 'change');
+    });
+  }
 }
 
 /* ---------- 错题与犯错：一道题一条 ---------- */
@@ -5545,6 +5771,7 @@ function initMistakes() {
 
     const delBtn = e.target.closest('[data-m-del]');
     if (delBtn) {
+      if (isKid()) { toast(T.modeLocked); return; }
       const id = Number(delBtn.dataset.mDel);
       state.mistakes = state.mistakes.filter(function (m) { return m.id !== id; });
       saveState();
@@ -5717,6 +5944,7 @@ function toggleHomeworkMissing(id) {
 }
 
 function deleteHomework(id) {
+  if (isKid()) { toast(T.modeLocked); return; }
   state.homework = state.homework.filter(function (h) { return h.id !== id; });
   saveState();
   renderToday();
@@ -5898,6 +6126,7 @@ function initToday() {
     document.getElementById(id).addEventListener('click', function (e) {
       const btn = e.target.closest('[data-del]');
       if (!btn) return;
+      if (isKid()) { toast(T.modeLocked); return; }
       const noteId = Number(btn.dataset.del);
       state.notes = state.notes.filter(function (n) { return n.id !== noteId; });
       saveState();
@@ -6332,6 +6561,7 @@ function init() {
   initStudyForm();
   initHomework();
   initView();
+  initPin();
   initCalendar();
   initDayView();
   initCalSettings();
