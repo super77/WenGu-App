@@ -290,6 +290,32 @@
   body.view-kid #calSetBtn,
   body.view-kid #reportBtn { display: none !important; }
 
+  /* 首页「今天还没记作业」提醒条 */
+  .hw-tip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border: 0;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 77, 141, 0.18);
+    cursor: pointer;
+  }
+
+  .hw-tip[hidden] { display: none; }
+  .hw-tip-icon { font-size: 14px; }
+  .hw-tip-text { flex: 1 1 auto; }
+  .hw-tip-arrow { font-size: 15px; opacity: 0.55; }
+
   /* 家长密码输入框：4 位数字，字大、居中、好按 */
   .pin-input {
     display: block;
@@ -2196,6 +2222,13 @@
 
   <!-- ===== 主 tab：计时 ===== -->
   <div class="page" id="pageHome">
+    <!-- 今天还没记作业时冒出来的提醒，点一下跳到「今日」 -->
+    <button class="hw-tip" id="hwTip" type="button" hidden>
+      <span class="hw-tip-icon" aria-hidden="true">📌</span>
+      <span class="hw-tip-text" data-s="text.hwRemind"></span>
+      <span class="hw-tip-arrow" aria-hidden="true">›</span>
+    </button>
+
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
 
     <!-- 娱乐区：默认折叠，点标题展开 -->
@@ -5536,6 +5569,7 @@ function isKid() { return state.view !== 'parent'; }
 function applyView() {
   const kid = isKid();
   document.body.classList.toggle('view-kid', kid);
+  renderHwTip();
 
   const btn = document.getElementById('viewSwitch');
   if (!btn) return;
@@ -6013,6 +6047,25 @@ function initHomework() {
   });
 }
 
+/* 今天还没记作业 → 首页亮一条提醒，点一下跳到「今日」 */
+function renderHwTip() {
+  const box = document.getElementById('hwTip');
+  if (!box) return;
+
+  let show = false;
+  if (!isKid()) {
+    const from = safeNum(cfgValue('homework.remindFrom'), 15);
+    show = new Date().getHours() >= from && todayHomework().length === 0;
+  }
+  box.hidden = !show;
+}
+
+function initHwTip() {
+  const box = document.getElementById('hwTip');
+  if (!box) return;
+  box.addEventListener('click', function () { setTab('today'); });
+}
+
 function renderToday() {
   const digest = tpl(T.todayDigest, {
     total: fmtDur(groupToday().total),
@@ -6028,6 +6081,7 @@ function renderToday() {
   renderNoteList('study');
   renderNoteList('exam');
   renderNoteList('paper');
+  renderHwTip();
 }
 
 /* 在校学习内容：科目点一下就填进"科目"那格 */
@@ -6562,6 +6616,7 @@ function init() {
   initHomework();
   initView();
   initPin();
+  initHwTip();
   initCalendar();
   initDayView();
   initCalSettings();
