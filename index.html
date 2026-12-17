@@ -5948,17 +5948,44 @@ async function shareReport() {
   saveReport();
 }
 
-/* ===================== 导出备份（JSON，换设备时用） ===================== */
-function exportBackup() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: T.backupMime });
+/* ===================== 导出全部数据（JSON，换设备 / 存档用） ===================== */
+/* 打包内容：主数据 + 本地偏好（主题 tab、功能折叠、开机提示）+ 天气缓存 */
+function collectAllData() {
+  const store = {};
+  Object.keys(CFG.storage).forEach(function (k) {
+    const name = CFG.storage[k];
+    let v = null;
+    try { v = localStorage.getItem(name); } catch (e) { v = null; }
+    if (v != null) store[name] = v;
+  });
+
+  return {
+    app: CFG.brand.full,
+    kind: 'wengu-all',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    counts: {
+      records: state.records.length,
+      notes: state.notes.length,
+      homework: state.homework.length,
+      mistakes: state.mistakes.length
+    },
+    state: state,
+    storage: store
+  };
+}
+
+function exportAllData() {
+  const blob = new Blob([JSON.stringify(collectAllData(), null, 2)], { type: T.backupMime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = T.backupPrefix + todayKey() + T.jsonExt;
+  a.download = T.backupPrefix + 'all-' + todayKey() + T.jsonExt;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  toast(tpl(T.exportAllOk, { n: state.records.length }));
 }
 
 /* ===================== 导入备份（把另一台设备的 JSON 灌回来） ===================== */
@@ -5975,9 +6002,22 @@ function importBackupText(text) {
     return false;
   }
 
-  const next = normalizeState(data);
+  // 新格式是整包（state + storage），老格式就是 state 本体，两种都认
+  const payload = (data.state && typeof data.state === 'object') ? data.state : data;
+  const next = normalizeState(payload);
   Object.assign(state, next);
   saveState();
+
+  // 整包里带了偏好与天气缓存，一并写回
+  if (data.storage && typeof data.storage === 'object') {
+    Object.keys(CFG.storage).forEach(function (k) {
+      const name = CFG.storage[k];
+      if (typeof data.storage[name] === 'string') {
+        try { localStorage.setItem(name, data.storage[name]); } catch (e) { /* 写不进去就算了 */ }
+      }
+    });
+  }
+
   renderAll();
   applyView();
   toast(tpl(T.importOk, { n: state.records.length }));
@@ -6062,7 +6102,7 @@ function init() {
   initSplash();
   warmUpOcr();   // 首屏渲染完再预热拍图引擎，语音识别仍等用到时再建
 
-  document.getElementById('exportBtn').addEventListener('click', exportBackup);
+  document.getElementById('exportBtn').addEventListener('click', exportAllData);
   initImport();
 
   // 如厕洗手确认
