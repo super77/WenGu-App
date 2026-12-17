@@ -4540,9 +4540,13 @@ function renderCurStatus(rounds, todaySec) {
     ? fmtClock(live.sec)                    // 正在学：本次时长，跟着秒走
     : (runs.length ? fmtDur(taskSec) : ''); // 没在学：这一项今天累计
 
-  document.getElementById('curRows').innerHTML = runs.map(function (r, i) {
-    return '<span class="cur-row' + (r.live ? ' on' : '') + '">' +
-      esc(tpl(T.curRoundItem, { n: i + 1, dur: r.live ? fmtClock(r.sec) : fmtDur(r.sec) })) +
+  // 下面只列已经学完的各次，正在学的这一段只在上面的条里显示，不重复
+  const done = [];
+  runs.forEach(function (r, i) { if (!r.live) done.push({ n: i + 1, r: r }); });
+
+  document.getElementById('curRows').innerHTML = done.map(function (it) {
+    return '<span class="cur-row">' +
+      esc(tpl(T.curRoundItem, { n: it.n, dur: fmtDur(it.r.sec) })) +
     '</span>';
   }).join('');
 
