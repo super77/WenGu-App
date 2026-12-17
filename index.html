@@ -537,7 +537,7 @@
 
   .cur-top {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     flex-wrap: wrap;
   }
@@ -565,6 +565,23 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+
+  .cur-stop {
+    flex: 0 0 auto;
+    padding: 6px 13px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    background: rgba(255, 255, 255, 0.94);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .cur-stop[hidden] { display: none; }
+
+  .cur-stop:active { transform: scale(0.95); }
 
   .cur-rows {
     display: inline-flex;
@@ -1913,7 +1930,7 @@
 
   /* 清单做成一张小表：列头「任务 / 时间」，下面按轮分组 */
   .parts-box {
-    margin: -2px 12px 10px;
+    margin: 12px 0 0;
   }
 
   .parts-box[hidden] { display: none; }
@@ -2669,6 +2686,7 @@
         <span class="cur-what" id="curWhat"></span>
         <span class="cur-round" id="curRound"></span>
         <span class="cur-total" id="curTotal"></span>
+        <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
       <div class="cur-rows" id="curRows"></div>
     </section>
@@ -3582,12 +3600,6 @@ function buildStudyArea(a) {
       '</button>' +
       '<button class="study-rest" id="studyRest" type="button" hidden></button>' +
     '</div>' +
-    '<div class="parts-box" id="partsBox" hidden>' +
-      '<button class="parts-toggle" id="partsToggle" type="button" aria-expanded="false" aria-controls="partList">' +
-        '<span data-s="text.partsTitle"></span>' +
-        '<span class="parts-arrow" aria-hidden="true">▾</span>' +
-      '</button>' +
-      '<div class="parts" id="partList" hidden></div>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="study-row">' +
@@ -3604,7 +3616,6 @@ function buildStudyArea(a) {
         '<div class="est-opts" id="estOpts"></div>' +
       '</div>' +
       '<div class="form-actions">' +
-        '<button class="btn-skip" id="nameSkip" type="button"></button>' +
         '<button class="btn-ok" id="nameOk" type="button"></button>' +
       '</div>' +
       '<div class="parent" id="parent">' +
@@ -3622,6 +3633,13 @@ function buildStudyArea(a) {
             '<button class="cut-btn" id="cutBtn" type="button" data-s="text.cutBtn"></button>' +
           '</div>' +
         '</div>' +
+      '</div>' +
+      '<div class="parts-box" id="partsBox" hidden>' +
+        '<button class="parts-toggle" id="partsToggle" type="button" aria-expanded="false" aria-controls="partList">' +
+          '<span data-s="text.partsTitle"></span>' +
+          '<span class="parts-arrow" aria-hidden="true">▾</span>' +
+        '</button>' +
+        '<div class="parts" id="partList" hidden></div>' +
       '</div>' +
     '</div>';
 
@@ -4407,7 +4425,7 @@ function renderParts(rounds) {
     }).join('');
 }
 
-/* 当前状态区：现在在做什么、今天第几次、今天一共多久，下面按次列出每轮时长 */
+/* 当前状态区：在做什么、这一项今天第几次、本次多久，下面按次列出这项的时长 */
 function renderCurStatus(rounds, todaySec) {
   const box = document.getElementById('curStatus');
   if (!box) return;
@@ -4424,29 +4442,74 @@ function renderCurStatus(rounds, todaySec) {
 
   const f = state.focus;
   const list = rounds || studyRounds(todayKey());
+  const act = state.running
+    ? BTNS.filter(function (a) { return a.key === state.running.key; })[0]
+    : null;
 
-  if (!list.length && !f) {
+  if (!list.length && !f && !act) {
     box.hidden = true;
     return;
   }
   box.hidden = false;
 
-  const act = state.running
-    ? BTNS.filter(function (a) { return a.key === state.running.key; })[0]
-    : null;
-  const what = f
-    ? (f.phase === 'break' ? T.curRest : (f.name || T.partNoName))
-    : (act ? act.label : (list.length ? T.curIdlePast : T.curIdle));
-  document.getElementById('curWhat').textContent = what;
-  document.getElementById('curRound').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
-  document.getElementById('curTotal').textContent = tpl(T.curTotal, { dur: fmtDur(Math.round(todaySec || 0)) });
+  // 学习看「这一项」，其他活动看「正在做的那个」
+  let name = f ? (f.name || '') : '';
+  if (!name) {
+    const past = todayRecords().filter(function (r) { return r.key === 'study' && r.name; });
+    if (past.length) name = past[past.length - 1].name;   // 空闲时留最后学的那项
+  }
+  const runs = name ? taskRuns(name) : [];
 
-  document.getElementById('curRows').innerHTML = list.map(function (rd, i) {
-    const on = i === list.length - 1 && f && f.phase === 'work' ? ' on' : '';
-    return '<span class="cur-row' + on + '">' +
-      esc(tpl(T.curRoundItem, { n: i + 1, dur: fmtDur(rd.sec) })) +
+  let what;
+  if (f) {
+    if (f.phase === 'break') what = name ? name + ' · ' + T.curRest : T.curRest;
+    else what = f.name || T.partNoName;
+  } else {
+    what = act ? act.label : (list.length ? T.curIdlePast : T.curIdle);
+  }
+  document.getElementById('curWhat').textContent = what;
+
+  // 次数与时长都按「这一项」算，不跟整天学习总量混在一起
+  document.getElementById('curRound').textContent = runs.length
+    ? tpl(T.curRound, { n: runs.length })
+    : '';
+
+  const live = runs.filter(function (r) { return r.live; })[0];
+  const taskSec = runs.reduce(function (s, r) { return s + r.sec; }, 0);
+  document.getElementById('curTotal').textContent = live
+    ? fmtClock(live.sec)                    // 正在学：本次时长，跟着秒走
+    : (runs.length ? fmtDur(taskSec) : ''); // 没在学：这一项今天累计
+
+  document.getElementById('curRows').innerHTML = runs.map(function (r, i) {
+    return '<span class="cur-row' + (r.live ? ' on' : '') + '">' +
+      esc(tpl(T.curRoundItem, { n: i + 1, dur: r.live ? fmtClock(r.sec) : fmtDur(r.sec) })) +
     '</span>';
   }).join('');
+
+  const stop = document.getElementById('curStop');
+  if (stop) stop.hidden = !f;           // 只有真在计时才给停止
+}
+
+/* 今天同一项学习的各段（正在学的那段也算一段） */
+function taskRuns(name, now) {
+  const at = now || Date.now();
+  const k = todayKey();
+  const key = (name || '').trim();
+  if (!key) return [];
+
+  const out = [];
+  recordsOfDay(k).forEach(function (r) {
+    if (r.key !== 'study') return;
+    if ((r.name || '').trim() !== key) return;
+    out.push({ start: r.start, sec: r.seconds });
+  });
+  out.sort(function (a, b) { return a.start - b.start; });
+
+  const f = state.focus;
+  if (f && f.phase === 'work' && (f.name || '').trim() === key) {
+    out.push({ start: f.start, sec: Math.max(0, Math.floor((at - f.start) / 1000)), live: true });
+  }
+  return out;
 }
 
 function renderButtons() {
@@ -5770,9 +5833,10 @@ function syncEstOpts() {
 
 /* 开始一次学习：只记开始时间，学多久由自己决定 */
 function startFocus() {
+  estDraft = 0;                       // 新任务默认不选预计时长
   state.focus = {
     phase: 'work', start: Date.now(), name: '',
-    sess: sessionsToday() + 1, habits: {}, est: estValue(), estHit: false
+    sess: sessionsToday() + 1, habits: {}, est: 0, estHit: false
   };
   saveState();
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
@@ -6062,17 +6126,11 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 两个按钮在「还没开始」和「已经在计时」时含义不同，标签跟着换 */
+/* 主按钮：没开始就开一轮，已经开始就把名字定下来 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
-  const skip = document.getElementById('nameSkip');
-  if (!ok || !skip) return;
-
-  const running = !!state.focus;
-  ok.textContent = running ? T.nameDone : T.confirm;
-  // 面板不再折叠，空闲时没有「跳过」这回事，直接藏起来
-  skip.textContent = T.skip;
-  skip.hidden = !running;
+  if (!ok) return;
+  ok.textContent = state.focus ? T.nameDone : T.confirm;
 }
 
 /* 输入框跟着内容长高，一行起步，最多到两行多 */
@@ -6108,14 +6166,6 @@ function idleStudyPanel() {
 function onStudyOk() {
   if (state.focus) confirmName();
   else onActClick('study');
-}
-
-/* 次按钮：已经在计时就跳过命名（面板常驻，空闲时这个按钮是隐藏的） */
-function onStudySkip() {
-  if (!state.focus) return;
-  const el = document.getElementById('nameInput');
-  if (el) el.value = '';
-  confirmName();
 }
 
 function startRecog() {
@@ -6273,8 +6323,9 @@ function switchStudy(name, checked, submitted) {
   });
   state.focus = {
     phase: 'work', start: now, name: name, sess: f.sess,
-    habits: {}, est: estValue(), estHit: false
+    habits: {}, est: 0, estHit: false
   };
+  estDraft = 0;                       // 换任务后预计时长回到未选
   saveState();
   resetNameInput();
   closeStudyForm();
@@ -6449,7 +6500,6 @@ function initStudyForm() {
   renderChips();
 
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
-  document.getElementById('nameSkip').addEventListener('click', onStudySkip);
 
   // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
@@ -8417,6 +8467,13 @@ function init() {
 
   document.getElementById('exportBtn').addEventListener('click', exportAllData);
   initImport();
+
+  // 当前状态区的停止按钮：结束这一轮（学到的东西照常入账）
+  document.getElementById('curStop').addEventListener('click', function () {
+    if (!state.focus) return;
+    endFocus();
+    renderAll();
+  });
 
   // 如厕洗手确认
   document.getElementById('washYes').addEventListener('click', function () { closeWash(true); });
