@@ -4051,15 +4051,18 @@ function sessParts() {
     });
   }
 
-  // 挨着的同名项并成一条，别让清单里连着好几行「练字」
+  // 同一项可能分几次做（中间插了别的）：并成一行、时间累加，位置按第一次出现
+  const byName = {};
   const merged = [];
   list.forEach(function (p) {
-    const last = merged[merged.length - 1];
-    if (last && last.name === p.name) {
-      last.sec += p.sec;
-      last.running = last.running || p.running;
+    const hit = byName[p.name];
+    if (hit) {
+      hit.sec += p.sec;
+      hit.running = hit.running || p.running;
     } else {
-      merged.push({ name: p.name, sec: p.sec, running: p.running });
+      const one = { name: p.name, sec: p.sec, running: p.running };
+      byName[p.name] = one;
+      merged.push(one);
     }
   });
   return merged;
@@ -5889,22 +5892,29 @@ function confirmName() {
 /* ---------- 换学习任务：是否交卷 → 是否检查 ---------- */
 async function askSwitch(fromName, toName) {
   const submitted = await ask(tpl(T.askSubmit, { name: fromName }), '', T.askYes, T.askNo);
+
+  // 没交卷也照样换过去：这项留在备选里，回头点它接着做（一个任务可以分几次做完）
   if (!submitted) {
-    toast(T.toastKeepGoing);   // 没交卷：留在原来这项
+    switchStudy(toName, false, false);
     return;
   }
 
   const checked = await ask(T.askCheck, T.askCheckTip, T.askYes, T.askNo);
-  switchStudy(toName, checked);
+  switchStudy(toName, checked, true);
 }
 
 /* 封存上一段、立刻开始下一段：学习次数不增，只换名字 */
-function switchStudy(name, checked) {
+function switchStudy(name, checked, submitted) {
   const f = state.focus;
   if (!f) return;
 
   const now = Date.now();
-  pushRecord('study', f.start, now, f.name, { submitted: true, checked: !!checked, sess: f.sess, habits: f.habits });
+  pushRecord('study', f.start, now, f.name, {
+    submitted: !!submitted,
+    checked: !!checked,
+    sess: f.sess,
+    habits: f.habits
+  });
   state.focus = {
     phase: 'work', start: now, name: name, sess: f.sess,
     habits: {}, est: estValue(), estHit: false
@@ -5913,7 +5923,9 @@ function switchStudy(name, checked) {
   resetNameInput();
   closeStudyForm();
   renderAll();
-  toast(tpl(T.toastSwitch, { name: name, round: studyTimesToday() }));
+  toast(submitted
+    ? tpl(T.toastSwitch, { name: name, round: studyTimesToday() })
+    : tpl(T.toastSwitchKeep, { name: name, from: f.name }));
 }
 
 /* ---------- 作业拍照 → OCR → 候选标签 ---------- */
