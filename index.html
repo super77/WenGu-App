@@ -719,9 +719,24 @@
     box-shadow: 0 10px 26px rgba(123, 92, 255, 0.26);
   }
 
-  /* 学习卡淡化一层白纱，比原来浅一点，不抢当前状态的视线 */
-  .study-area {
-    box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.26), 0 10px 26px rgba(123, 92, 255, 0.18);
+  /* 学习卡走多巴胺马卡龙：浅彩底 + 彩色光斑 + 深色字，跟迷你按钮一个体系 */
+  .act.wide.study-area {
+    background:
+      radial-gradient(circle at 8% 6%, rgba(255, 213, 96, 0.55), transparent 46%),
+      radial-gradient(circle at 94% 10%, rgba(120, 226, 240, 0.5), transparent 44%),
+      radial-gradient(circle at 76% 98%, rgba(255, 150, 200, 0.5), transparent 54%),
+      linear-gradient(135deg, #fff6fb, #f3edff);
+    color: var(--ink);
+    box-shadow: 0 12px 26px rgba(160, 120, 255, 0.16);
+  }
+
+  .study-area.act.wide .ico { background: #ffffff; box-shadow: 0 4px 10px rgba(43, 35, 80, 0.1); }
+
+  .study-area.act.wide .name { color: var(--ink); }
+
+  .study-area.act.active {
+    border-color: #ffb3d4;
+    box-shadow: 0 0 0 4px rgba(255, 77, 141, 0.14), 0 14px 30px rgba(160, 120, 255, 0.2);
   }
 
   .act.wide .name { color: #ffffff; }
@@ -1951,14 +1966,14 @@
     padding: 10px 16px;
     border: none;
     border-radius: 15px;
-    background: rgba(255, 255, 255, 0.94);
-    color: var(--accent-ink);
+    background: linear-gradient(135deg, #ff7ab8, #9b6bff);
+    color: #ffffff;
     font: inherit;
     font-size: 13.5px;
     font-weight: 700;
     line-height: 1.1;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(43, 35, 80, 0.12);
+    box-shadow: 0 6px 16px rgba(255, 106, 168, 0.34);
   }
 
   .study-act:active { transform: scale(0.96); }
@@ -2002,7 +2017,7 @@
   .parts {
     margin: 6px 0 0;
     padding: 9px 12px;
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.72);
     border-radius: 14px;
   }
 
@@ -2024,12 +2039,13 @@
     font-family: inherit;
     font-size: 12px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.86);
-    background: rgba(255, 255, 255, 0.14);
+    color: rgba(43, 35, 80, 0.8);
+    background: #ffffff;
     border: none;
     border-radius: 14px;
     cursor: pointer;
     text-align: left;
+    box-shadow: 0 2px 8px rgba(43, 35, 80, 0.06);
   }
 
   .parts-toggle:active { transform: scale(0.99); }
@@ -2048,10 +2064,10 @@
     align-items: baseline;
     justify-content: space-between;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    border-bottom: 1px solid rgba(43, 35, 80, 0.1);
     font-size: 11px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.62);
+    color: rgba(43, 35, 80, 0.5);
     letter-spacing: 0.04em;
   }
 
@@ -2074,13 +2090,13 @@
   .round-title {
     font-size: 11.5px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.92);
+    color: var(--ink);
   }
 
   .round-sum {
     margin-left: auto;
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.68);
+    color: rgba(43, 35, 80, 0.55);
     font-variant-numeric: tabular-nums;
   }
 
@@ -2099,7 +2115,7 @@
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
-    color: #fff;
+    color: var(--ink);
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2110,15 +2126,15 @@
     padding: 1px 6px;
     font-size: 10.5px;
     font-weight: 700;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.3);
+    color: #e8337c;
+    background: rgba(255, 77, 141, 0.14);
     border-radius: 8px;
     vertical-align: 1px;
   }
 
   .part-dur {
     flex: 0 0 auto;
-    color: #fff;
+    color: var(--ink);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -2128,16 +2144,17 @@
     margin-left: 6px;
     font-size: 10.5px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.72);
+    color: rgba(43, 35, 80, 0.5);
     white-space: nowrap;
   }
 
-  /* 输入区不再单独浮一层白卡，跟清单一样做成卡内半透明块，整张卡只剩两层 */
+  /* 输入区是一张白卡，浮在浅彩底上 */
   .study-form {
     margin: 0 12px 12px;
     padding: 10px 12px;
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.86);
     border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(43, 35, 80, 0.06);
   }
 
   .study-form[hidden] { display: none; }
@@ -2168,18 +2185,19 @@
     padding: 9px 13px;
     font-size: 15px;
     line-height: 1.45;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.16);
+    color: var(--ink);
+    background: #ffffff;
+    border: 1.5px solid rgba(43, 35, 80, 0.1);
     overflow-y: auto;
     scrollbar-width: none;
   }
 
-  .form-input.study-input::placeholder { color: rgba(255, 255, 255, 0.7); }
+  .form-input.study-input::placeholder { color: rgba(43, 35, 80, 0.38); }
 
   .form-input.study-input:focus {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.24);
-    border-color: rgba(255, 255, 255, 0.55);
+    color: var(--ink);
+    background: #ffffff;
+    border-color: var(--accent2);
   }
 
   .form-input.study-input::-webkit-scrollbar { display: none; }
@@ -2192,54 +2210,56 @@
     font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", inherit;
     font-size: 17px;
     line-height: 1;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.16);
-    border: 0;
+    color: var(--ink);
+    background: #ffffff;
+    border: 1.5px solid rgba(43, 35, 80, 0.1);
     border-radius: 12px;
     cursor: pointer;
   }
 
   .study-ico[hidden] { display: none; }
-  .study-ico.on { color: var(--accent-ink); background: #fff; }
+  .study-ico.on { color: #ffffff; background: linear-gradient(135deg, #ff7ab8, #9b6bff); border-color: transparent; }
   .study-ico:active { transform: scale(0.94); }
 
-  /* 卡内的小控件统一成半透明白字，跟渐变底融在一起 */
+  /* 卡内的小控件：白底深字，选中用粉紫渐变 */
   .study-form .chip,
   .study-form .est-opt {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.22);
+    color: var(--ink);
+    background: #f4eeff;
+    border-color: transparent;
+  }
+
+  .study-form .chip.on {
+    color: #ffffff;
+    background: linear-gradient(135deg, #ff7ab8, #9b6bff);
     border-color: transparent;
   }
 
   .study-form .est-opt.on {
-    color: var(--accent-ink);
-    background: #fff;
-    border-color: #fff;
+    color: #ffffff;
+    background: linear-gradient(135deg, #ff7ab8, #9b6bff);
+    border-color: transparent;
   }
 
-  .study-form .est-opt.hit { color: #fff; background: rgba(255, 255, 255, 0.3); }
+  .study-form .est-opt.hit { color: #fff; background: #ff5fa2; }
 
   .study-form .est-row,
-  .study-form .est-label { color: rgba(255, 255, 255, 0.8); }
+  .study-form .est-label { color: rgba(43, 35, 80, 0.6); }
 
   .study-form .form-hint,
   .study-form .parent-head,
-  .study-form .cut-unit { color: rgba(255, 255, 255, 0.86); }
+  .study-form .cut-unit { color: rgba(43, 35, 80, 0.72); }
 
-  .study-form .parent-lock { color: rgba(255, 255, 255, 0.55); }
+  .study-form .parent-lock { color: rgba(43, 35, 80, 0.4); }
 
-  .study-form .parent { border-top-color: rgba(255, 255, 255, 0.24); }
-
-  .study-form .btn-ok { color: var(--accent-ink); background: #fff; }
-
-  .study-form .btn-skip { color: #fff; background: rgba(255, 255, 255, 0.2); }
+  .study-form .parent { border-top-color: rgba(43, 35, 80, 0.12); }
 
   .study-hint {
     display: block;
     margin-top: 7px;
     font-size: 11.5px;
     line-height: 1.4;
-    color: rgba(255, 255, 255, 0.86);
+    color: rgba(43, 35, 80, 0.6);
   }
 
   .study-hint:empty { display: none; }
