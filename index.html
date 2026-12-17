@@ -718,6 +718,17 @@
     vertical-align: 1px;
   }
 
+  .rec-type {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.5;
+    border-radius: 6px;
+    vertical-align: 1px;
+  }
+
   .rec-dur {
     flex: 0 0 auto;
     padding: 5px 11px;
@@ -2148,12 +2159,18 @@ function buildRecRow(r) {
   const title = r.name ? r.name : a.label;
   const span = tpl(T.timeRange, { start: fmtHM(r.start), end: fmtHM(r.end) });
 
+  // 学习那块上面已经有「学习」标题；没写名字的记录标题就是类型本身，都不用再标一遍
+  const typeTag = (r.key === 'study' || !r.name)
+    ? ''
+    : '<span class="rec-type" style="color:' + a.main + ';background:' + (a.tint || CFG.palette.track) + '">' +
+        esc(a.label) + '</span>';
+
   const li = document.createElement('li');
   li.className = 'rec';
   li.innerHTML =
     '<span class="rec-dot" style="background:' + a.main + '"></span>' +
     '<span class="rec-main">' +
-      '<span class="rec-name">' + esc(title) +
+      '<span class="rec-name">' + typeTag + esc(title) +
         (r.cut ? '<span class="rec-tag">' + esc(T.cutTag) + '</span>' : '') +
       '</span>' +
       '<span class="rec-time">' + esc(span) + '</span>' +
