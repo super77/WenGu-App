@@ -270,30 +270,6 @@
 
   .export:active { opacity: 0.7; }
 
-  /* 表盘时钟 */
-  .analog { display: flex; justify-content: center; padding: 2px 0 16px; }
-
-  .clock-svg { width: 148px; height: 148px; display: block; }
-
-  .cf-rim { fill: var(--cf-rim, #fff); stroke: var(--cf-rim-line, #ffd9ec); stroke-width: 2; }
-
-  .cf-tick { stroke: var(--cf-tick, #ffd0e4); stroke-width: 2; stroke-linecap: round; }
-  .cf-tick.big { stroke: var(--cf-tick-big, #ff8cc3); stroke-width: 4; }
-
-  .cf-num {
-    font-family: inherit;
-    font-size: 15px;
-    font-weight: 600;
-    fill: var(--cf-num, #8a86a6);
-    text-anchor: middle;
-    dominant-baseline: central;
-  }
-
-  .cf-hour { stroke: var(--cf-hour, #2b2350); stroke-width: 6; stroke-linecap: round; }
-  .cf-min { stroke: var(--cf-min, #7b5cff); stroke-width: 4; stroke-linecap: round; }
-  .cf-sec { stroke: var(--cf-sec, #ff4d8d); stroke-width: 1.8; stroke-linecap: round; }
-  .cf-hub { fill: var(--cf-hub, #2b2350); }
-
   /* 按钮网格：学习一整行，其余 6 个迷你按钮并排一行 */
   .grid {
     display: grid;
@@ -983,20 +959,6 @@
 
   <!-- ===== 主 tab：计时 ===== -->
   <div class="page" id="pageHome">
-    <!-- 表盘时钟：刻度 + 时/分/秒三根指针，跟着 tick 转 -->
-    <div class="analog">
-      <svg class="clock-svg" id="clockSvg" viewBox="0 0 200 200" role="img">
-        <title id="clockTitle"></title>
-        <circle class="cf-rim" cx="100" cy="100" r="92"></circle>
-        <g id="cfTicks"></g>
-        <g id="cfNums"></g>
-        <line class="cf-hour" id="cfHour" x1="100" y1="100" x2="100" y2="58"></line>
-        <line class="cf-min" id="cfMin" x1="100" y1="100" x2="100" y2="40"></line>
-        <line class="cf-sec" id="cfSec" x1="100" y1="100" x2="100" y2="34"></line>
-        <circle class="cf-hub" cx="100" cy="100" r="5"></circle>
-      </svg>
-    </div>
-
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
 
     <!-- 娱乐区：默认折叠，点标题展开 -->
@@ -1180,17 +1142,6 @@ function applyTheme() {
   s.setProperty('--track', pal.track);
   s.setProperty('--empty', pal.empty);
   s.setProperty('--fallback', pal.fallback);
-
-  const c = th.clock;
-  s.setProperty('--cf-rim', c.rim);
-  s.setProperty('--cf-rim-line', c.rimLine);
-  s.setProperty('--cf-tick', c.tick);
-  s.setProperty('--cf-tick-big', c.tickBig);
-  s.setProperty('--cf-num', c.num);
-  s.setProperty('--cf-hour', c.hour);
-  s.setProperty('--cf-min', c.min);
-  s.setProperty('--cf-sec', c.sec);
-  s.setProperty('--cf-hub', c.hub);
 }
 
 /* ===================== 状态 ===================== */
@@ -1698,56 +1649,6 @@ function renderButtons() {
   });
 }
 
-/* 表盘时钟：刻度只在初始化时画一次，指针每秒转 */
-function pad2(n) { return (n < 10 ? '0' : '') + n; }
-
-function buildClock() {
-  const ticks = document.getElementById('cfTicks');
-  const nums = document.getElementById('cfNums');
-  const NS = 'http://www.w3.org/2000/svg';
-  let i, ang, rad, big, line;
-
-  for (i = 0; i < 60; i++) {
-    big = i % 5 === 0;
-    ang = (i * 6 - 90) * Math.PI / 180;
-    rad = big ? 78 : 83;
-    line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', String(100 + Math.cos(ang) * 88));
-    line.setAttribute('y1', String(100 + Math.sin(ang) * 88));
-    line.setAttribute('x2', String(100 + Math.cos(ang) * rad));
-    line.setAttribute('y2', String(100 + Math.sin(ang) * rad));
-    line.setAttribute('class', 'cf-tick' + (big ? ' big' : ''));
-    ticks.appendChild(line);
-  }
-
-  [12, 3, 6, 9].forEach(function (h) {
-    const a = (h * 30 - 90) * Math.PI / 180;
-    const t = document.createElementNS(NS, 'text');
-    t.setAttribute('x', String(100 + Math.cos(a) * 62));
-    t.setAttribute('y', String(100 + Math.sin(a) * 62));
-    t.setAttribute('class', 'cf-num');
-    t.textContent = String(h);
-    nums.appendChild(t);
-  });
-}
-
-function turnHand(id, deg) {
-  document.getElementById(id).setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 100 100)');
-}
-
-function renderClock() {
-  const d = new Date();
-  const sec = d.getSeconds() + d.getMilliseconds() / 1000;
-  const min = d.getMinutes() + sec / 60;
-  const hour = (d.getHours() % 12) + min / 60;
-
-  turnHand('cfSec', sec * 6);
-  turnHand('cfMin', min * 6);
-  turnHand('cfHour', hour * 30);
-  document.getElementById('clockTitle').textContent =
-    pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-}
-
 /* 今日累计：放在记录卡标题下面，跟着记录一起看 */
 function renderSummary() {
   const list = todayRecords();
@@ -1847,7 +1748,6 @@ function renderList() {
 function renderAll() {
   syncWindows(Date.now());
   renderButtons();
-  renderClock();
   renderSummary();
   renderList();
   renderToday();
@@ -1857,7 +1757,6 @@ function renderAll() {
 function renderLive() {
   syncWindows(Date.now());
   renderButtons();
-  renderClock();
   renderSummary();
 }
 
@@ -2696,7 +2595,6 @@ function init() {
 
   buildGrid();
   buildFun();
-  buildClock();
   initTabs();
   initToday();
   loadWeather();
