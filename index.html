@@ -933,6 +933,60 @@
     text-decoration: underline;
     text-decoration-color: var(--accent-tint);
   }
+
+  /* ===== 确认弹窗：如厕结束前问一句「洗手了吗」 ===== */
+  .dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(16, 20, 32, 0.55);
+  }
+
+  .dialog.open { display: flex; }
+
+  .dialog-card {
+    width: 100%;
+    max-width: 320px;
+    padding: 24px 22px 20px;
+    background: var(--card);
+    border-radius: 22px;
+    box-shadow: 0 18px 48px rgba(10, 16, 40, 0.32);
+    animation: rise 0.2s ease both;
+  }
+
+  .dialog-title {
+    display: block;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--ink);
+  }
+
+  .dialog-tip {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
+    color: var(--sub);
+  }
+
+  .dialog-actions { display: flex; gap: 10px; margin-top: 18px; }
+
+  .dialog-actions button {
+    flex: 1;
+    padding: 12px 0;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -1053,6 +1107,18 @@
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ===== 确认弹窗：如厕结束前必须过这一关 ===== -->
+<div class="dialog" id="washDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.washAsk">
+  <div class="dialog-card">
+    <span class="dialog-title" data-s="text.washAsk"></span>
+    <span class="dialog-tip" data-s="text.washTip"></span>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="washNo" type="button" data-s="text.washNo"></button>
+      <button class="btn-ok" id="washYes" type="button" data-s="text.washYes"></button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== 学习日报：图片形式，方便发微信 ===== -->
 <div class="report" id="report">
@@ -1763,7 +1829,33 @@ function renderLive() {
 }
 
 /* ===================== 交互 ===================== */
-function onActClick(key) {
+/* 上厕所是个「有后续动作」的任务：结束之前先确认洗手，确认了才能开下一件事 */
+const TOILET_KEY = 'toilet';
+let washNext = null;
+
+function askWash(next) {
+  washNext = next;
+  document.getElementById('washDialog').classList.add('open');
+}
+
+function closeWash(ok) {
+  document.getElementById('washDialog').classList.remove('open');
+  const next = washNext;
+  washNext = null;
+  if (ok && next) next();
+}
+
+/* 返回 true 表示弹窗已经顶住了这次点击，调用方直接结束 */
+function washGuard(skip, next) {
+  if (skip) return false;
+  if (!state.running || state.running.key !== TOILET_KEY) return false;
+  askWash(next);
+  return true;
+}
+
+function onActClick(key, skipWash) {
+  if (washGuard(skipWash, function () { onActClick(key, true); })) return;
+
   const act = ALL[key];
 
   if (act && act.pomodoro) {
@@ -2594,6 +2686,10 @@ function init() {
   initSplash();
 
   document.getElementById('exportBtn').addEventListener('click', exportBackup);
+
+  // 如厕洗手确认
+  document.getElementById('washYes').addEventListener('click', function () { closeWash(true); });
+  document.getElementById('washNo').addEventListener('click', function () { closeWash(false); });
 
   // 学习日报
   document.getElementById('reportBtn').addEventListener('click', openReport);
