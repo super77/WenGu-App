@@ -1911,12 +1911,27 @@
 
   .parts[hidden] { display: none; }
 
+  /* 清单做成一张小表：列头「任务 / 时间」，下面按轮分组 */
+  .parts-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.62);
+    letter-spacing: 0.04em;
+  }
+
   /* 清单按轮分组：第几次一行，下面是这一轮学的内容 */
   .round + .round {
     margin-top: 9px;
     padding-top: 9px;
     border-top: 1px solid rgba(255, 255, 255, 0.16);
   }
+
+  .round:first-of-type { margin-top: 7px; }
 
   .round-head {
     display: flex;
@@ -1941,20 +1956,13 @@
   .part-row {
     display: flex;
     align-items: baseline;
-    gap: 9px;
+    justify-content: space-between;
+    gap: 10px;
     font-size: 13px;
     line-height: 1.5;
   }
 
   .part-row + .part-row { margin-top: 3px; }
-
-  .part-no {
-    flex: 0 0 16px;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.6);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
 
   .part-name {
     flex: 1 1 auto;
@@ -4308,26 +4316,30 @@ function renderParts(rounds) {
   }
 
   box.hidden = false;
-  box.innerHTML = list.map(function (rd, ri) {
-    const rows = rd.items.map(function (p, i) {
-      const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
-      return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
-        '<span class="part-no">' + (i + 1) + '</span>' +
-        '<span class="part-name">' + esc(p.name || T.partNoName) +
-          (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
-          (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
-        '</span>' +
-        '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
+  box.innerHTML =
+    '<div class="parts-head">' +
+      '<span>' + esc(T.partColTask) + '</span>' +
+      '<span>' + esc(T.partColTime) + '</span>' +
+    '</div>' +
+    list.map(function (rd, ri) {
+      const rows = rd.items.map(function (p, i) {
+        const est = p.running && state.focus ? safeNum(state.focus.est, 0) : 0;
+        return '<div class="part-row' + (p.running ? ' on' : '') + '">' +
+          '<span class="part-name">' + esc(p.name || T.partNoName) +
+            (p.running ? '<span class="part-live">' + esc(T.partLive) + '</span>' : '') +
+            (est ? '<span class="part-est">' + esc(tpl(T.partEst, { n: est })) + '</span>' : '') +
+          '</span>' +
+          '<span class="part-dur">' + esc(fmtClock(p.sec)) + '</span>' +
+        '</div>';
+      }).join('');
+
+      return '<div class="round">' +
+        '<div class="round-head">' +
+          '<span class="round-title">' + esc(tpl(T.roundHead, { n: ri + 1 })) + '</span>' +
+          '<span class="round-sum">' + esc(fmtDur(rd.sec)) + '</span>' +
+        '</div>' + rows +
       '</div>';
     }).join('');
-
-    return '<div class="round">' +
-      '<div class="round-head">' +
-        '<span class="round-title">' + esc(tpl(T.roundHead, { n: ri + 1 })) + '</span>' +
-        '<span class="round-sum">' + esc(fmtDur(rd.sec)) + '</span>' +
-      '</div>' + rows +
-    '</div>';
-  }).join('');
 }
 
 /* 当前状态区：现在在做什么、今天第几次、今天一共多久，下面按次列出每轮时长 */
