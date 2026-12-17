@@ -2249,6 +2249,14 @@
         <span class="cal-form-tip" id="calGradeNow"></span>
         <span class="cal-form-note" data-s="text.calSetYearHint"></span>
         <div class="cal-years" id="calYears"></div>
+
+        <span class="cal-form-tip" data-s="text.calGradeDaysTip"></span>
+        <div class="cal-row">
+          <input class="note-input" id="calGradeDate" type="date">
+          <button class="note-link" id="calGradeOffAdd" type="button" data-s="text.calSetAddOff"></button>
+          <button class="note-link" id="calGradeSchoolAdd" type="button" data-s="text.calSetAddSchool"></button>
+        </div>
+        <div class="cal-tags" id="calGradeTags"></div>
       </div>
     </div>
 
@@ -3741,12 +3749,63 @@ function renderCalTags() {
     const list = pair[1].slice().sort();
     box.innerHTML = list.length
       ? list.map(function (d) {
-          return '<span class="cal-tag">' + esc(d) +
-            '<button class="cal-tag-x" type="button" data-cal-tag="' + pair[0] + '" data-cal-date="' + esc(d) +
-            '" aria-label="' + esc(T.calSetDel) + '">×</button></span>';
+          return calTagHtml(pair[0], d);
         }).join('')
       : '<span class="cal-form-note">' + esc(T.calSetEmpty) + '</span>';
   });
+  renderCalGradeTags();
+}
+
+function calTagHtml(kind, d) {
+  return '<span class="cal-tag">' + esc(d) +
+    '<button class="cal-tag-x" type="button" data-cal-tag="' + kind + '" data-cal-date="' + esc(d) +
+    '" aria-label="' + esc(T.calSetDel) + '">×</button></span>';
+}
+
+/* 当前年级这一学年从开学到放假的区间 */
+function calGradeRange() {
+  if (!calDraft) return ['', ''];
+  const y = calFirstYearOf() + Math.max(1, safeNum(Number(calTab), 1)) - 1;
+  const seg = termRanges(calDraftCfg(), y);
+  return [seg[0][0], seg[1][1]];
+}
+
+/* 用草稿状态临时拼一份配置，让预览和上学日计算跟手改的一致 */
+function calDraftCfg() {
+  const base = calSettings();
+  return Object.assign({}, base, {
+    firstYear: calFirstYearOf(),
+    years: calDraft ? calDraft.years : base.years,
+    offdays: calDraft ? calDraft.offdays : base.offdays,
+    schooldays: calDraft ? calDraft.schooldays : base.schooldays
+  });
+}
+
+/* 年级页只列这一学年里的放假和补课，别把六年的都堆过来 */
+function renderCalGradeTags() {
+  const box = document.getElementById('calGradeTags');
+  if (!box || !calDraft) return;
+
+  const range = calGradeRange();
+  const inRange = function (d) { return d >= range[0] && d <= range[1]; };
+  const rows = [];
+
+  calDraft.offdays.slice().sort().forEach(function (d) {
+    if (inRange(d)) rows.push(calTagHtml('off', d));
+  });
+  calDraft.schooldays.slice().sort().forEach(function (d) {
+    if (inRange(d)) rows.push(calTagHtml('school', d));
+  });
+
+  box.innerHTML = rows.length
+    ? rows.join('')
+    : '<span class="cal-form-note">' + esc(T.calSetEmpty) + '</span>';
+
+  const inp = document.getElementById('calGradeDate');
+  if (inp && range[0]) {
+    inp.min = range[0];
+    inp.max = range[1];
+  }
 }
 
 function renderCalDraft() {
@@ -3925,6 +3984,27 @@ function initCalSettings() {
 
   document.getElementById('calOffAdd').addEventListener('click', function () { addDay('off'); });
   document.getElementById('calSchoolAdd').addEventListener('click', function () { addDay('school'); });
+
+  // 年级页：只加进本学年，保存时仍然是同一份放假/补课清单
+  const addGradeDay = function (kind) {
+    const input = document.getElementById('calGradeDate');
+    const v = input.value;
+    if (!v || !calDraft) return;
+
+    const range = calGradeRange();
+    if (range[0] && (v < range[0] || v > range[1])) {
+      toast(T.calSetOutOfTerm);
+      return;
+    }
+
+    const list = kind === 'off' ? calDraft.offdays : calDraft.schooldays;
+    if (list.indexOf(v) < 0) list.push(v);
+    input.value = '';
+    renderCalTags();
+  };
+
+  document.getElementById('calGradeOffAdd').addEventListener('click', function () { addGradeDay('off'); });
+  document.getElementById('calGradeSchoolAdd').addEventListener('click', function () { addGradeDay('school'); });
 
   dlg.addEventListener('click', function (e) {
     const x = e.target.closest('[data-cal-tag]');
