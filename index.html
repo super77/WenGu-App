@@ -323,6 +323,7 @@
   /* 孩子视图：收起家长记录面板、学习明细与删除入口，界面只留能看能学的 */
   body.view-kid #parent,
   body.view-kid #partsBox,
+  body.view-kid .hw-cat,
   body.view-kid .note-del,
   body.view-kid .hw-del,
   body.view-kid #recDel,
@@ -1680,6 +1681,26 @@
     cursor: pointer;
     white-space: nowrap;
   }
+
+  /* 作业的科目标签：点一下轮换语文 → 数学 → 英语 → 其他 */
+  .hw-cat {
+    flex: 0 0 auto;
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--sub);
+    background: #f1f0f6;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hw-cat[data-cat="chn"] { color: #e8337c; background: #ffeef6; }
+  .hw-cat[data-cat="math"] { color: #2f6bd8; background: #eaf1ff; }
+  .hw-cat[data-cat="eng"] { color: #12a06a; background: #e8fbf1; }
+  .hw-cat:active { transform: scale(0.94); }
 
   .hw-status.s-doing {
     color: #b26a00;
@@ -3451,6 +3472,8 @@ function applyTheme() {
    } */
 /* 作业状态只认这三档，循环往前推；要在 loadState 之前声明好 */
 const HW_STATUS = ['todo', 'doing', 'done'];
+/* 作业科目分类的四个键，顺序就是点击循环的顺序 */
+const CAT_KEYS = ['chn', 'math', 'eng', 'other'];
 /* 在校的四个时段，同样要在 loadState 之前声明好 */
 const SCHOOL_SLOTS = ['class', 'self', 'nap', 'tutor'];
 
@@ -3599,12 +3622,14 @@ function normalizeHomework(h) {
   const at = safeNum(h.at, 0);
   if (!title || at <= 0) return null;
   const status = HW_STATUS.indexOf(safeStr(h.status, 'todo')) >= 0 ? h.status : 'todo';
+  const cat = safeStr(h.cat, '');
   return {
     id: safeNum(h.id, at),
     title: title,
     subject: safeStr(h.subject, ''),
     status: status,
     missing: !!h.missing,
+    cat: CAT_KEYS.indexOf(cat) >= 0 ? cat : '',   // 家长手动改过的科目分类，空 = 按关键词猜
     at: at,
     updated: safeNum(h.updated, at)
   };
@@ -6128,7 +6153,9 @@ function startFocus(name) {
     phase: 'work', start: Date.now(), name: nm,
     sess: sessionsToday() + 1, habits: {}, est: estDraft || 0, estHit: false
   };
+  setHwStatus(nm, 'doing');           // 学的是哪项作业，作业状态跟着变「在做」
   saveState();
+  renderHomework();
   toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
 
@@ -6158,9 +6185,11 @@ function endFocus(silent) {
   const f = state.focus;
   const end = Date.now();
   pushRecord(f.phase === 'break' ? 'break' : 'study', f.start, end, f.phase === 'break' ? '' : f.name, { sess: f.sess, habits: f.habits, est: f.est });
+  setHwStatus(f.name, 'done');        // 这一轮收尾：这项作业标成已完成
   state.focus = null;
   saveState();
   idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
+  renderHomework();
   if (!silent) toast(T.toastStudyEnd);
 }
 
@@ -6413,7 +6442,7 @@ function renderChips() {
   chipPool().forEach(function (raw) {
     const t = String(raw || '').trim();
     if (!t || done[t]) return;
-    const key = chipCatOf(t);
+    const key = hwCatOf(t) || chipCatOf(t);     // 家长改过分类就听家长的
     const g = groups[key] || groups.other;
     if (!g || g.items.indexOf(t) >= 0) return;
     g.items.push(t);
@@ -6694,11 +6723,15 @@ function switchStudy(name, checked, submitted) {
     phase: 'work', start: now, name: name, sess: f.sess,
     habits: {}, est: 0, estHit: false
   };
+  // 上一项交卷了就是已完成，没交卷放回「未开始」，下次接着做
+  setHwStatus(f.name, submitted ? 'done' : 'todo');
+  setHwStatus(name, 'doing');
   estDraft = 0;                       // 换任务后预计时长回到未选
   saveState();
   resetNameInput();
   closeStudyForm();
   renderAll();
+  renderHomework();
   toast(submitted
     ? tpl(T.toastSwitch, { name: name, round: studyTimesToday() })
     : tpl(T.toastSwitchKeep, { name: name, from: f.name }));
@@ -7502,6 +7535,7 @@ function renderHomework() {
 
   ul.innerHTML = items.map(function (h) {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
+    const cat = h.cat || chipCatOf(h.title);
 
     return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
       '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
@@ -7511,6 +7545,8 @@ function renderHomework() {
         '<span class="hw-title">' + esc(h.title) + '</span>' +
         sub +
       '</span>' +
+      '<button class="hw-cat" type="button" data-hw-cat="' + h.id + '" data-cat="' + cat + '" ' +
+        'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
       '<button class="hw-miss' + (h.missing ? ' on' : '') + '" type="button" data-hw-miss="' + h.id + '" ' +
         'aria-label="' + esc(h.missing ? T.hwNeedOff : T.hwNeedOn) + '">' + esc(T.hwNeed) + '</button>' +
       '<button class="hw-del" type="button" data-hw-del="' + h.id + '" aria-label="' + esc(T.hwDel) + '">×</button>' +
@@ -7520,6 +7556,55 @@ function renderHomework() {
 
 function findHomework(id) {
   return state.homework.filter(function (h) { return h.id === id; })[0] || null;
+}
+
+/* 科目分类：显示名 + 手动改（点一下轮换语文→数学→英语→其他） */
+function catLabel(key) {
+  const hit = (CFG.chipCats || []).filter(function (c) { return c.key === key; })[0];
+  return hit ? hit.label : '';
+}
+
+/* 这项作业今天手动设过分类就用它，没设过交给关键词去猜 */
+function hwCatOf(title) {
+  const t = String(title || '').trim();
+  if (!t) return '';
+  const k = todayKey();
+  const hit = state.homework.filter(function (h) {
+    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+  })[0];
+  return hit && CAT_KEYS.indexOf(hit.cat) >= 0 ? hit.cat : '';
+}
+
+function cycleHomeworkCat(id) {
+  if (isKid()) { toast(T.modeLocked); return; }
+  const h = findHomework(id);
+  if (!h) return;
+
+  const cur = CAT_KEYS.indexOf(h.cat || chipCatOf(h.title));
+  h.cat = CAT_KEYS[(cur < 0 ? 0 : cur + 1) % CAT_KEYS.length];
+  h.updated = Date.now();
+  saveState();
+  renderHomework();
+  renderChips();                     // 首页任务分组跟着换
+  toast(catLabel(h.cat));
+}
+
+/* 作业状态跟着居家学习走：开始学它 = 在做，这一轮学完 = 已完成 */
+function setHwStatus(title, status) {
+  const t = String(title || '').trim();
+  if (!t) return false;
+
+  const k = todayKey();
+  let hit = null;
+  state.homework.forEach(function (h) {
+    if (hit) return;
+    if (dayKey(h.at) === k && String(h.title || '').trim() === t) hit = h;
+  });
+  if (!hit || hit.status === status) return false;
+
+  hit.status = status;
+  hit.updated = Date.now();
+  return true;
 }
 
 /* 未开始 → 在做 → 已完成 → 未开始，点一下推一格 */
@@ -7615,6 +7700,9 @@ function initHomework() {
   document.getElementById('hwList').addEventListener('click', function (e) {
     const status = e.target.closest('[data-hw-status]');
     if (status) { cycleHomework(Number(status.dataset.hwStatus)); return; }
+
+    const cat = e.target.closest('[data-hw-cat]');
+    if (cat) { cycleHomeworkCat(Number(cat.dataset.hwCat)); return; }
 
     const miss = e.target.closest('[data-hw-miss]');
     if (miss) { toggleHomeworkMissing(Number(miss.dataset.hwMiss)); return; }
