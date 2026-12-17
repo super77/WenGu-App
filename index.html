@@ -817,39 +817,32 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin: 2px 0 10px;
-    font-size: 11px;
+    gap: 8px;
+    margin: 2px 0 8px;
+    font-size: 10px;
     color: var(--sub);
   }
 
-  .cal-view { display: inline-flex; gap: 4px; margin-left: auto; }
-
-  .cal-view .cal-tab { padding: 4px 9px; font-size: 11px; }
-
-  .cal-key { display: inline-flex; align-items: center; gap: 5px; }
+  .cal-key { display: inline-flex; align-items: center; gap: 4px; }
 
   .cal-dot {
-    width: 11px;
-    height: 11px;
-    border-radius: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 2.5px;
     background: #2fbe6e;
+    border: 1px solid #2fbe6e;
   }
 
   .cal-dot.left {
-    background: transparent;
-    border: 1.5px solid #fff;
-    box-shadow: inset 0 0 0 1px #e2dcee;
+    background: #fff;
+    border: 1px solid #e2e8f2;
   }
 
-  .cal-dot.today { background: var(--accent); }
+  .cal-dot.today { background: var(--accent); border-color: var(--accent); }
 
-  /* 图例：每个年级用哪个边框色 */
+  /* 年级图例并进同一行，子项直接参与 legend 的排列 */
   .cal-gkey {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin: 0 0 8px;
+    display: contents;
     font-size: 10px;
     color: var(--sub);
   }
@@ -2278,14 +2271,11 @@
         <button class="rec-btn" id="calSetBtn" type="button" data-s="text.calSetBtn" hidden></button>
       </div>
 
-      <div class="cal-legend">
+      <div class="cal-legend" id="calLegend">
         <span class="cal-key"><span class="cal-dot done"></span><span data-s="text.calLegendDone"></span></span>
         <span class="cal-key"><span class="cal-dot left"></span><span data-s="text.calLegendLeft"></span></span>
         <span class="cal-key"><span class="cal-dot today"></span><span data-s="text.calLegendToday"></span></span>
-        <span class="cal-view" id="calView" role="tablist">
-          <button class="cal-tab on" type="button" data-cal-view="all" data-s="text.calViewAll"></button>
-          <button class="cal-tab" type="button" data-cal-view="month" data-s="text.calViewMonth"></button>
-        </span>
+        <span class="cal-gkey" id="calGkey"></span>
       </div>
 
       <div id="calGrades"></div>
@@ -3808,17 +3798,14 @@ function renderCalendar() {
 
   const cfg = calSettings();
   const today = todayKey();
-  const cols = Math.max(1, safeNum(cfg.maxMonthCells, 23));
   const dot = Math.max(5, Math.min(20, safeNum(cfg.cellSize, 10)));
   const palette = (cfg.gradeColors && cfg.gradeColors.length) ? cfg.gradeColors : ['#e2dcee'];
-  const byMonth = cfg.view === 'month';
   // 已过那天的颜色：默认统一绿；配置成 'grade' 就跟着学年色走
   const doneCfg = safeStr(cfg.doneColor, '#2fbe6e');
   calDoneGrade = doneCfg === 'grade';
   const doneColor = calDoneGrade ? '#2fbe6e' : doneCfg;
   let total = 0;
   let passed = 0;
-  let months = '';
   let terms = '';
   let key = '';
   let vars = '';
@@ -3835,29 +3822,18 @@ function renderCalendar() {
     total += days.length;
     days.forEach(function (k) { if (k < today) passed += 1; });
 
-    if (byMonth) {
-      const group = {};
-      days.forEach(function (k) {
-        const m = k.slice(0, 7);
-        (group[m] = group[m] || []).push(k);
-      });
-      months += '<div class="cal-months">' + Object.keys(group).sort().map(function (m) {
-        return calMonthRow(m, group[m], today, cfg.scores, cols, g);
-      }).join('') + '</div>';
-    } else {
-      // 一个学年一行：上学期在左、下学期在右，两块底色深浅不同
-      const ranges = termRanges(cfg, year);
-      const buckets = [[], []];
-      days.forEach(function (k) { buckets[k <= ranges[0][1] ? 0 : 1].push(k); });
-      terms += '<div class="cal-term-row">' + buckets.map(function (ks, i) {
-        if (!ks.length) return '<div class="cal-term"></div>';
-        return '<div class="cal-term" style="--tb:' + calTint(color, i ? 0.26 : 0.11) + '">' +
-            '<div class="cal-term-strip">' +
-              ks.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('') +
-            '</div>' +
-          '</div>';
-      }).join('') + '</div>';
-    }
+    // 一个学年一行：上学期在左、下学期在右，两块底色深浅不同
+    const ranges = termRanges(cfg, year);
+    const buckets = [[], []];
+    days.forEach(function (k) { buckets[k <= ranges[0][1] ? 0 : 1].push(k); });
+    terms += '<div class="cal-term-row">' + buckets.map(function (ks, i) {
+      if (!ks.length) return '<div class="cal-term"></div>';
+      return '<div class="cal-term" style="--tb:' + calTint(color, i ? 0.26 : 0.11) + '">' +
+          '<div class="cal-term-strip">' +
+            ks.map(function (k) { return calCell(k, today, cfg.scores, g); }).join('') +
+          '</div>' +
+        '</div>';
+    }).join('') + '</div>';
 
     key += '<span title="' + esc(name + ' ' + tpl(T.calYearRange, { a: year, b: year + 1 })) + '">' +
       '<i style="--cc:' + esc(color) + ';--cb:' + esc(calTint(color)) + '"></i>' + esc(name) + '</span>';
@@ -3865,12 +3841,15 @@ function renderCalendar() {
     vars += '--gy' + g + ':' + color + ';';
   }
 
-  const body = byMonth ? months : '<div class="cal-terms">' + terms + '</div>';
+  const body = '<div class="cal-terms">' + terms + '</div>';
   const hasAny = total > 0;
 
+  // 年级图例并进顶部那一行，不再单独占一行
+  const gkey = document.getElementById('calGkey');
+  if (gkey) gkey.innerHTML = hasAny ? key : '';
+
   wrap.innerHTML = hasAny
-    ? '<div class="cal-gkey">' + key + '</div>' +
-      '<div class="cal-all" style="--cal-dot-base:' + dot + 'px;' + vars + '">' + body + '</div>'
+    ? '<div class="cal-all" style="--cal-dot-base:' + dot + 'px;' + vars + '">' + body + '</div>'
     : '<span class="empty">' + esc(T.calEmpty) + '</span>';
 
   const digest = document.getElementById('calDigest');
@@ -4270,30 +4249,7 @@ function initCalendar() {
     if (cell) showCalDay(cell.dataset.calDay);
   });
 
-  const view = document.getElementById('calView');
-  if (view) {
-    view.addEventListener('click', function (e) {
-      const b = e.target.closest('[data-cal-view]');
-      if (!b) return;
-      const next = b.dataset.calView === 'month' ? 'month' : 'all';
-      state.calendar = Object.assign({}, state.calendar, { view: next });
-      saveState();
-      markCalView();
-      renderCalendar();
-    });
-  }
-
-  markCalView();
-}
-
-/* 两个视图按钮谁亮：跟存档里的 view 走，默认总览 */
-function markCalView() {
-  const cur = (state.calendar && state.calendar.view) === 'month' ? 'month' : 'all';
-  document.querySelectorAll('#calView [data-cal-view]').forEach(function (b) {
-    const on = b.dataset.calView === cur;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
+  renderCalendar();
 }
 
 /* ===================== 跨天：昨天的计时收尾，今天的清单重来 ===================== */
