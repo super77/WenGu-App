@@ -1675,7 +1675,7 @@
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
     </section>
 
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button></span>
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
   <!-- ===== 今日 tab：学了什么 / 考了什么 / 讲过哪些本子和卷子 ===== -->
@@ -1784,6 +1784,18 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="washNo" type="button" data-s="text.washNo"></button>
       <button class="btn-ok" id="washYes" type="button" data-s="text.washYes"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 导入备份前确认：会覆盖本机现有记录 ===== -->
+<div class="dialog" id="importDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.importBtn">
+  <div class="dialog-card">
+    <span class="dialog-title" data-s="text.importBtn"></span>
+    <span class="dialog-tip" data-s="text.importConfirm"></span>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="importNo" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-ok" id="importYes" type="button" data-s="text.importBtn"></button>
     </div>
   </div>
 </div>
@@ -2114,6 +2126,20 @@ function normalizeHomeworks(list) {
   return out;
 }
 
+/* 把任意一份 JSON（本地存档或导入的备份）整理成当前版本认识的形状 */
+function normalizeState(data) {
+  return {
+    records: normalizeRecords(safeGet(data, 'records', [])),
+    running: normalizeRunning(safeGet(data, 'running', null)),
+    focus: normalizeFocus(safeGet(data, 'focus', null)),
+    paused: normalizePaused(safeGet(data, 'paused', null)),
+    notes: normalizeNotes(safeGet(data, 'notes', [])),
+    homework: normalizeHomeworks(safeGet(data, 'homework', [])),
+    mistakes: normalizeMistakes(safeGet(data, 'mistakes', [])),
+    view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
+  };
+}
+
 function loadState() {
   const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], view: 'kid' };
   try {
@@ -2121,16 +2147,7 @@ function loadState() {
     if (!raw) return empty;
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object') return empty;
-    return {
-      records: normalizeRecords(safeGet(data, 'records', [])),
-      running: normalizeRunning(safeGet(data, 'running', null)),
-      focus: normalizeFocus(safeGet(data, 'focus', null)),
-      paused: normalizePaused(safeGet(data, 'paused', null)),
-      notes: normalizeNotes(safeGet(data, 'notes', [])),
-      homework: normalizeHomeworks(safeGet(data, 'homework', [])),
-      mistakes: normalizeMistakes(safeGet(data, 'mistakes', [])),
-      view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
-    };
+    return normalizeState(data);
   } catch (e) {
     console.warn(T.logLoadFailed, e);
     return empty;
@@ -4489,6 +4506,59 @@ function exportBackup() {
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 }
 
+/* ===================== 导入备份（把另一台设备的 JSON 灌回来） ===================== */
+function importBackupText(text) {
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    toast(T.importFail);
+    return false;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    toast(T.importFail);
+    return false;
+  }
+
+  const next = normalizeState(data);
+  Object.assign(state, next);
+  saveState();
+  renderAll();
+  applyView();
+  toast(tpl(T.importOk, { n: state.records.length }));
+  return true;
+}
+
+function initImport() {
+  const btn = document.getElementById('importBtn');
+  const input = document.getElementById('importFile');
+  const dlg = document.getElementById('importDialog');
+  if (!btn || !input || !dlg) return;
+
+  btn.addEventListener('click', function () {
+    dlg.classList.add('open');
+  });
+
+  document.getElementById('importNo').addEventListener('click', function () {
+    dlg.classList.remove('open');
+  });
+
+  document.getElementById('importYes').addEventListener('click', function () {
+    dlg.classList.remove('open');
+    input.value = '';
+    input.click();
+  });
+
+  input.addEventListener('change', function () {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () { importBackupText(String(reader.result)); };
+    reader.onerror = function () { toast(T.importFail); };
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
 /* ===================== 浮窗 ===================== */
 function initSplash() {
   const splash = document.getElementById('splash');
@@ -4533,6 +4603,7 @@ function init() {
   initSplash();
 
   document.getElementById('exportBtn').addEventListener('click', exportBackup);
+  initImport();
 
   // 如厕洗手确认
   document.getElementById('washYes').addEventListener('click', function () { closeWash(true); });
