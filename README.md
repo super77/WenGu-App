@@ -35,7 +35,10 @@ WenGu-App/
 ```powershell
 node tools/encode-config.js          # 重新生成加密后的 wengu.config.js
 node tools/encode-config.js --dump   # 需要时把密文解回明文查看
+node tools/smoke-test.js             # 冒烟：配置是否同步、语法、文案 key 有没有漏
 ```
+
+`smoke-test.js` 专抓「改完肉眼看不出、上线才发现」的问题：明文改了忘跑 `encode-config`、内联脚本语法坏掉、`data-s` 或 `T.xxx` 引用了配置里不存在的文案（会显示成 `undefined`）。
 
 `index.html` 只保留结构，静态文案用 `data-s="text.xxx"` 标出，脚本启动时统一填：
 
