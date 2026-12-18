@@ -6884,7 +6884,7 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 动作按钮：卡头只剩「开始 / 继续」，学的过程中三个动作都在「当前状态」里 */
+/* 动作按钮：卡头这颗随时可用——开始新任务 / 学习中把当前这项先收住再开新的 / 休息和其他活动时当停止用 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
   if (!ok) return;
@@ -6892,10 +6892,11 @@ function syncStudyBtns() {
   const f = state.focus;
   const working = !!(f && f.phase === 'work');
   const resting = !!(f && f.phase === 'break');
-  const busy = working || resting;
 
-  ok.hidden = busy;                          // 在学、在休息都由上面那排按钮接管
-  ok.textContent = state.paused ? T.goOn : T.confirm;
+  ok.hidden = false;
+  ok.textContent = resting
+    ? T.curStop                                     // 休息中：这颗就是停止
+    : (working ? T.confirm : (state.paused ? T.goOn : T.confirm));
 
   const show = function (id, on) {
     const el = document.getElementById(id);
@@ -6912,7 +6913,7 @@ function syncStudyBtns() {
   show('curEndRest', resting);               // 结束休息
 
   const box = document.getElementById('curActs');
-  if (box) box.hidden = !busy;
+  if (box) box.hidden = !(working || resting);
 }
 
 /* 输入框跟着内容长高，一行起步，最多到两行多 */
@@ -6946,32 +6947,27 @@ function idleStudyPanel() {
   openStudyForm();
 }
 
-/* 卡头主按钮：没开始时用选好的项目 + 时长开一轮，在学就是「完成」，停下后是「继续」 */
+/* 卡头这颗「开始」：开一项新的学习。正在学的先当「一会再写」收住，休息或其他活动时就当停止 */
 function onStudyOk() {
   const f = state.focus;
 
-  if (f && f.phase === 'break') {      // 休息中按一下：收掉休息，接着写刚学的那项
-    const typed = nameValue().slice(0, CFG.ocr.nameMax);
-    endRest();
-    if (typed && (!state.paused || typed !== state.paused.name)) startFocus(typed);
-    else resumeStudy();
-    return;
-  }
-  if (f && f.phase === 'work') {
-    const typed = nameValue().slice(0, CFG.ocr.nameMax);
-    if (typed && typed !== f.name) { switchStudy(typed); return; }   // 家长手写了别的：换任务
-    endFocus();
-    return;
-  }
-  if (state.paused) { resumeStudy(); return; }   // 上一轮收住的，接着来
+  if (f && f.phase === 'break') { endFocus(); return; }   // 休息中：停止
+  if (!f && state.running) { stopRunning(); renderAll(); return; }   // 在做别的：停掉
 
   const typed = nameValue().slice(0, CFG.ocr.nameMax);
   const name = typed || draftName;
-  if (!name) {
-    toast(T.nameHintPick);              // 什么都没选：提示一句，不动计时
+
+  if (f && f.phase === 'work') {
+    // 手头这项先收成「一会再写」，再开新的一项；没选新任务就别打断
+    if (!name || name === f.name) { toast(T.nameHintPick); return; }
+    pauseStudy('later');
+    startFocus(name);
     return;
   }
-  startFocus(name);
+
+  if (name) { state.paused = null; startFocus(name); return; }
+  if (state.paused) { resumeStudy(); return; }            // 上次收住的，接着写
+  toast(T.nameHintPick);
 }
 
 /* 「一会再写」：这一轮先收住，任务留着，回来点「继续」就接着写 */
