@@ -3435,6 +3435,33 @@
 
   .kp-miss-none { font-size: 11.5px; color: var(--sub); }
 
+  /* 语音抽背：一句题干占大半张卡，孩子其实不用看，家长瞟一眼就够 */
+  .kp-speak-q {
+    margin-top: 14px;
+    padding: 15px 12px;
+    border-radius: 14px;
+    background: #f6f1fd;
+    font-size: 16.5px;
+    line-height: 1.75;
+    font-weight: 600;
+    text-align: center;
+    color: var(--ink);
+  }
+
+  .kp-speak-repeat {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px 0;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--sub);
+    text-decoration: underline;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
   /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
   .kp-acts {
     flex: none;
@@ -3753,6 +3780,7 @@
           <span class="records-title" data-s="text.kpTitle"></span>
           <span class="records-total" id="kpDigest"></span>
         </div>
+        <button class="rec-btn" id="kpSpeakBtn" type="button" data-s="text.kpSpeakBtn"></button>
         <button class="rec-btn" id="kpRefresh" type="button" data-s="text.kpRefresh"></button>
       </div>
 
@@ -3988,6 +4016,20 @@
       <button class="btn-skip" id="kpMissNo" type="button" data-s="text.noteCancel"></button>
       <button class="btn-ok" id="kpMissYes" type="button" data-s="text.kpMissOk"></button>
     </div>
+  </div>
+</div>
+
+<!-- ===== 语音抽背：程序念上半句，孩子接着背，全程不用看屏幕 ===== -->
+<div class="dialog" id="kpSpeakDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.kpSpeakBtn">
+  <div class="dialog-card">
+    <span class="dialog-title" id="kpSpeakStep"></span>
+    <div class="kp-speak-q" id="kpSpeakQ"></div>
+    <span class="dialog-tip" data-s="text.kpSpeakTip"></span>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="kpSpeakFail" type="button" data-s="text.kpSpeakFail"></button>
+      <button class="btn-ok" id="kpSpeakPass" type="button" data-s="text.kpSpeakPass"></button>
+    </div>
+    <button class="kp-speak-repeat" id="kpSpeakAgain" type="button" data-s="text.kpSpeakAgain"></button>
   </div>
 </div>
 
@@ -5662,11 +5704,14 @@ function kpWrongText(m) {
  * 名字只是「背诵《山行》」这种没有句子的，就从 keys 里挑长句 */
 function kpSegs(p) {
   const segs = [];
+  const bare = String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+  const norm = function (s) { return String(s || '').replace(/[《》（）()\s]/g, ''); };
+  const bareNorm = norm(bare);
   const push = function (s) {
     s = String(s || '').trim();
-    if (s.length > 1 && segs.indexOf(s) < 0) segs.push(s);
+    // 标题本身、作者名（三字以内）都不算句子，别混进 chip
+    if (s.length > 1 && norm(s) !== bareNorm && segs.indexOf(s) < 0) segs.push(s);
   };
-  const bare = String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
 
   if (/[，；。？！]/.test(bare)) {
     bare.split(/[，；。？！]/).forEach(push);
@@ -5675,7 +5720,7 @@ function kpSegs(p) {
       if (String(k).length >= 5) String(k).split(/[，；。？！]/).forEach(push);
     });
     if (segs.length < 2) (p.keys || []).forEach(function (k) {
-      if (String(k).length >= 3) push(k);
+      if (String(k).length >= 4) push(k);
     });
   }
   if (!segs.length) push(bare);
@@ -5893,6 +5938,118 @@ function initKpMiss() {
       toast(segs.length || chars.length ? T.kpMissSaved : T.kpFailDone);
     });
   }
+}
+
+/* ===== 语音抽背：程序念半句，孩子接着背，家长只管点「背下来了 / 卡住了」 =====
+ * 孩子全程不看屏幕；念完一条自动念下一条，念完报个数。
+ */
+let kpSpeakList = [];
+let kpSpeakAt = 0;
+let kpSpeakOk = 0;
+
+function kpSpeakBare(p) {
+  return String((p && p.name) || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/^背诵/, '').trim();
+}
+
+/* 名字里没有逗号的（《山行》《舟夜书所见》这种）当整首背：先报题目，再念第一句 */
+function kpSpeakIsPoem(p) {
+  return p.type === '古诗' || !/[，；。？！]/.test(kpSpeakBare(p));
+}
+
+/* 抽谁：今天到期的最先；没有到期的就从还没熟练的里按单元顺序抽 */
+function kpSpeakPool() {
+  const list = kpPoints();
+  const due = list.filter(function (p) { return kpIsDue(kpMastery(p.id)); });
+  if (due.length) return due.slice().sort(function (a, b) { return a.unitNo - b.unitNo; });
+  return list.filter(function (p) { return kpLevel(p.id) < 3; })
+    .sort(function (a, b) { return kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo; });
+}
+
+function kpSpeakSay() {
+  const p = kpSpeakList[kpSpeakAt];
+  if (!p) return;
+  const seg = kpSegs(p)[0] || kpSpeakBare(p);
+  const tpl = kpSpeakIsPoem(p) ? T.kpSpeakPoem : T.kpSpeakLine;
+  speak(tpl.replace('{n}', kpSpeakAt + 1).replace('{name}', kpSpeakBare(p)).replace('{seg}', seg));
+}
+
+function kpSpeakShow() {
+  const dl = document.getElementById('kpSpeakDialog');
+  const step = document.getElementById('kpSpeakStep');
+  const q = document.getElementById('kpSpeakQ');
+  if (!dl || !step || !q) return;
+
+  if (kpSpeakAt >= kpSpeakList.length) { kpSpeakEnd(); return; }
+
+  const p = kpSpeakList[kpSpeakAt];
+  const seg = kpSegs(p)[0] || kpSpeakBare(p);
+  step.textContent = (kpSpeakAt + 1) + ' / ' + kpSpeakList.length;
+  q.textContent = kpSpeakIsPoem(p) ? kpSpeakBare(p) + ' · ' + seg : seg;
+  dl.classList.add('open');
+  kpSpeakSay();
+}
+
+function kpSpeakStart() {
+  const pool = kpSpeakPool();
+  if (!pool.length) { toast(T.kpSpeakNone); return; }
+
+  // 抽背必须出声：声音关着就先打开
+  if (!soundPref().on) {
+    state.sound = soundPref();
+    state.sound.on = true;
+    saveState();
+    syncSoundBtn();
+  }
+  unlockAudio();
+
+  kpSpeakList = pool.slice(0, KP_TODAY_MAX);
+  kpSpeakAt = 0;
+  kpSpeakOk = 0;
+  kpSpeakShow();
+}
+
+function kpSpeakClose() {
+  const dl = document.getElementById('kpSpeakDialog');
+  if (dl) dl.classList.remove('open');
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  kpSpeakList = [];
+  kpSpeakAt = 0;
+}
+
+function kpSpeakEnd() {
+  const all = kpSpeakList.length;
+  const ok = kpSpeakOk;
+  kpSpeakClose();
+  renderKp();
+  const msg = T.kpSpeakDone.replace('{ok}', ok).replace('{all}', all);
+  speak(msg);
+  toast(msg);
+}
+
+function kpSpeakNext(kind) {
+  const p = kpSpeakList[kpSpeakAt];
+  if (!p) { kpSpeakClose(); return; }
+  if (kind === 'pass') {
+    kpSpeakOk += 1;
+    kpMark(p.id, 'pass', T.kpPassDone);
+  } else {
+    kpMark(p.id, 'fail', T.kpFailDone);
+  }
+  kpSpeakAt += 1;
+  kpSpeakShow();
+}
+
+function initKpSpeak() {
+  const btn = document.getElementById('kpSpeakBtn');
+  const pass = document.getElementById('kpSpeakPass');
+  const fail = document.getElementById('kpSpeakFail');
+  const again = document.getElementById('kpSpeakAgain');
+  const dl = document.getElementById('kpSpeakDialog');
+  if (btn) btn.addEventListener('click', kpSpeakStart);
+  if (pass) pass.addEventListener('click', function () { kpSpeakNext('pass'); });
+  if (fail) fail.addEventListener('click', function () { kpSpeakNext('fail'); });
+  if (again) again.addEventListener('click', kpSpeakSay);
+  if (dl) dl.addEventListener('click', function (e) { if (e.target === dl) kpSpeakClose(); });
 }
 
 /* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
@@ -11358,6 +11515,7 @@ function init() {
 
   initKp();
   initKpMiss();
+  initKpSpeak();
 }
 
 init();
