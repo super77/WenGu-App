@@ -16,8 +16,9 @@ desktop.ini
 .env.*
 *.pem
 *.key
-# 配置明文源与本地预览（部署只用加密后的 wengu.config.js）
+# 配置与知识点明文源（部署只用加密后的 wengu.config.js / wengu.knowledge.js）
 tools/config.plain.js
+tools/knowledge.plain.js
 _preview-*.html
 
 # 历史遗留的磁盘数据（已经不再写入，留着也别提交）

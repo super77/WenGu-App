@@ -3539,11 +3539,15 @@
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
 <script src="./wengu.config.js?v=20261215x"></script>
+<script src="./wengu.knowledge.js?v=20261218a"></script>
 <script>
 /* ===================== 配置：全部静态值来自 wengu.config.js（加密） ===================== */
 const CFG = window.WG;
 
 if (!CFG) throw new Error('配置未加载：请确认 wengu.config.js 已随页面一起部署');
+
+/* 知识点库（同样加密）：解不开就当没有，不影响其他功能 */
+const KB = window.WGK || null;
 
 const T = CFG.text;
 const ACTS = CFG.activities;

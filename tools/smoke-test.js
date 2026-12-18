@@ -4,11 +4,12 @@
  *
  * 不做浏览器渲染，只做那些「改完一定会翻车、但肉眼看不出来」的检查：
  *   1. 必需文件在不在
- *   2. 明文配置能不能 require，加密产物和明文是否同步（忘跑 encode-config 会在这里拦下）
+ *   2. 明文能不能 require，加密产物和明文是否同步（忘跑 encode-config 会在这里拦下）
  *   3. index.html 的内联脚本语法过不过（等价 node --check，但不用临时文件）
  *   4. 页面上 data-s / data-s-attr 用到的文案 key，配置里都有
  *   5. 脚本里 T.xxx 引用的文案 key，配置里都有（漏了会显示 undefined）
  *   6. JS 里 getElementById(...) 找的 id，HTML 里大抵存在（动态生成的只告警）
+ *   7. 知识点库：字段齐全、id 不重复、母题引用得到、条数不过少
  *
  * 退出码 0 = 通过，1 = 有硬错误。
  */
@@ -20,6 +21,8 @@ const ROOT = path.join(__dirname, '..');
 const HTML = path.join(ROOT, 'index.html');
 const PLAIN = path.join(__dirname, 'config.plain.js');
 const ENC = path.join(ROOT, 'wengu.config.js');
+const KB_PLAIN = path.join(__dirname, 'knowledge.plain.js');
+const KB_ENC = path.join(ROOT, 'wengu.knowledge.js');
 
 const errors = [];
 const warns = [];
@@ -30,7 +33,8 @@ function warn(msg) { warns.push(msg); }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
 /* ---------- 1. 文件 ---------- */
-['index.html', '404.html', 'wengu.config.js', 'tools/encode-config.js', 'tools/config.plain.js']
+['index.html', '404.html', 'wengu.config.js', 'wengu.knowledge.js',
+  'tools/encode-config.js', 'tools/config.plain.js', 'tools/knowledge.plain.js']
   .forEach(function (rel) {
     if (!fs.existsSync(path.join(ROOT, rel))) fail('缺文件：' + rel);
   });
@@ -42,7 +46,7 @@ if (errors.length) {
 const html = read(HTML);
 const cfg = require(PLAIN);
 
-/* ---------- 2. 配置同步 ---------- */
+/* ---------- 2. 密文 ↔ 明文 同步 ---------- */
 const KEY = 'WenGu·2026·focus';
 function xorBuf(buf, seed) {
   let h = 2166136261 >>> 0;
@@ -63,16 +67,28 @@ function xorBuf(buf, seed) {
   return out;
 }
 
+function decryptFile(encPath) {
+  const text = read(encPath);
+  const hit = (text.match(/decode\('([^']+)'\)/) || [])[1];
+  if (!hit) return null;
+  return JSON.parse(xorBuf(Buffer.from(hit, 'base64'), KEY).toString('utf8').replace(/^WG1\|/, ''));
+}
+
 const enc = read(ENC);
-const b64 = (enc.match(/decode\('([^']+)'\)/) || [])[1];
-if (!b64) {
+const dec = decryptFile(ENC);
+if (!dec) {
   fail('wengu.config.js 里找不到密文，文件可能被手改过');
-} else {
-  const decrypted = xorBuf(Buffer.from(b64, 'base64'), KEY).toString('utf8');
-  const parsed = JSON.parse(decrypted.replace(/^WG1\|/, ''));
-  if (JSON.stringify(parsed) !== JSON.stringify(cfg)) {
-    fail('wengu.config.js 与 tools/config.plain.js 不一致：改完文案要跑 node tools/encode-config.js');
-  }
+} else if (JSON.stringify(dec) !== JSON.stringify(cfg)) {
+  fail('wengu.config.js 与 tools/config.plain.js 不一致：改完文案要跑 node tools/encode-config.js');
+}
+
+const kb = require(KB_PLAIN);
+const kbEncText = read(KB_ENC);
+const kbDec = decryptFile(KB_ENC);
+if (!kbDec) {
+  fail('wengu.knowledge.js 里找不到密文，文件可能被手改过');
+} else if (JSON.stringify(kbDec) !== JSON.stringify(kb)) {
+  fail('wengu.knowledge.js 与 tools/knowledge.plain.js 不一致：改完知识点要跑 node tools/encode-config.js');
 }
 
 /* ---------- 3. 内联脚本语法 ---------- */
@@ -97,6 +113,8 @@ const inlineJs = scripts.join('\n;\n');
 
 if (!/wg\.config\.js|wengu\.config\.js/.test(html)) fail('index.html 没有引用 wengu.config.js');
 if (!/window\.WG/.test(enc)) fail('wengu.config.js 没有挂 window.WG');
+if (!/wengu\.knowledge\.js/.test(html)) fail('index.html 没有引用 wengu.knowledge.js');
+if (!/window\.WGK/.test(kbEncText)) fail('wengu.knowledge.js 没有挂 window.WGK');
 
 /* ---------- 4/5. 文案 key ---------- */
 function pick(obj, dotted) {
@@ -114,10 +132,6 @@ while ((a = attrRe.exec(html))) used.add(a[1]);
 const tplRe = /\bT\.([A-Za-z0-9_]+)/g;
 let t;
 while ((t = tplRe.exec(inlineJs))) used.add('text.' + t[1]);
-
-const cfgRe = /\bCFG\.([A-Za-z0-9_.]+)/g;
-let c;
-while ((c = cfgRe.exec(inlineJs))) { /* 只记一下，下面按需校验 */ }
 
 const missing = [];
 used.forEach(function (k) {
@@ -147,6 +161,39 @@ unknownIds.forEach(function (id) {
   warn('JS 里找了 id="' + id + '"，但 HTML 里没有（动态生成的可忽略）');
 });
 
+/* ---------- 7. 知识点库 ---------- */
+const points = kb.points || [];
+const patterns = kb.patterns || [];
+
+if (points.length < 10) fail('知识点只有 ' + points.length + ' 条，首批不该少于 10 条');
+
+const patIds = new Set(patterns.map(function (p) { return p.id; }));
+const kpIds = new Set();
+const KNOWN_TYPES = ['古诗', '日积月累', '课文', '字词', '阅读', '习作'];
+
+points.forEach(function (p, idx) {
+  const tag = p.id || ('points[' + idx + ']');
+  ['id', 'subject', 'book', 'unit', 'type', 'name'].forEach(function (f) {
+    if (!p[f]) fail('知识点 ' + tag + ' 缺字段 ' + f);
+  });
+  if (typeof p.unitNo !== 'number') fail('知识点 ' + tag + ' 的 unitNo 必须是数字');
+  if (!Array.isArray(p.keys) || !p.keys.length) fail('知识点 ' + tag + ' 没有 keys，自动识别会失效');
+  if (p.type && KNOWN_TYPES.indexOf(p.type) < 0) warn('知识点 ' + tag + ' 的 type 不在约定范围：' + p.type);
+  if (kpIds.has(p.id)) fail('知识点 id 重复：' + p.id);
+  kpIds.add(p.id);
+  (p.patterns || []).forEach(function (pid) {
+    if (!patIds.has(pid)) fail('知识点 ' + tag + ' 引用了不存在的母题：' + pid);
+  });
+});
+
+patterns.forEach(function (p) {
+  ['id', 'name'].forEach(function (f) {
+    if (!p[f]) fail('母题 ' + (p.id || '?') + ' 缺字段 ' + f);
+  });
+  if (!Array.isArray(p.hints) || !p.hints.length) warn('母题 ' + p.id + ' 没有 hints，题目识别不到它');
+  if (!Array.isArray(p.steps) || !p.steps.length) warn('母题 ' + p.id + ' 没有 steps，击破卡片会是空的');
+});
+
 /* ---------- 输出 ---------- */
 const keys = Object.keys(cfg).length;
 warns.forEach(function (w) { console.warn('! ' + w); });
@@ -155,5 +202,6 @@ if (errors.length) {
   console.error('\n冒烟失败：' + errors.length + ' 个问题');
   process.exit(1);
 }
-console.log('冒烟通过：配置 ' + keys + ' 组、内联脚本 ' + scripts.length + ' 段、文案 key ' + used.size + ' 个' +
+console.log('冒烟通过：配置 ' + keys + ' 组、知识点 ' + points.length + ' 条 / 母题 ' + patterns.length + ' 个、' +
+  '内联脚本 ' + scripts.length + ' 段、文案 key ' + used.size + ' 个' +
   (warns.length ? '、告警 ' + warns.length + ' 条' : ''));

@@ -1,4 +1,4 @@
-/* 温故 WenGu · 配置数据（33532 字节密文）
+/* 温故 WenGu · 配置（33532 字节密文）
  * 本文件由 tools/encode-config.js 生成，请勿手改。
  * 需要改文案 / 时长 / 颜色 / 版式：编辑 tools/config.plain.js，然后执行 node tools/encode-config.js
  */

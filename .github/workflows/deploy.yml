@@ -36,7 +36,7 @@ jobs:
           fi
           echo "入口文件正常，index.html 共 $(wc -c < index.html) 字节"
 
-      - name: 校验配置文件
+      - name: 校验加密产物
         run: |
           set -e
           if [ ! -f wengu.config.js ]; then
@@ -48,6 +48,11 @@ jobs:
             exit 1
           fi
           echo "配置文件正常，共 $(wc -c < wengu.config.js) 字节"
+          # 知识点库是可选增强：缺了页面会自己隐藏「学习进度」，但既然仓库里有就必须是对的
+          if [ -f wengu.knowledge.js ] && ! grep -q 'window.WGK' wengu.knowledge.js; then
+            echo "::error file=wengu.knowledge.js::这不是生成出来的知识点库（缺少 window.WGK）"
+            exit 1
+          fi
 
       - name: 准备站点产物
         run: |
@@ -55,6 +60,7 @@ jobs:
           mkdir -p dist
           cp index.html 404.html wengu.config.js .nojekyll dist/
           cp icon-180.png icon-512.png favicon-32.png dist/
+          if [ -f wengu.knowledge.js ]; then cp wengu.knowledge.js dist/; fi
           echo "站点产物："
           ls -la dist
 

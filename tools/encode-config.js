@@ -1,7 +1,8 @@
-/* 温故 WenGu —— 配置加密工具
+/* 温故 WenGu —— 加密工具（配置 + 知识点库）
  *
- *   node tools/encode-config.js          读取 tools/config.plain.js，生成 wengu.config.js
- *   node tools/encode-config.js --dump   把 wengu.config.js 解回明文，方便查看
+ *   node tools/encode-config.js           生成 wengu.config.js 与 wengu.knowledge.js
+ *   node tools/encode-config.js --dump    把 wengu.config.js 解回明文
+ *   node tools/encode-config.js --dump-kb 把 wengu.knowledge.js 解回明文
  *
  * 做法：JSON → UTF-8 → 伪随机流异或（FNV-1a 播种的 xorshift32）→ Base64，
  * 明文头部带 "WG1|" 校验标记，解码不对就直接抛错。
@@ -13,8 +14,23 @@ const path = require('path');
 
 const KEY = 'WenGu·2026·focus';
 const MAGIC = 'WG1|';
-const OUT = path.join(__dirname, '..', 'wengu.config.js');
-const SRC = path.join(__dirname, 'config.plain.js');
+
+const JOBS = [
+  {
+    name: '配置',
+    src: path.join(__dirname, 'config.plain.js'),
+    out: path.join(__dirname, '..', 'wengu.config.js'),
+    global: 'WG',
+    hint: '需要改文案 / 时长 / 颜色 / 版式：编辑 tools/config.plain.js，然后执行 node tools/encode-config.js'
+  },
+  {
+    name: '知识点库',
+    src: path.join(__dirname, 'knowledge.plain.js'),
+    out: path.join(__dirname, '..', 'wengu.knowledge.js'),
+    global: 'WGK',
+    hint: '需要改知识点 / 母题：编辑 tools/knowledge.plain.js，然后执行 node tools/encode-config.js'
+  }
+];
 
 function stream(seed, len) {
   let h = 2166136261 >>> 0;
@@ -49,10 +65,10 @@ function decrypt(b64) {
   return xorBuffer(Buffer.from(b64, 'base64'), KEY).toString('utf8');
 }
 
-const TEMPLATE = function (b64, size) {
-  return `/* 温故 WenGu · 配置数据（${size} 字节密文）
+function template(job, b64) {
+  return `/* 温故 WenGu · ${job.name}（${b64.length} 字节密文）
  * 本文件由 tools/encode-config.js 生成，请勿手改。
- * 需要改文案 / 时长 / 颜色 / 版式：编辑 tools/config.plain.js，然后执行 node tools/encode-config.js
+ * ${job.hint}
  */
 (function () {
   'use strict';
@@ -91,43 +107,56 @@ const TEMPLATE = function (b64, size) {
   try {
     raw = decode('${b64}');
   } catch (e) {
-    throw new Error('WenGu 配置解码失败：wengu.config.js 可能损坏');
+    throw new Error('WenGu ${job.name}解码失败：${path.basename(job.out)} 可能损坏');
   }
   if (raw.indexOf(MAGIC) !== 0) {
-    throw new Error('WenGu 配置校验失败：请重新执行 tools/encode-config.js');
+    throw new Error('WenGu ${job.name}校验失败：请重新执行 tools/encode-config.js');
   }
 
-  window.WG = Object.freeze(JSON.parse(raw.slice(MAGIC.length)));
+  window.${job.global} = Object.freeze(JSON.parse(raw.slice(MAGIC.length)));
 })();
 `;
-};
+}
 
-function main() {
-  const dump = process.argv.indexOf('--dump') !== -1;
+function dump(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const b64 = (text.match(/decode\('([^']+)'\)/) || [])[1];
+  if (!b64) { console.error('没在 ' + path.basename(file) + ' 里找到密文'); process.exit(1); }
+  console.log(JSON.stringify(JSON.parse(decrypt(b64).replace(MAGIC, '')), null, 2));
+}
 
-  if (dump) {
-    const file = fs.readFileSync(OUT, 'utf8');
-    const b64 = (file.match(/decode\('([^']+)'\)/) || [])[1];
-    if (!b64) { console.error('没在 wengu.config.js 里找到密文'); process.exit(1); }
-    const raw = decrypt(b64);
-    console.log(JSON.stringify(JSON.parse(raw.replace(MAGIC, '')), null, 2));
+function encode(job) {
+  if (!fs.existsSync(job.src)) {
+    // 明文源是 gitignore 的，别人 clone 下来只有密文：跳过，不报错
+    console.log('跳过' + job.name + '：没有 ' + path.relative(process.cwd(), job.src) + '（只留现有密文）');
     return;
   }
 
-  delete require.cache[require.resolve(SRC)];
-  const cfg = require(SRC);
-  const b64 = encrypt(cfg);
+  delete require.cache[require.resolve(job.src)];
+  const data = require(job.src);
+  const b64 = encrypt(data);
 
   // 自检：解回来必须和原文一致，否则不写文件
   const round = JSON.parse(decrypt(b64).replace(MAGIC, ''));
-  if (JSON.stringify(round) !== JSON.stringify(cfg)) {
-    console.error('自检失败：加密结果无法还原，已中止');
+  if (JSON.stringify(round) !== JSON.stringify(data)) {
+    console.error(job.name + '自检失败：加密结果无法还原，已中止');
     process.exit(1);
   }
 
-  fs.writeFileSync(OUT, TEMPLATE(b64, b64.length), 'utf8');
-  console.log('已生成 ' + OUT);
-  console.log('密文长度 ' + b64.length + ' 字符，配置项 ' + Object.keys(cfg).length + ' 组');
+  fs.writeFileSync(job.out, template(job, b64), 'utf8');
+  const extra = job.global === 'WGK'
+    ? '，知识点 ' + (data.points || []).length + ' 条、母题 ' + (data.patterns || []).length + ' 个'
+    : '，配置项 ' + Object.keys(data).length + ' 组';
+  console.log('已生成 ' + job.out);
+  console.log('  密文 ' + b64.length + ' 字符' + extra);
+}
+
+function main() {
+  const arg = process.argv[2];
+  if (arg === '--dump') return dump(JOBS[0].out);
+  if (arg === '--dump-kb') return dump(JOBS[1].out);
+
+  JOBS.forEach(encode);
 }
 
 main();
