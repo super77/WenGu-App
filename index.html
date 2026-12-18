@@ -5409,10 +5409,37 @@ function kpAgoText(m) {
   return T.kpAgoLong;
 }
 
-/* 30 天没碰过的旧账：不降级，只提醒该复习了 */
+/* ===== 复习节奏：按遗忘曲线排下一次 =====
+ * 通过第 1 次 → 明天再看；连过 2 次 → 3 天后；连过 3 次及以上 → 7 天后。
+ * 卡住一次 → 明天重来。nextAt 存的是「那天的零点」，所以按自然日判定，跨零点也算数。
+ */
+const KP_GAPS = [1, 3, 7];
+const KP_GAP_FAIL = 1;
+
+function kpDayStart(ts) {
+  const d = new Date(ts || Date.now());
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/* 下次复习间隔（天）：看当前连击，连过越多放越久 */
+function kpGapDays(m) {
+  if (!m) return KP_GAPS[0];
+  const s = Number(m.streak) || 0;
+  if (s <= 0) return KP_GAP_FAIL;
+  return KP_GAPS[Math.min(s, KP_GAPS.length) - 1];
+}
+
+/* 到期了没：今天零点 >= 该复习那天；从没背过不算到期 */
 function kpIsDue(m) {
-  if (!m || !m.lastAt) return false;
-  return kpDaysAgo(m.lastAt) >= 30;
+  if (!m || !m.nextAt) return false;
+  return kpDayStart() >= kpDayStart(m.nextAt);
+}
+
+/* 还差几天复习：<=0 就是今天该看 */
+function kpDueInDays(m) {
+  if (!m || !m.nextAt) return null;
+  return Math.round((kpDayStart(m.nextAt) - kpDayStart()) / 86400000);
 }
 
 /* ===== 掌握度判定：全自动，家长只负责点两下 =====
@@ -5459,6 +5486,7 @@ function kpMark(id, kind, src) {
   }
 
   m.lastAt = now;
+  m.nextAt = kpDayStart(now) + kpGapDays(m) * 86400000;
   m.log.push({ at: now, kind: kind, src: src || '' });
   if (m.log.length > 50) m.log = m.log.slice(m.log.length - 50);
 
