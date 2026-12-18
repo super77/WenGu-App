@@ -5592,11 +5592,17 @@ const KP_SUBJECTS = [
   { key: '英语', labelKey: 'kpSubEng' }
 ];
 
+/* 分组顺序：语文的固定在前，其余（数学的领域、英语的单词/句型）按出现顺序跟在后面 */
 const KP_GROUPS = [
   { key: '古诗', labelKey: 'kpGroupPoem' },
-  { key: '日积月累', labelKey: 'kpGroupDaily' },
-  { key: '其他', labelKey: 'kpGroupOther' }
+  { key: '日积月累', labelKey: 'kpGroupDaily' }
 ];
+
+const KP_GROUP_LABEL = {
+  '古诗': 'kpGroupPoem',
+  '日积月累': 'kpGroupDaily',
+  '其他': 'kpGroupOther'
+};
 
 let kpSubject = '语文';
 
@@ -5609,10 +5615,14 @@ function kpPoints() {
   return kpAll().filter(function (p) { return p.subject === kpSubject; });
 }
 
+/* 组就是 type：语文是古诗 / 日积月累，数学是数与运算 / 测量 / 图形与几何，英语是单词 / 句型 */
 function kpGroupOf(p) {
-  if (p.type === '古诗') return '古诗';
-  if (p.type === '日积月累') return '日积月累';
-  return '其他';
+  return p.type || '其他';
+}
+
+function kpGroupName(key) {
+  const lk = KP_GROUP_LABEL[key];
+  return lk && T[lk] ? T[lk] : key;
 }
 
 function kpMastery(id) {
@@ -5957,9 +5967,16 @@ function renderKp() {
     (bucket[g] = bucket[g] || []).push(p);
   });
 
-  groups.innerHTML = KP_GROUPS.filter(function (g) { return bucket[g.key]; }).map(function (g) {
+  // 组顺序：先把语文固定的两组排前面，其余按第一次出现的顺序跟上
+  const order = KP_GROUPS.map(function (g) { return g.key; });
+  order.push('其他');
+  Object.keys(bucket).forEach(function (k) {
+    if (order.indexOf(k) < 0) order.push(k);
+  });
+
+  groups.innerHTML = order.filter(function (k) { return bucket[k]; }).map(function (key) {
     // 组内排序：今天到期的顶到最前（复习优先），再按掌握度从低到高、单元顺序
-    const rows = bucket[g.key].slice().sort(function (a, b) {
+    const rows = bucket[key].slice().sort(function (a, b) {
       const da = kpIsDue(kpMastery(a.id)) ? 0 : 1;
       const db = kpIsDue(kpMastery(b.id)) ? 0 : 1;
       return da - db || kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo;
@@ -5967,7 +5984,7 @@ function renderKp() {
     const done = rows.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
     return '<div class="kp-group">' +
       '<div class="kp-group-head">' +
-        '<span class="kp-group-name">' + esc(T[g.labelKey]) + '</span>' +
+        '<span class="kp-group-name">' + esc(kpGroupName(key)) + '</span>' +
         '<span class="kp-group-count">' + done + ' / ' + rows.length + '</span>' +
       '</div>' +
       rows.map(kpRowHtml).join('') +
