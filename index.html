@@ -3460,6 +3460,16 @@
     color: var(--ink);
   }
 
+  /* 能切册：两颗 chip 变成可按的样子，按下去有反馈 */
+  .kp-book-chip.on {
+    border-color: #ffb0d2;
+    background: #fff6fb;
+    color: #c02a72;
+    cursor: pointer;
+  }
+
+  .kp-book-chip.on:active { transform: scale(0.96); }
+
   .kp-book-press {
     font-size: 11px;
     color: var(--sub);
@@ -5953,7 +5963,25 @@ const KP_GROUP_LABEL = {
 };
 
 let kpSubject = '语文';
-let kpBook = '三上';        // 目前只录了三年级上册，先固定；以后扩到别的册再放开选择
+let kpBook = '三上';        // 默认三年级上册；点年级/学期那两颗就能在三上、三下之间换
+let kpBookLoaded = false;
+
+/* 这个科目录了哪几册，按册号排好；用来决定能不能切换、切到哪一册 */
+function kpBooksOf(subject) {
+  const seen = {};
+  kpAll().forEach(function (p) {
+    if (p.subject === subject && p.book) seen[p.book] = 1;
+  });
+  return Object.keys(seen).sort();
+}
+
+function kpSetBook(book, quiet) {
+  if (book === kpBook) return;
+  kpBook = book;
+  if (state && typeof state === 'object') state.kpBook = book;
+  saveState();
+  if (!quiet) renderKp();
+}
 
 /* 三年级上册 → { grade: '三年级', term: '上册' } */
 const KP_GRADE_CN = { '一': '一年级', '二': '二年级', '三': '三年级', '四': '四年级', '五': '五年级', '六': '六年级' };
@@ -5963,12 +5991,21 @@ function kpBookParts(book) {
   return { grade: KP_GRADE_CN[s.charAt(0)] || s, term: s.charAt(1) === '下' ? '下册' : '上册' };
 }
 
-/* 学段条 + 教材版本：切换科目时跟着换，出版社和版本只展示 */
+/* 学段条 + 教材版本：切换科目时跟着换，出版社和版本只展示；
+   册本身可以点：这个科目录了两册就在两册之间来回换，只录了一册就提示还没有 */
 function renderKpBook() {
   const g = document.getElementById('kpBookGrade');
   const t = document.getElementById('kpBookTerm');
   const press = document.getElementById('kpBookPress');
   if (!g || !t || !press) return;
+
+  if (!kpBookLoaded) {
+    kpBookLoaded = true;
+    if (state && typeof state.kpBook === 'string' && state.kpBook) kpBook = state.kpBook;
+  }
+
+  const books = kpBooksOf(kpSubject);
+  if (books.length && books.indexOf(kpBook) < 0) kpBook = books[books.length - 1];
 
   const parts = kpBookParts(kpBook);
   g.textContent = parts.grade;
@@ -5977,13 +6014,25 @@ function renderKpBook() {
   const B = (CFG.books && CFG.books[kpSubject]) || null;
   press.textContent = B ? (B.press + ' · ' + B.edition) : '';
 
-  const lock = function () { toast(T.kpBookLocked); };
+  const canSwitch = books.length > 1;
+  const cycle = function () {
+    if (!canSwitch) { toast(T.kpBookLocked); return; }
+    const i = books.indexOf(kpBook);
+    kpSetBook(books[(i + 1) % books.length]);
+  };
+
   if (!g.dataset.bound) {
     g.dataset.bound = '1';
     t.dataset.bound = '1';
-    g.addEventListener('click', lock);
-    t.addEventListener('click', lock);
+    g.addEventListener('click', cycle);
+    t.addEventListener('click', cycle);
   }
+
+  g.classList.toggle('on', canSwitch);
+  t.classList.toggle('on', canSwitch);
+  const tip = canSwitch ? T.kpBookSwitch : T.kpBookLocked;
+  g.title = tip;
+  t.title = tip;
 }
 
 function kpAll() {
