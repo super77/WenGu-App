@@ -1482,9 +1482,9 @@
   .tl-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     margin-bottom: 8px;
+    flex-wrap: wrap;
   }
 
   .tl-title {
@@ -1495,10 +1495,29 @@
 
   .tl-legend {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     font-size: 10.5px;
     color: var(--sub);
+    flex-wrap: wrap;
   }
+
+  /* 图例也能点：点谁就只看谁 */
+  .tl-lg {
+    display: inline-flex;
+    align-items: center;
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--sub);
+    background: none;
+    border: 0;
+    padding: 1px 0;
+    cursor: pointer;
+    transition: color .15s;
+  }
+
+  .tl-lg[data-on="1"] { color: var(--ink); font-weight: 700; }
+
+  .tl-lg[data-on="1"] i { box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(123, 92, 255, .55); }
 
   .tl-legend i {
     display: inline-block;
@@ -1522,6 +1541,50 @@
     bottom: 0;
     min-width: 3px;
     border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* 窄段的点击热区往两边扩一点，不然点不中 */
+  .tl-seg::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -3px;
+    right: -3px;
+  }
+
+  .tl-seg[data-on="1"] {
+    box-shadow: inset 0 0 0 2px #fff, 0 0 0 1px rgba(0, 0, 0, .10);
+    z-index: 3;
+  }
+
+  .tl-hint {
+    display: block;
+    margin-top: 7px;
+    font-size: 10.5px;
+    color: var(--sub);
+    opacity: .85;
+  }
+
+  .focus-tip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--sub);
+    padding: 4px 2px 6px;
+  }
+
+  .focus-tip button {
+    font-family: inherit;
+    font-size: 11.5px;
+    color: #7b5cff;
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    cursor: pointer;
   }
 
   .tl-axis {
@@ -3801,14 +3864,14 @@
 
       <div class="stats" id="stats"></div>
 
-      <!-- 一天的时间轴：一眼看出什么时候在学、什么时候断了 -->
+      <!-- 一天的时间轴：一眼看出什么时候在学、什么时候断了；点色块看那一刻在干什么 -->
       <div class="tl-wrap" id="tlWrap" hidden>
         <div class="tl-head">
-          <span class="tl-title" data-s="text.tlTitle"></span>
           <span class="tl-legend" id="tlLegend"></span>
         </div>
         <div class="tl" id="tlBar"></div>
         <div class="tl-axis" id="tlAxis"></div>
+        <span class="tl-hint" data-s="text.tlHint"></span>
       </div>
 
       <ul class="rec-list" id="recList"></ul>
@@ -7059,12 +7122,27 @@ function renderList() {
   const ul = document.getElementById('recList');
   const empty = document.getElementById('emptyTip');
   const list = recordsOfDay(dayPick).slice().sort(function (a, b) { return b.start - a.start; });
+  const focus = tlFocusOf();
 
   ul.innerHTML = '';
   empty.style.display = list.length ? 'none' : 'block';
 
   const study = list.filter(function (r) { return r.key === 'study'; });
-  const others = list.filter(function (r) { return r.key !== 'study'; });
+  // 平时只摊开「学习」，其他都收着，等点时间轴上的色块再露出来。
+  // 但一整天没有学习记录时别折叠，不然页面一片空白。
+  const showAll = !study.length && !focus;
+  const others = list.filter(function (r) {
+    if (r.key === 'study') return false;
+    return showAll || r.key === focus;
+  });
+
+  if (focus) {
+    const meta = ALL[focus] || null;
+    const tip = '<li class="focus-tip"><span>' +
+      esc(meta ? meta.label : focus) + '</span>' +
+      '<button type="button" data-unfocus="1">' + esc(T.tlFocusOff) + '</button></li>';
+    ul.insertAdjacentHTML('beforeend', tip);
+  }
 
   if (study.length) ul.appendChild(buildStudyGroup(study));
   others.forEach(function (r) { ul.appendChild(buildRecRow(r)); });
@@ -7634,6 +7712,16 @@ function initDayView() {
     renderDayView();
   });
 
+  // 收起来：再点一次那类活动，或者按列表顶部那个「收」
+  const recList = document.getElementById('recList');
+  if (recList) {
+    recList.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-unfocus]')) return;
+      setTlFocus(tlFocusOf());
+    });
+  }
+
+  initTimeline();
   renderDayView();
 }
 
@@ -10465,6 +10553,38 @@ function renderStats() {
   renderTimeline();
 }
 
+/* 时间轴上点了哪一类活动就只看哪一类；换一天自动复位 */
+let tlFocusKey = '';
+let tlFocusDay = '';
+
+function tlFocusOf() {
+  return tlFocusDay === dayPick ? tlFocusKey : '';
+}
+
+function setTlFocus(key) {
+  const cur = tlFocusOf();
+  tlFocusKey = cur === key ? '' : key;
+  tlFocusDay = dayPick;
+  renderStats();   // 里面会重画时间轴，高亮跟着变
+  renderList();
+}
+
+function initTimeline() {
+  const bar = document.getElementById('tlBar');
+  const legend = document.getElementById('tlLegend');
+
+  const pick = function (e) {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const k = el.dataset.act;
+    if (k === 'study') return;   // 学习本来就一直显示，点了没意义
+    setTlFocus(k);
+  };
+
+  if (bar) bar.addEventListener('click', pick);
+  if (legend) legend.addEventListener('click', pick);
+}
+
 /* 时间轴：把当天的记录按时间铺在一条横杠上，色块 = 一段，图例 = 各活动 */
 function renderTimeline() {
   const wrap = document.getElementById('tlWrap');
@@ -10490,7 +10610,8 @@ function renderTimeline() {
 
   const pct = function (v) { return Math.max(0, Math.min(100, (v - t0) / span * 100)); };
 
-  // 色块：按活动色，学习块用渐变紫粉，和日报一致
+  // 色块：按活动色，学习块用渐变紫粉，和日报一致；点一下只看这一类
+  const focus = tlFocusOf();
   const segs = list.map(function (r) {
     const meta = ALL[r.key] || null;
     const color = meta ? meta.main : CFG.palette.fallback;
@@ -10499,7 +10620,8 @@ function renderTimeline() {
     const w = Math.max(0.5, right - left);
     const label = (meta ? meta.label : r.key) + (r.name ? '·' + r.name : '');
     const tip = label + ' ' + fmtHM(r.start) + '–' + fmtHM(r.end) + ' ' + fmtDur(r.seconds);
-    return '<span class="tl-seg" style="left:' + left.toFixed(2) + '%;width:' + w.toFixed(2) + '%;background:' + color + '" title="' + esc(tip) + '"></span>';
+    return '<span class="tl-seg" data-act="' + esc(r.key) + '"' + (focus === r.key ? ' data-on="1"' : '') +
+      ' style="left:' + left.toFixed(2) + '%;width:' + w.toFixed(2) + '%;background:' + color + '" title="' + esc(tip) + '"></span>';
   });
   bar.innerHTML = segs.join('');
 
@@ -10517,19 +10639,21 @@ function renderTimeline() {
   }
   axis.innerHTML = ticks.join('');
 
-  // 图例：当天出现过的活动，按时长从多到少取前 4 个
+  // 图例：当天出现过的活动，按时长从多到少取前 4 个；点一个就只看它
   const acc = {};
   list.forEach(function (r) {
     const meta = ALL[r.key] || null;
     const k = r.key;
-    if (!acc[k]) acc[k] = { label: meta ? meta.label : k, color: meta ? meta.main : CFG.palette.fallback, sec: 0 };
+    if (!acc[k]) acc[k] = { key: k, label: meta ? meta.label : k, color: meta ? meta.main : CFG.palette.fallback, sec: 0 };
     acc[k].sec += r.seconds;
   });
   legend.innerHTML = Object.keys(acc).map(function (k) { return acc[k]; })
     .sort(function (x, y) { return y.sec - x.sec; })
     .slice(0, 4)
     .map(function (x) {
-      return '<span><i style="background:' + x.color + '"></i>' + esc(x.label) + ' ' + esc(fmtDur(x.sec)) + '</span>';
+      return '<button type="button" class="tl-lg" data-act="' + esc(x.key) + '"' +
+        (focus === x.key ? ' data-on="1"' : '') + '>' +
+        '<i style="background:' + x.color + '"></i>' + esc(x.label) + ' ' + esc(fmtDur(x.sec)) + '</button>';
     }).join('');
 }
 
