@@ -3781,6 +3781,8 @@ function applyTheme() {
 const HW_STATUS = ['todo', 'doing', 'done'];
 /* 作业科目分类的四个键，顺序就是点击循环的顺序 */
 const CAT_KEYS = ['chn', 'math', 'eng', 'other'];
+/* 学习项目库最多留这么多条，超了先扔最久没用的 */
+const ITEM_MAX = 60;
 /* 在校的四个时段，同样要在 loadState 之前声明好 */
 const SCHOOL_SLOTS = ['class', 'self', 'nap', 'tutor'];
 
@@ -3991,8 +3993,32 @@ function normalizeState(data) {
     school: normalizeSchools(safeGet(data, 'school', [])),
     calendar: (safeGet(data, 'calendar', null) && typeof safeGet(data, 'calendar', null) === 'object') ? safeGet(data, 'calendar', null) : {},
     knowledge: normalizeKnowledge(safeGet(data, 'knowledge', null)),
+    items: normalizeItems(safeGet(data, 'items', null)),
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
+}
+
+/* 学习项目库：家长起过的任务名留在这里，明天、下周还能直接点，
+   按 name 去重、按最后一次使用排序，最多 ITEM_MAX 条 */
+function normalizeItems(data) {
+  if (!Array.isArray(data)) return [];
+  const seen = {};
+  const out = [];
+  data.forEach(function (raw) {
+    const name = String(safeGet(raw, 'name', '') || '').trim().slice(0, 40);
+    if (!name || seen[name]) return;
+    seen[name] = true;
+    const cat = String(safeGet(raw, 'cat', '') || '');
+    out.push({
+      name: name,
+      cat: CAT_KEYS.indexOf(cat) >= 0 ? cat : '',
+      at: Number(safeGet(raw, 'at', 0)) || 0,
+      n: Math.max(1, Number(safeGet(raw, 'n', 1)) || 1)
+    });
+  });
+  out.sort(function (a, b) { return a.at - b.at; });
+  // 条数没超就保持原顺序（别为了排序把存盘的形状改掉，导出比对时才干净）
+  return out.length > ITEM_MAX ? out.slice(out.length - ITEM_MAX) : out;
 }
 
 /* 知识点掌握度：{ kpId: { level, streak, lastAt, pass, fail, log[] } }，坏了就丢掉这一条 */
@@ -4016,7 +4042,7 @@ function normalizeKnowledge(data) {
 }
 
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, knowledge: {}, view: 'kid' };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, knowledge: {}, items: [], view: 'kid' };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -7024,13 +7050,29 @@ function toast(msg) {
 /* ===================== 学习命名：语音识别 + 手动兜底 ===================== */
 const CHIPS = CFG.chips;
 
-/* 备选任务：先用今天记的作业，作业还没记就用默认那几项 */
+/* 备选任务：今天的作业排前面，接着是家长起过的项目（昨天的、上周的都还在）；
+   两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
 function chipPool() {
   const hw = state.homework
     .filter(function (h) { return dayKey(h.at) === todayKey() && h.status !== 'done'; })
     .map(function (h) { return h.title; })
     .filter(Boolean);
-  return hw.length ? hw : CHIPS;
+
+  const mine = (state.items || [])
+    .slice()
+    .sort(function (a, b) { return (b.at || 0) - (a.at || 0); })
+    .slice(0, 12)
+    .map(function (it) { return it.name; });
+
+  const out = [];
+  const seen = {};
+  hw.concat(mine).forEach(function (t) {
+    const s = String(t || '').trim();
+    if (!s || seen[s]) return;
+    seen[s] = true;
+    out.push(s);
+  });
+  return out.length ? out : CHIPS;
 }
 
 /* 已经交卷的任务：交过卷就不再放回备选，没交卷的还留着接着做 */
@@ -7077,6 +7119,41 @@ function chipCatOf(name) {
   return 'other';
 }
 
+/* ===== 学习项目库：家长起过的任务名留下来，下次还是可选 =====
+ * 只认名字 + 分类 + 最后一次使用时间。同名的只留一条，用得越多排得越前。
+ */
+function itemCatOf(name) {
+  const t = String(name || '').trim();
+  if (!t) return '';
+  const hit = (state.items || []).filter(function (it) { return it.name === t; })[0];
+  return hit && CAT_KEYS.indexOf(hit.cat) >= 0 ? hit.cat : '';
+}
+
+function rememberItem(name, cat) {
+  const t = String(name || '').trim().slice(0, 40);
+  if (!t) return;
+
+  if (!Array.isArray(state.items)) state.items = [];
+  const now = Date.now();
+  const c = CAT_KEYS.indexOf(cat) >= 0 ? cat : '';
+
+  const hit = state.items.filter(function (it) { return it.name === t; })[0];
+  if (hit) {
+    hit.at = now;
+    hit.n = (hit.n || 1) + 1;
+    if (c) hit.cat = c;
+    return;
+  }
+
+  state.items.push({ name: t, cat: c || chipCatOf(t), at: now, n: 1 });
+
+  // 存太多了就按「最久没用」丢掉，只留 ITEM_MAX 条
+  if (state.items.length > ITEM_MAX) {
+    state.items.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    state.items = state.items.slice(state.items.length - ITEM_MAX);
+  }
+}
+
 /* 任务按科目分组显示：语文 / 数学 / 英语 / 其他，空组不占行 */
 function renderChips() {
   const box = document.getElementById('chips');
@@ -7097,7 +7174,7 @@ function renderChips() {
   chipPool().forEach(function (raw) {
     const t = String(raw || '').trim();
     if (!t || done[t]) return;
-    const key = hwCatOf(t) || chipCatOf(t);     // 家长改过分类就听家长的
+    const key = hwCatOf(t) || itemCatOf(t) || chipCatOf(t);   // 家长改过分类就听家长的，其次听项目库
     const g = groups[key] || groups.other;
     if (!g || g.items.indexOf(t) >= 0) return;
     g.items.push(t);
@@ -8307,7 +8384,10 @@ function ensureHomework(title) {
   const hit = state.homework.filter(function (h) {
     return dayKey(h.at) === k && String(h.title || '').trim() === t;
   })[0];
-  if (hit) return null;               // 已经有了，不重复记
+  if (hit) {                          // 已经有了，不重复记；项目库只刷一下最近使用
+    rememberItem(t, hit.cat);
+    return null;
+  }
 
   const now = Date.now();
   let id = now;
@@ -8323,6 +8403,8 @@ function ensureHomework(title) {
     at: now,
     updated: now
   });
+
+  rememberItem(t, chipCatOf(t));      // 起过的名字进项目库，明天还能直接点
   return t;
 }
 
@@ -8408,11 +8490,13 @@ function saveHw() {
       id: now + i,
       title: title.slice(0, 40),
       subject: subject,
+      cat: chipCatOf(title),
       status: 'todo',
       missing: false,
       at: now + i,
       updated: now
     });
+    rememberItem(title, chipCatOf(title));   // 同时进学习项目库：明天、下周还是可选
   });
 
   saveState();
