@@ -4986,6 +4986,13 @@ function restSecToday(now) {
   return Math.max(0, span - study);
 }
 
+/* 今天最后一件事什么时候结束的：空闲的休息钟从这里开始走 */
+function lastRecordEnd() {
+  let end = 0;
+  todayRecords().forEach(function (r) { if (r.end > end) end = r.end; });
+  return end;
+}
+
 function renderCurStatus(rounds, todaySec) {
   const box = document.getElementById('curStatus');
   if (!box) return;
@@ -5046,6 +5053,20 @@ function renderCurStatus(rounds, todaySec) {
     document.getElementById('curSumAll').textContent = sum > 0
       ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
       : '';
+  } else if (!f && !state.running && hasStudy) {
+    // 手上没有任何在跑的事：也是在休息，钟从上一件事结束起一直走
+    const restAct = ALL['rest'] || { ico: '🛋️' };
+    const from = lastRecordEnd() || Date.now();
+    const elapsed = Math.max(0, Math.floor((Date.now() - from) / 1000));
+    const sum = restSecToday();
+
+    document.getElementById('curIco').textContent = restAct.ico;
+    document.getElementById('curStudy').textContent = T.restLabel;
+    document.getElementById('curRoundAll').textContent = T.curIdlePast;
+    document.getElementById('curClock').textContent = fmtClock(elapsed);
+    document.getElementById('curSumAll').textContent = sum > 0
+      ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
+      : '';
   } else if (hasStudy && studyAct) {
     document.getElementById('curIco').textContent = studyAct.ico;
     document.getElementById('curStudy').textContent = studyAct.label;
@@ -5077,8 +5098,8 @@ function renderCurStatus(rounds, todaySec) {
       '</div>';
     }).join('');
     lv2.hidden = !liveRound.items.length;
-  } else if (lv2 && tasksBox && !state.running && !(f && f.phase === 'break')) {
-    // 休息的时候不铺这一摊学习明细，只留上面一行休息时长，看着清爽
+  } else if (lv2 && tasksBox && !state.running) {
+    // 没在做事的时候：按任务看今天各次，学过的都在这儿
     const groups = {};
     const order = [];
 
