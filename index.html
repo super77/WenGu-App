@@ -8556,20 +8556,43 @@ function checkRestCap() {
   toast(tpl(T.toastRestOver, { n: safeNum(CFG.timing.restMaxMin, 30) }));
 }
 
-/* 预估时长到点：只提醒一次，不打断计时 */
+/* 预估时长到点：先响一下；还不收，隔几分钟再轻催一两句，别一直响 */
 function checkEst() {
   const f = state.focus;
-  if (!f || f.phase !== 'work' || !f.est || f.estHit) return;
-  const passed = Math.floor((Date.now() - f.start) / 1000);
-  if (passed < f.est * 60) return;
+  if (!f || f.phase !== 'work' || !f.est) return;
 
-  f.estHit = true;
+  const passed = Math.floor((Date.now() - f.start) / 1000);
+
+  if (!f.estHit) {
+    if (passed < f.est * 60) return;
+
+    f.estHit = true;
+    f.estNudge = 0;
+    f.estNudgeAt = Date.now();
+    saveState();
+    toast(T.toastEst);
+    chime('clock');
+    speak((f.name ? f.name + '，' : '') + T.speakEst);
+    if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
+    syncEstOpts();
+    return;
+  }
+
+  // 到点了还在写：隔 nudgeEveryMin 再提醒一句，最多 nudgeMax 次，之后就安静
+  const every = safeNum(CFG.timing.nudgeEveryMin, 5) * 60000;
+  const max = safeNum(CFG.timing.nudgeMax, 2);
+  const sent = safeNum(f.estNudge, 0);
+  if (every <= 0 || sent >= max) return;
+
+  const base = safeNum(f.estNudgeAt, 0) || (f.start + f.est * 60000);
+  if (Date.now() - base < every) return;
+
+  f.estNudge = sent + 1;
+  f.estNudgeAt = Date.now();
   saveState();
-  toast(T.toastEst);
-  chime('clock');
-  speak((f.name ? f.name + '，' : '') + T.speakEst);
-  if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
-  syncEstOpts();
+  toast(T.toastEstNudge);
+  chime('soft');
+  speak((f.name ? f.name + '，' : '') + T.speakEstNudge);
 }
 
 /* ===================== 家长记录面板：坏习惯 + 时段截取 ===================== */
