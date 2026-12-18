@@ -5023,6 +5023,13 @@ function buildStudyArea(a) {
         '<span class="est-label" data-s="text.estLabel"></span>' +
         '<div class="est-opts" id="estOpts"></div>' +
       '</div>' +
+      '<div class="parts-box" id="partsBox" hidden>' +
+        '<button class="parts-toggle" id="partsToggle" type="button" aria-expanded="false" aria-controls="partList">' +
+          '<span data-s="text.partsTitle"></span>' +
+          '<span class="parts-arrow" aria-hidden="true">▾</span>' +
+        '</button>' +
+        '<div class="parts" id="partList" hidden></div>' +
+      '</div>' +
       '<div class="parent" id="parent">' +
         '<button class="parent-head" id="parentToggle" type="button" aria-expanded="false" aria-controls="parentBody">' +
           '<span class="parent-title" data-s="text.parentPanel"></span>' +
@@ -5049,13 +5056,6 @@ function buildStudyArea(a) {
             '<span class="sound-tip" data-s="text.eyeEveryTip"></span>' +
           '</div>' +
         '</div>' +
-      '</div>' +
-      '<div class="parts-box" id="partsBox" hidden>' +
-        '<button class="parts-toggle" id="partsToggle" type="button" aria-expanded="false" aria-controls="partList">' +
-          '<span data-s="text.partsTitle"></span>' +
-          '<span class="parts-arrow" aria-hidden="true">▾</span>' +
-        '</button>' +
-        '<div class="parts" id="partList" hidden></div>' +
       '</div>' +
     '</div>';
 
@@ -6750,12 +6750,7 @@ function renderParts(rounds) {
   const list = rounds || studyRounds(todayKey());
   const btn = document.getElementById('partsToggle');
 
-  // 去干别的了（吃晚饭、上厕所……）：今天的学习明细先收起来，不占视线
-  if (state.running) {
-    wrap.hidden = true;
-    return;
-  }
-
+  // 明细是回看用的，跟此刻在学还是在吃晚饭没关系，一直摆在这儿
   if (!list.length) {
     wrap.hidden = true;
     box.hidden = true;
