@@ -3192,6 +3192,31 @@
     background: #fff4e0;
   }
 
+  /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
+  .kp-acts {
+    flex: none;
+    display: flex;
+    gap: 5px;
+  }
+
+  .kp-act {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--sub);
+    cursor: pointer;
+  }
+
+  .kp-act.pass { color: #15803d; border-color: #cdebd8; background: #f3fbf6; }
+  .kp-act.fail { color: #d94a4a; border-color: #f7d9d9; background: #fff6f6; }
+  .kp-act:active { transform: scale(0.94); }
+
   .kp-empty {
     display: block;
     padding: 26px 0;
@@ -5218,11 +5243,70 @@ function kpIsDue(m) {
   return kpDaysAgo(m.lastAt) >= 30;
 }
 
+/* ===== 掌握度判定：全自动，家长只负责点两下 =====
+ * 通过：同一天重复点只算一次；通过一次到「基本会」，
+ *       隔天再通过（连续两次不同日期）才到「熟练」。
+ * 失败：直接掉回「待巩固」，连击清零 —— 会了又忘才是真实情况。
+ */
+const KP_STREAK_NEED = 2;
+
+function kpById(id) {
+  return kpAll().filter(function (p) { return p.id === id; })[0] || null;
+}
+
+function kpLastPassDay(m) {
+  if (!m || !Array.isArray(m.log)) return null;
+  for (let i = m.log.length - 1; i >= 0; i -= 1) {
+    const e = m.log[i];
+    if (e && e.kind === 'pass' && e.at) return dayKey(e.at);
+  }
+  return null;
+}
+
+function kpMark(id, kind, src) {
+  const p = kpById(id);
+  if (!p) return null;
+
+  if (!state.knowledge || typeof state.knowledge !== 'object') state.knowledge = {};
+  const m = state.knowledge[id] || { level: 0, streak: 0, lastAt: 0, pass: 0, fail: 0, log: [] };
+  if (!Array.isArray(m.log)) m.log = [];
+
+  const now = Date.now();
+  const today = todayKey();
+  const lastPass = kpLastPassDay(m);
+
+  if (kind === 'pass') {
+    if (lastPass === today) return { level: m.level, dup: true };   // 同日去重
+    m.pass = (Number(m.pass) || 0) + 1;
+    m.streak = Math.max(1, (Number(m.streak) || 0) + 1);
+    m.level = m.streak >= KP_STREAK_NEED ? 3 : 2;
+  } else {
+    m.fail = (Number(m.fail) || 0) + 1;
+    m.streak = 0;
+    m.level = 1;
+  }
+
+  m.lastAt = now;
+  m.log.push({ at: now, kind: kind, src: src || '' });
+  if (m.log.length > 50) m.log = m.log.slice(m.log.length - 50);
+
+  state.knowledge[id] = m;
+  saveState();
+  return { level: m.level, dup: false };
+}
+
 function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
   const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, kpAgoText(m)].filter(Boolean).join(' · ');
   const tag = kpIsDue(m) ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
+  // 孩子视图不给点，家长才有这两个按钮：一键记通过 / 卡住
+  const acts = isKid() ? '' :
+    '<span class="kp-acts">' +
+      '<button class="kp-act pass" type="button" data-kp-pass="' + esc(p.id) + '" title="' + esc(T.kpPassTip) + '">' + esc(T.kpPass) + '</button>' +
+      '<button class="kp-act fail" type="button" data-kp-fail="' + esc(p.id) + '" title="' + esc(T.kpFailTip) + '">' + esc(T.kpFail) + '</button>' +
+    '</span>';
+
   return '<div class="kp-row" data-kp="' + esc(p.id) + '">' +
     '<span class="kp-dot l' + lv + '" aria-hidden="true"></span>' +
     '<span class="kp-main">' +
@@ -5230,6 +5314,7 @@ function kpRowHtml(p) {
       '<span class="kp-meta">' + esc(meta) + '</span>' +
     '</span>' +
     tag +
+    acts +
   '</div>';
 }
 
@@ -5287,6 +5372,7 @@ function renderKp() {
 
 function initKp() {
   const box = document.getElementById('kpSubs');
+  const groups = document.getElementById('kpGroups');
   const refresh = document.getElementById('kpRefresh');
   if (box) {
     box.addEventListener('click', function (e) {
@@ -5298,6 +5384,24 @@ function initKp() {
       renderKp();
     });
   }
+
+  // 记一次通过 / 卡住：只改掌握度，不写学习记录
+  if (groups) {
+    groups.addEventListener('click', function (e) {
+      const pass = e.target.closest('[data-kp-pass]');
+      const fail = e.target.closest('[data-kp-fail]');
+      if (!pass && !fail) return;
+      if (isKid()) { toast(T.modeLocked); return; }
+
+      const id = (pass || fail).dataset[pass ? 'kpPass' : 'kpFail'];
+      const res = kpMark(id, pass ? 'pass' : 'fail', pass ? T.kpPassDone : T.kpFailDone);
+      if (!res) return;
+
+      renderKp();
+      if (res.dup) toast(T.kpDupToday);
+    });
+  }
+
   if (refresh) refresh.addEventListener('click', renderKp);
 }
 
