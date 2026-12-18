@@ -3836,6 +3836,9 @@
 
       <div class="stats" id="stats"></div>
 
+      <!-- 学习那一块：先看总账和分科，再看时间轴怎么铺 -->
+      <ul class="rec-list" id="studyList"></ul>
+
       <!-- 一天的时间轴：一眼看出什么时候在学、什么时候断了；点色块看那一刻在干什么 -->
       <div class="tl-wrap" id="tlWrap" hidden>
         <div class="tl-head">
@@ -7091,11 +7094,13 @@ function buildStudyGroup(list) {
 
 function renderList() {
   const ul = document.getElementById('recList');
+  const sl = document.getElementById('studyList');
   const empty = document.getElementById('emptyTip');
   const list = recordsOfDay(dayPick).slice().sort(function (a, b) { return b.start - a.start; });
   const focus = tlFocusOf();
 
   ul.innerHTML = '';
+  if (sl) sl.innerHTML = '';
   empty.style.display = list.length ? 'none' : 'block';
 
   const study = list.filter(function (r) { return r.key === 'study'; });
@@ -7107,7 +7112,7 @@ function renderList() {
     return showAll || r.key === focus;
   });
 
-  if (study.length) ul.appendChild(buildStudyGroup(study));
+  if (study.length && sl) sl.appendChild(buildStudyGroup(study));
   others.forEach(function (r) { ul.appendChild(buildRecRow(r)); });
 }
 
@@ -7220,7 +7225,8 @@ function initRecDialog() {
   document.getElementById('recDel').addEventListener('click', deleteRecEdit);
   document.getElementById('recCancel').addEventListener('click', closeRecDialog);
 
-  document.getElementById('recList').addEventListener('click', function (e) {
+  // 学习那块在时间轴上面，普通记录在下面，两处都要能点开
+  const onRecClick = function (e) {
     const seg = e.target.closest('[data-rec]');
     if (seg) { openRecDialog(Number(seg.dataset.rec)); return; }
 
@@ -7228,6 +7234,11 @@ function initRecDialog() {
       studyOpenSegs = !studyOpenSegs;
       renderList();
     }
+  };
+
+  ['studyList', 'recList'].forEach(function (id) {
+    const box = document.getElementById(id);
+    if (box) box.addEventListener('click', onRecClick);
   });
 }
 
