@@ -3345,6 +3345,40 @@
     background: linear-gradient(90deg, #fff8ec, rgba(255, 248, 236, 0));
   }
 
+  /* 记错了哪儿：句子做成小 chip，点一下就标上 */
+  .kp-miss-block { margin-top: 15px; }
+
+  .kp-miss-label {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+
+  .kp-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+
+  .kp-chip {
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--ink);
+    background: #f6f1fd;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .kp-chip.on {
+    color: #a3448c;
+    background: #ffe9f6;
+    border-color: #ffb8e2;
+    font-weight: 600;
+  }
+
+  .kp-miss-none { font-size: 11.5px; color: var(--sub); }
+
   /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
   .kp-acts {
     flex: none;
@@ -3867,6 +3901,27 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="importNo" type="button" data-s="text.noteCancel"></button>
       <button class="btn-ok" id="importYes" type="button" data-s="text.importMerge"></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 知识点：记错了哪儿（错半句 + 错字，都可空着直接记） ===== -->
+<div class="dialog" id="kpMissDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.kpMissTitle">
+  <div class="dialog-card">
+    <span class="dialog-title" data-s="text.kpMissTitle"></span>
+    <span class="dialog-tip" id="kpMissName"></span>
+    <div class="kp-miss-block">
+      <span class="kp-miss-label" data-s="text.kpMissSeg"></span>
+      <div class="kp-chips" id="kpMissSegs"></div>
+    </div>
+    <div class="kp-miss-block">
+      <span class="kp-miss-label" data-s="text.kpMissChar"></span>
+      <input class="rec-input" id="kpMissChars" type="text" autocomplete="off"
+             data-s-attr="placeholder" data-s="text.kpMissCharPh" />
+    </div>
+    <div class="dialog-actions">
+      <button class="btn-skip" id="kpMissNo" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-ok" id="kpMissYes" type="button" data-s="text.kpMissOk"></button>
     </div>
   </div>
 </div>
@@ -5468,7 +5523,7 @@ function kpLastPassDay(m) {
   return null;
 }
 
-function kpMark(id, kind, src) {
+function kpMark(id, kind, src, extra) {
   const p = kpById(id);
   if (!p) return null;
 
@@ -5479,6 +5534,8 @@ function kpMark(id, kind, src) {
   const now = Date.now();
   const today = todayKey();
   const lastPass = kpLastPassDay(m);
+  const segs = (extra && extra.segs) || [];
+  const chars = (extra && extra.chars) || [];
 
   if (kind === 'pass') {
     if (lastPass === today) return { level: m.level, dup: true };   // 同日去重
@@ -5489,11 +5546,23 @@ function kpMark(id, kind, src) {
     m.fail = (Number(m.fail) || 0) + 1;
     m.streak = 0;
     m.level = 1;
+    // 错在哪儿的累计账：同一句、同一个字错几次，复习时就先看这几处
+    if (chars.length) {
+      if (!m.chars || typeof m.chars !== 'object') m.chars = {};
+      chars.forEach(function (c) { m.chars[c] = (Number(m.chars[c]) || 0) + 1; });
+    }
+    if (segs.length) {
+      if (!m.segs || typeof m.segs !== 'object') m.segs = {};
+      segs.forEach(function (s) { m.segs[s] = (Number(m.segs[s]) || 0) + 1; });
+    }
   }
 
   m.lastAt = now;
   m.nextAt = kpDayStart(now) + kpGapDays(m) * 86400000;
-  m.log.push({ at: now, kind: kind, src: src || '' });
+  const entry = { at: now, kind: kind, src: src || '' };
+  if (segs.length) entry.segs = segs;
+  if (chars.length) entry.chars = chars;
+  m.log.push(entry);
   if (m.log.length > 50) m.log = m.log.slice(m.log.length - 50);
 
   state.knowledge[id] = m;
@@ -5509,11 +5578,49 @@ function kpPlanText(m) {
   return T.kpNextIn.replace('{n}', d);
 }
 
+/* 常错的地方：优先说具体的字，没记字就说错得最多的那半句 */
+function kpWrongText(m) {
+  if (!m) return '';
+  if (m.chars && Object.keys(m.chars).length) {
+    const chars = Object.keys(m.chars).sort(function (a, b) { return m.chars[b] - m.chars[a]; }).slice(0, 3);
+    return T.kpWrongChars.replace('{x}', chars.join('、'));
+  }
+  if (m.segs && Object.keys(m.segs).length) {
+    const segs = Object.keys(m.segs).sort(function (a, b) { return m.segs[b] - m.segs[a]; }).slice(0, 2);
+    return T.kpWrongSegs.replace('{x}', segs.join('、'));
+  }
+  return '';
+}
+
+/* 拆成可点的句子：先把名字里的出处括号去掉，有标点的按半句断；
+ * 名字只是「背诵《山行》」这种没有句子的，就从 keys 里挑长句 */
+function kpSegs(p) {
+  const segs = [];
+  const push = function (s) {
+    s = String(s || '').trim();
+    if (s.length > 1 && segs.indexOf(s) < 0) segs.push(s);
+  };
+  const bare = String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+
+  if (/[，；。？！]/.test(bare)) {
+    bare.split(/[，；。？！]/).forEach(push);
+  } else {
+    (p.keys || []).forEach(function (k) {
+      if (String(k).length >= 5) String(k).split(/[，；。？！]/).forEach(push);
+    });
+    if (segs.length < 2) (p.keys || []).forEach(function (k) {
+      if (String(k).length >= 3) push(k);
+    });
+  }
+  if (!segs.length) push(bare);
+  return segs.slice(0, 8);
+}
+
 function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
   const last = m && m.lastAt ? T.kpLast.replace('{x}', kpAgoText(m)) : T.kpNever;
-  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, last, kpPlanText(m)].filter(Boolean).join(' · ');
+  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, last, kpPlanText(m), kpWrongText(m)].filter(Boolean).join(' · ');
   const due = kpIsDue(m);
   const tag = due ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
   // 孩子视图不给点，家长才有这两个按钮：一键记通过 / 卡住
@@ -5614,7 +5721,8 @@ function initKp() {
       if (isKid()) { toast(T.modeLocked); return; }
 
       const id = (pass || fail).dataset[pass ? 'kpPass' : 'kpFail'];
-      const res = kpMark(id, pass ? 'pass' : 'fail', pass ? T.kpPassDone : T.kpFailDone);
+      if (fail) { openKpMiss(id); return; }   // 卡住先问一句错在哪儿，再记
+      const res = kpMark(id, 'pass', T.kpPassDone);
       if (!res) return;
 
       renderKp();
@@ -5623,6 +5731,64 @@ function initKp() {
   }
 
   if (refresh) refresh.addEventListener('click', renderKp);
+}
+
+/* ===== 记错了哪儿：错半句 + 错字，两个都是可选 ===== */
+let kpMissId = '';
+
+function openKpMiss(id) {
+  const p = kpById(id);
+  const dl = document.getElementById('kpMissDialog');
+  const segBox = document.getElementById('kpMissSegs');
+  if (!p || !dl || !segBox) return;
+  kpMissId = id;
+  const nm = document.getElementById('kpMissName');
+  const inp = document.getElementById('kpMissChars');
+  if (nm) nm.textContent = p.name;
+  if (inp) inp.value = '';
+  segBox.innerHTML = kpSegs(p).map(function (s) {
+    return '<button class="kp-chip" type="button" data-seg="' + esc(s) + '">' + esc(s) + '</button>';
+  }).join('') || '<span class="kp-miss-none">' + esc(T.kpMissNone) + '</span>';
+  dl.classList.add('open');
+}
+
+function closeKpMiss() {
+  const dl = document.getElementById('kpMissDialog');
+  if (dl) dl.classList.remove('open');
+  kpMissId = '';
+}
+
+function initKpMiss() {
+  const dl = document.getElementById('kpMissDialog');
+  const segBox = document.getElementById('kpMissSegs');
+  const no = document.getElementById('kpMissNo');
+  const yes = document.getElementById('kpMissYes');
+  if (!dl) return;
+
+  if (segBox) {
+    segBox.addEventListener('click', function (e) {
+      const chip = e.target.closest('.kp-chip');
+      if (!chip) return;
+      chip.classList.toggle('on');
+    });
+  }
+  if (no) no.addEventListener('click', closeKpMiss);
+  if (dl) dl.addEventListener('click', function (e) { if (e.target === dl) closeKpMiss(); });
+
+  if (yes) {
+    yes.addEventListener('click', function () {
+      const id = kpMissId;
+      if (!id) { closeKpMiss(); return; }
+      const segs = segBox ? [].map.call(segBox.querySelectorAll('.kp-chip.on'), function (b) { return b.dataset.seg; }) : [];
+      const raw = (document.getElementById('kpMissChars') || {}).value || '';
+      const chars = raw.split(/[\s,，、;；]+/).map(function (s) { return s.trim(); }).filter(function (s) { return s; }).slice(0, 8);
+      closeKpMiss();
+      const res = kpMark(id, 'fail', T.kpFailDone, { segs: segs, chars: chars });
+      if (!res) return;
+      renderKp();
+      toast(segs.length || chars.length ? T.kpMissSaved : T.kpFailDone);
+    });
+  }
 }
 
 /* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
@@ -11087,6 +11253,7 @@ function init() {
   });
 
   initKp();
+  initKpMiss();
 }
 
 init();
