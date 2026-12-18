@@ -7471,8 +7471,13 @@ function pauseStudy(reason) {
   const extra = { sess: f.sess, habits: f.habits, part: safeNum(f.part, 1) };
   if (reason === 'toilet') extra.interrupted = true;
 
-  pushRecord('study', f.start, Date.now(), f.name, extra);
-  state.paused = { name: f.name, sess: f.sess, est: f.est };
+  const end = Date.now();
+  pushRecord('study', f.start, end, f.name, extra);
+
+  // 回来接着写，剩下的时间要把刚才用掉的扣掉，不能又从头算一遍
+  const est = safeNum(f.est, 0);
+  const left = est > 0 ? Math.max(0, est - (end - f.start) / 60000) : 0;
+  state.paused = { name: f.name, sess: f.sess, est: est, left: left };
   state.focus = null;
   saveState();
 }
@@ -8272,7 +8277,7 @@ function stopRunning(silent) {
 
   // 刚才那趟是「上厕所打断学习」：回来自动接着学同一段
   if (ended.key === TOILET_KEY && state.paused) {
-    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {}, est: state.paused.est, estHit: false, part: 1 };
+    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {}, est: typeof state.paused.left === 'number' ? state.paused.left : state.paused.est, estHit: false, part: 1 };
     state.paused = null;
     saveState();
     toast(T.toastBackToStudy);
@@ -8992,8 +8997,9 @@ function studyChip(working) {
   }
 
   if (state.paused) {
-    const est = safeNum(state.paused.est, 0);
-    return est > 0 ? { n: est, left: false } : null;
+    const p = state.paused;
+    const left = typeof p.left === 'number' ? Math.ceil(p.left) : safeNum(p.est, 0);
+    return left > 0 ? { n: left, left: true } : null;
   }
 
   const d = safeNum(estDraft, 0);
@@ -9118,7 +9124,7 @@ function resumeStudy() {
 
   state.focus = {
     phase: 'work', start: Date.now(), name: p.name, sess: p.sess,
-    habits: {}, est: p.est || 0, estHit: false, part: 1
+    habits: {}, est: typeof p.left === 'number' ? p.left : (p.est || 0), estHit: false, part: 1
   };
   state.paused = null;
   setHwStatus(p.name, 'doing');
