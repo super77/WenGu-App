@@ -1438,6 +1438,75 @@
   .deduct-row .deduct-pts { flex: 0 0 84px; margin-top: 0; }
 
   /* ===== 今日汇总卡片：把当天关键数字摊开看 ===== */
+  /* 一天的时间轴：色块就是一段记录，横着看一天怎么排的 */
+  .tl-wrap {
+    margin: 10px 0 4px;
+    padding: 12px 12px 10px;
+    border-radius: 14px;
+    background: #fbf9ff;
+    border: 1px solid #f2ecfb;
+  }
+
+  .tl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .tl-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .tl-legend {
+    display: flex;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--sub);
+  }
+
+  .tl-legend i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 3px;
+  }
+
+  .tl {
+    position: relative;
+    height: 32px;
+    border-radius: 9px;
+    background: #f3eefb;
+    overflow: hidden;
+  }
+
+  .tl-seg {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 3px;
+    border-radius: 4px;
+  }
+
+  .tl-axis {
+    position: relative;
+    height: 16px;
+    margin-top: 3px;
+    font-size: 10px;
+    color: var(--sub);
+  }
+
+  .tl-tick {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
   .stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3699,6 +3768,16 @@
       </div>
 
       <div class="stats" id="stats"></div>
+
+      <!-- 一天的时间轴：一眼看出什么时候在学、什么时候断了 -->
+      <div class="tl-wrap" id="tlWrap" hidden>
+        <div class="tl-head">
+          <span class="tl-title" data-s="text.tlTitle"></span>
+          <span class="tl-legend" id="tlLegend"></span>
+        </div>
+        <div class="tl" id="tlBar"></div>
+        <div class="tl-axis" id="tlAxis"></div>
+      </div>
 
       <ul class="rec-list" id="recList"></ul>
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
@@ -10276,6 +10355,76 @@ function renderStats() {
       '<span class="stat-value">' + esc(c.value) + '</span>' +
     '</div>';
   }).join('');
+
+  renderTimeline();
+}
+
+/* 时间轴：把当天的记录按时间铺在一条横杠上，色块 = 一段，图例 = 各活动 */
+function renderTimeline() {
+  const wrap = document.getElementById('tlWrap');
+  const bar = document.getElementById('tlBar');
+  const axis = document.getElementById('tlAxis');
+  const legend = document.getElementById('tlLegend');
+  if (!wrap || !bar || !axis || !legend) return;
+
+  const list = recordsOfDay(dayPick);
+  if (!list.length) { wrap.hidden = true; bar.innerHTML = ''; axis.innerHTML = ''; legend.innerHTML = ''; return; }
+  wrap.hidden = false;
+
+  // 轴范围：当天最早一段到最晚一段，整点向外取整，至少撑开 2 小时
+  let a = list[0].start;
+  let b = list[0].end || list[0].start;
+  list.forEach(function (r) { if (r.start < a) a = r.start; if (r.end > b) b = r.end; });
+  const h0 = new Date(a); h0.setMinutes(0, 0, 0);
+  let t0 = h0.getTime();
+  const h1 = new Date(b); h1.setMinutes(0, 0, 0);
+  let t1 = h1.getTime() + 3600000;
+  if (t1 - t0 < 7200000) { t1 = t0 + 7200000; }
+  const span = t1 - t0;
+
+  const pct = function (v) { return Math.max(0, Math.min(100, (v - t0) / span * 100)); };
+
+  // 色块：按活动色，学习块用渐变紫粉，和日报一致
+  const segs = list.map(function (r) {
+    const meta = ALL[r.key] || null;
+    const color = meta ? meta.main : CFG.palette.fallback;
+    const left = pct(r.start);
+    const right = pct(r.end > r.start ? r.end : r.start + 1000);
+    const w = Math.max(0.5, right - left);
+    const label = (meta ? meta.label : r.key) + (r.name ? '·' + r.name : '');
+    const tip = label + ' ' + fmtHM(r.start) + '–' + fmtHM(r.end) + ' ' + fmtDur(r.seconds);
+    return '<span class="tl-seg" style="left:' + left.toFixed(2) + '%;width:' + w.toFixed(2) + '%;background:' + color + '" title="' + esc(tip) + '"></span>';
+  });
+  bar.innerHTML = segs.join('');
+
+  // 刻度：跨度大就每 2 小时一格，小就每小时
+  const stepH = span > 6 * 3600000 ? 2 : 1;
+  const ticks = [];
+  const d = new Date(t0);
+  while (d.getTime() <= t1) {
+    const hh = d.getHours();
+    if (hh % stepH === 0) {
+      const p = pct(d.getTime());
+      if (p >= 0 && p <= 100) ticks.push('<span class="tl-tick" style="left:' + p.toFixed(2) + '%">' + (hh < 10 ? '0' + hh : hh) + '</span>');
+    }
+    d.setHours(d.getHours() + 1);
+  }
+  axis.innerHTML = ticks.join('');
+
+  // 图例：当天出现过的活动，按时长从多到少取前 4 个
+  const acc = {};
+  list.forEach(function (r) {
+    const meta = ALL[r.key] || null;
+    const k = r.key;
+    if (!acc[k]) acc[k] = { label: meta ? meta.label : k, color: meta ? meta.main : CFG.palette.fallback, sec: 0 };
+    acc[k].sec += r.seconds;
+  });
+  legend.innerHTML = Object.keys(acc).map(function (k) { return acc[k]; })
+    .sort(function (x, y) { return y.sec - x.sec; })
+    .slice(0, 4)
+    .map(function (x) {
+      return '<span><i style="background:' + x.color + '"></i>' + esc(x.label) + ' ' + esc(fmtDur(x.sec)) + '</span>';
+    }).join('');
 }
 
 /* 把今天的记录按「活动 / 学习名称」合并成条目，再从长到短排 */
