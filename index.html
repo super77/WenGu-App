@@ -3339,6 +3339,12 @@
     background: #fff4e0;
   }
 
+  /* 今天该复习的那几条：淡淡底色，扫一眼就知道先看哪 */
+  .kp-row.due {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #fff8ec, rgba(255, 248, 236, 0));
+  }
+
   /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
   .kp-acts {
     flex: none;
@@ -5495,11 +5501,21 @@ function kpMark(id, kind, src) {
   return { level: m.level, dup: false };
 }
 
+/* 下一次复习的说法：「今天要看」或「N 天后看」 */
+function kpPlanText(m) {
+  if (!m || !m.nextAt) return '';
+  const d = kpDueInDays(m);
+  if (d <= 0) return T.kpDueToday;
+  return T.kpNextIn.replace('{n}', d);
+}
+
 function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
-  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, kpAgoText(m)].filter(Boolean).join(' · ');
-  const tag = kpIsDue(m) ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
+  const last = m && m.lastAt ? T.kpLast.replace('{x}', kpAgoText(m)) : T.kpNever;
+  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, last, kpPlanText(m)].filter(Boolean).join(' · ');
+  const due = kpIsDue(m);
+  const tag = due ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
   // 孩子视图不给点，家长才有这两个按钮：一键记通过 / 卡住
   const acts = isKid() ? '' :
     '<span class="kp-acts">' +
@@ -5507,7 +5523,7 @@ function kpRowHtml(p) {
       '<button class="kp-act fail" type="button" data-kp-fail="' + esc(p.id) + '" title="' + esc(T.kpFailTip) + '">' + esc(T.kpFail) + '</button>' +
     '</span>';
 
-  return '<div class="kp-row" data-kp="' + esc(p.id) + '">' +
+  return '<div class="kp-row' + (due ? ' due' : '') + '" data-kp="' + esc(p.id) + '">' +
     '<span class="kp-dot l' + lv + '" aria-hidden="true"></span>' +
     '<span class="kp-main">' +
       '<span class="kp-name">' + esc(p.name) + '</span>' +
@@ -5546,7 +5562,9 @@ function renderKp() {
   empty.hidden = true;
 
   const doneAll = list.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
-  digest.textContent = T.kpDigest.replace('{ok}', doneAll).replace('{all}', list.length);
+  const dueAll = list.filter(function (p) { return kpIsDue(kpMastery(p.id)); }).length;
+  digest.textContent = T.kpDigest.replace('{ok}', doneAll).replace('{all}', list.length) +
+    (dueAll ? ' · ' + T.kpDigestDue.replace('{n}', dueAll) : '');
 
   const bucket = {};
   list.forEach(function (p) {
@@ -5555,9 +5573,11 @@ function renderKp() {
   });
 
   groups.innerHTML = KP_GROUPS.filter(function (g) { return bucket[g.key]; }).map(function (g) {
-    // 组内按掌握度从低到高，同一档按单元顺序：不会的永远排在前面
+    // 组内排序：今天到期的顶到最前（复习优先），再按掌握度从低到高、单元顺序
     const rows = bucket[g.key].slice().sort(function (a, b) {
-      return kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo;
+      const da = kpIsDue(kpMastery(a.id)) ? 0 : 1;
+      const db = kpIsDue(kpMastery(b.id)) ? 0 : 1;
+      return da - db || kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo;
     });
     const done = rows.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
     return '<div class="kp-group">' +
