@@ -5698,6 +5698,31 @@ function kpLastPassDay(m) {
   return null;
 }
 
+/* 连过 3 次才算真记住：自动记一条奖励，进日报的「奖励与惩罚」栏
+ * 同一条知识点一天只记一次，靠 streak 恰好等于 3 来卡，不会刷屏
+ */
+function kpRewardNote(p, m) {
+  if (!Array.isArray(state.notes)) state.notes = [];
+  const k = todayKey();
+  const hit = state.notes.some(function (n) {
+    return n && n.type === 'reward' && n.srcKp === p.id && dayKey(n.at) === k;
+  });
+  if (hit) return false;
+
+  const short = String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/^背诵/, '').trim();
+  state.notes.push({
+    id: Date.now(),
+    type: 'reward',
+    name: T.kpRewardName.replace('{x}', short.length > 18 ? short.slice(0, 18) + '…' : short),
+    extra: T.kpRewardExtra.replace('{n}', Number(m.pass) || 3),
+    memo: '',
+    at: Date.now(),
+    kind: 'good',
+    srcKp: p.id
+  });
+  return true;
+}
+
 function kpMark(id, kind, src, extra) {
   const p = kpById(id);
   if (!p) return null;
@@ -5711,12 +5736,14 @@ function kpMark(id, kind, src, extra) {
   const lastPass = kpLastPassDay(m);
   const segs = (extra && extra.segs) || [];
   const chars = (extra && extra.chars) || [];
+  let rewarded = false;
 
   if (kind === 'pass') {
     if (lastPass === today) return { level: m.level, dup: true };   // 同日去重
     m.pass = (Number(m.pass) || 0) + 1;
     m.streak = Math.max(1, (Number(m.streak) || 0) + 1);
     m.level = m.streak >= KP_STREAK_NEED ? 3 : 2;
+    if (m.streak === KP_STREAK_NEED + 1) rewarded = kpRewardNote(p, m);
   } else {
     m.fail = (Number(m.fail) || 0) + 1;
     m.streak = 0;
@@ -5742,7 +5769,7 @@ function kpMark(id, kind, src, extra) {
 
   state.knowledge[id] = m;
   saveState();
-  return { level: m.level, dup: false };
+  return { level: m.level, dup: false, rewarded: rewarded };
 }
 
 /* 下一次复习的说法：「今天要看」或「N 天后看」 */
@@ -5977,6 +6004,7 @@ function initKp() {
 
     renderKp();
     if (res.dup) toast(T.kpDupToday);
+    else if (res.rewarded) toast(T.kpRewardToast);
   };
   if (groups) groups.addEventListener('click', actsClick);
   const todayBox = document.getElementById('kpTodayList');
@@ -6134,7 +6162,8 @@ function kpSpeakNext(kind) {
   if (!p) { kpSpeakClose(); return; }
   if (kind === 'pass') {
     kpSpeakOk += 1;
-    kpMark(p.id, 'pass', T.kpPassDone);
+    const r = kpMark(p.id, 'pass', T.kpPassDone);
+    if (r && r.rewarded) speak(T.kpRewardSpeak);   // 连过三次，当场报一句
   } else {
     kpMark(p.id, 'fail', T.kpFailDone);
   }
