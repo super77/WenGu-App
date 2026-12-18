@@ -171,7 +171,7 @@ const patIds = new Set(patterns.map(function (p) { return p.id; }));
 const kpIds = new Set();
 const KNOWN_TYPES = [
   // 语文
-  '古诗', '日积月累', '课文', '字词', '阅读', '习作',
+  '古诗', '名言', '日积月累', '课文', '字词', '阅读', '习作',
   // 数学
   '数与运算', '测量', '图形与几何', '统计与概率',
   // 英语
