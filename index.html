@@ -1049,6 +1049,17 @@
 
   .note-link.on { color: #15803d; }
 
+  /* 奖励与犯错：一条一个小胶囊，点一下反过来 */
+  .note-link.reward-good,
+  .note-link.reward-bad {
+    padding: 1px 8px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 1px solid currentColor;
+  }
+  .note-link.reward-good { color: #15803d; }
+  .note-link.reward-bad { color: #d94a4a; }
+
   /* 在校四块：上课 / 自习课 / 午休 / 课后辅导 */
   .slots .slot { margin-top: 14px; }
   .slots .slot:first-child { margin-top: 4px; }
@@ -3149,10 +3160,10 @@
       </form>
 
       <div class="sec-head">
-        <span class="sec-title" data-s="text.todayStudy"></span>
-        <button class="sec-add" type="button" data-note="study" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
+        <span class="sec-title" data-s="text.rewardSec"></span>
+        <button class="sec-add" type="button" data-note="reward" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
       </div>
-      <ul class="note-list" id="studyNoteList"></ul>
+      <ul class="note-list" id="rewardList"></ul>
 
       <div class="sec-head">
         <span class="sec-title" data-s="text.todayExams"></span>
@@ -7415,7 +7426,7 @@ function initStudyForm() {
 
 /* ===================== 今日 tab：在校学习内容 + 考试 + 练习册和卷子 ===================== */
 const NOTE_SECTIONS = {
-  study: { list: 'studyNoteList', nameKey: 'studyName', extraKey: 'studyExtra', tipKey: 'studyTip' },
+  reward: { list: 'rewardList', nameKey: 'rewardName', extraKey: 'rewardExtra', tipKey: 'rewardTip' },
   exam: { list: 'examList', nameKey: 'examName', extraKey: 'examExtra', tipKey: 'examTip' },
   paper: { list: 'paperList', nameKey: 'paperName', extraKey: 'paperExtra', tipKey: 'paperTip' }
 };
@@ -7481,6 +7492,13 @@ function renderNoteList(type) {
     if (type === 'paper') {
       deduct = '<button class="note-link' + (n.fixed ? ' on' : '') + '" type="button" data-fixed="' + n.id + '">' +
         esc(n.fixed ? T.paperFixed : T.paperTodo) + '</button>';
+    }
+
+    // 奖励与犯错：点一下切换「奖励 / 犯错」
+    if (type === 'reward') {
+      const good = n.kind !== 'bad';
+      deduct = '<button class="note-link reward-' + (good ? 'good' : 'bad') + '" type="button" data-kind="' + n.id + '">' +
+        esc(good ? T.rewardGood : T.rewardBad) + '</button>';
     }
 
     return '<li class="note"><div class="note-row">' +
@@ -7962,7 +7980,7 @@ function initDeduct() {
     if (btn) deleteDeduct(Number(btn.dataset.deductDel));
   });
 
-  ['examList', 'studyNoteList', 'paperList'].forEach(function (id) {
+  ['examList', 'rewardList', 'paperList'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) {
       const btn = e.target.closest('[data-deduct]');
       if (btn) openDeductDialog(Number(btn.dataset.deduct));
@@ -8388,7 +8406,7 @@ function renderToday() {
   renderSchool();
   renderHomework();
   renderMistakes();
-  renderNoteList('study');
+  renderNoteList('reward');
   renderNoteList('exam');
   renderNoteList('paper');
   renderHwTip();
@@ -8460,14 +8478,16 @@ function saveNote() {
     return;
   }
 
-  state.notes.push({
+  const note = {
     id: Date.now(),
     type: type,
     name: name,
     extra: document.getElementById('noteExtra').value.trim(),
     memo: document.getElementById('noteMemo').value.trim(),
     at: Date.now()
-  });
+  };
+  if (type === 'reward') note.kind = 'good';
+  state.notes.push(note);
 
   saveState();
   closeNoteForm();
@@ -8487,7 +8507,7 @@ function initToday() {
   });
   document.getElementById('noteCancel').addEventListener('click', closeNoteForm);
 
-  ['studyNoteList', 'examList', 'paperList'].forEach(function (id) {
+  ['rewardList', 'examList', 'paperList'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) {
       // 试卷：点一下切换「已订正 / 没订正」
       const fx = e.target.closest('[data-fixed]');
@@ -8495,6 +8515,17 @@ function initToday() {
         if (isKid()) { toast(T.modeLocked); return; }
         const nid = Number(fx.getAttribute('data-fixed'));
         state.notes.forEach(function (n) { if (n.id === nid) n.fixed = !n.fixed; });
+        saveState();
+        renderToday();
+        return;
+      }
+
+      // 奖励与犯错：点一下切换「奖励 / 犯错」
+      const kd = e.target.closest('[data-kind]');
+      if (kd) {
+        if (isKid()) { toast(T.modeLocked); return; }
+        const kid = Number(kd.getAttribute('data-kind'));
+        state.notes.forEach(function (n) { if (n.id === kid) n.kind = n.kind === 'bad' ? 'good' : 'bad'; });
         saveState();
         renderToday();
         return;
