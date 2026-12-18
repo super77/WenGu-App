@@ -169,7 +169,14 @@ if (points.length < 10) fail('知识点只有 ' + points.length + ' 条，首批
 
 const patIds = new Set(patterns.map(function (p) { return p.id; }));
 const kpIds = new Set();
-const KNOWN_TYPES = ['古诗', '日积月累', '课文', '字词', '阅读', '习作'];
+const KNOWN_TYPES = [
+  // 语文
+  '古诗', '日积月累', '课文', '字词', '阅读', '习作',
+  // 数学
+  '数与运算', '测量', '图形与几何', '统计与概率',
+  // 英语
+  '单词', '句型', '语音'
+];
 
 points.forEach(function (p, idx) {
   const tag = p.id || ('points[' + idx + ']');
