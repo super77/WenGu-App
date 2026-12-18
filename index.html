@@ -7699,7 +7699,7 @@ function calSettings() {
   const mine = (state.calendar && typeof state.calendar === 'object') ? state.calendar : {};
   return {
     firstYear: safeNum(mine.firstYear, base.firstYear),
-    grades: safeNum(mine.grades, base.grades),
+    grades: safeNum(mine.grades, safeNum(base.grades, 6)),
     cols: safeNum(mine.cols, base.cols),
     maxMonthCells: safeNum(mine.maxMonthCells, base.maxMonthCells),
     cellSize: safeNum(mine.cellSize, base.cellSize),
