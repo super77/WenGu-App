@@ -4960,21 +4960,30 @@ function renderParts(rounds) {
 }
 
 /* 当前状态区：一层是学习整体（第几次、这一轮多久、今日学习），二层是在学哪一项 */
-/* 今天休息了多少：自动休息（停下学习）＋手动「休整」，正在休息的这趟也算 */
+/* 今天休息了多少：除了学习，其余时间都算休息——做事、休息、发呆、什么都没干都算
+   算法：从今天第一件事发生到现在，减掉学习的那部分 */
 function restSecToday(now) {
   const at = now || Date.now();
   const list = todayRecords();
-  let sec = sumBy(list, 'break') + sumBy(list, 'rest');
+
+  let first = 0;
+  let study = 0;
+
+  list.forEach(function (r) {
+    if (!first || r.start < first) first = r.start;
+    if (r.key === 'study') study += r.seconds;
+  });
 
   const f = state.focus;
-  if (f && f.phase === 'break') {
-    const cap = safeNum(CFG.timing.restMaxMin, 30) * 60000;
-    sec += Math.min(cap, Math.max(0, at - f.start)) / 1000;
+  if (f) {
+    if (!first || f.start < first) first = f.start;
+    if (f.phase === 'work') study += Math.max(0, (at - f.start) / 1000);
   }
-  if (state.running && state.running.key === 'rest') {
-    sec += Math.max(0, at - state.running.start) / 1000;
-  }
-  return sec;
+  if (state.running && (!first || state.running.start < first)) first = state.running.start;
+
+  if (!first) return 0;
+  const span = Math.max(0, (at - first) / 1000);
+  return Math.max(0, span - study);
 }
 
 function renderCurStatus(rounds, todaySec) {
