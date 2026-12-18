@@ -2998,6 +2998,121 @@
     cursor: pointer;
     text-decoration: underline;
   }
+
+  /* ===== 学习进度：科目切换 + 按知识点分组的清单 ===== */
+  .kp-subs {
+    display: flex;
+    gap: 8px;
+    margin: 2px 0 12px;
+  }
+
+  .kp-sub {
+    flex: 1;
+    padding: 9px 0;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--sub);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .kp-sub.on {
+    color: var(--accent-ink);
+    background: linear-gradient(140deg, var(--accent-tint), #fff);
+    border-color: var(--accent-tint);
+    font-weight: 700;
+  }
+
+  .kp-sub:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+
+  .kp-group { margin-top: 14px; }
+
+  .kp-group:first-child { margin-top: 0; }
+
+  .kp-group-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .kp-group-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .kp-group-count {
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .kp-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 2px;
+    border-top: 1px solid var(--line);
+  }
+
+  .kp-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #cfd4dc;
+  }
+
+  .kp-dot.l1 { background: #f0b429; }
+  .kp-dot.l2 { background: #4d9de0; }
+  .kp-dot.l3 { background: #15803d; }
+
+  .kp-main { flex: 1; min-width: 0; }
+
+  .kp-name {
+    display: block;
+    font-size: 13px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kp-meta {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--sub);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kp-tag {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    color: #a35b00;
+    background: #fff4e0;
+  }
+
+  .kp-empty {
+    display: block;
+    padding: 26px 0;
+    font-size: 13px;
+    color: var(--sub);
+    text-align: center;
+  }
+
+  /* hidden 必须压过上面的 display: block，否则空态会跟清单一起显示 */
+  .kp-empty[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -3251,6 +3366,25 @@
     </section>
   </div>
 
+  <!-- ===== 学习进度 tab：按知识点看掌握度，家长看，孩子不碰屏 ===== -->
+  <div class="page" id="pageKp" hidden>
+    <section class="records">
+      <div class="records-head">
+        <div class="records-title-box">
+          <span class="records-title" data-s="text.kpTitle"></span>
+          <span class="records-total" id="kpDigest"></span>
+        </div>
+        <button class="rec-btn" id="kpRefresh" type="button" data-s="text.kpRefresh"></button>
+      </div>
+
+      <div class="kp-subs" id="kpSubs" role="tablist"></div>
+
+      <div id="kpGroups"></div>
+
+      <span class="kp-empty" id="kpEmpty" data-s="text.kpEmpty" hidden></span>
+    </section>
+  </div>
+
   <!-- ===== 底部 tab 栏 ===== -->
   <!-- ===== 日历 tab：一至六年级的每个上学日，一格一天 ===== -->
   <div class="page" id="pageCal" hidden>
@@ -3293,6 +3427,10 @@
     <button class="tab" data-tab="cal" type="button" role="tab" aria-selected="false" aria-controls="pageCal">
       <span class="tab-ico" aria-hidden="true">🗓️</span>
       <span class="tab-label" data-s="text.tabCal"></span>
+    </button>
+    <button class="tab" data-tab="kp" type="button" role="tab" aria-selected="false" aria-controls="pageKp">
+      <span class="tab-ico" aria-hidden="true">📈</span>
+      <span class="tab-label" data-s="text.tabKp"></span>
     </button>
     <button class="tab" data-tab="wx" type="button" role="tab" aria-selected="false" aria-controls="pageWx">
       <span class="tab-ico" aria-hidden="true">🌡️</span>
@@ -3852,12 +3990,33 @@ function normalizeState(data) {
     mistakes: normalizeMistakes(safeGet(data, 'mistakes', [])),
     school: normalizeSchools(safeGet(data, 'school', [])),
     calendar: (safeGet(data, 'calendar', null) && typeof safeGet(data, 'calendar', null) === 'object') ? safeGet(data, 'calendar', null) : {},
+    knowledge: normalizeKnowledge(safeGet(data, 'knowledge', null)),
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
 }
 
+/* 知识点掌握度：{ kpId: { level, streak, lastAt, pass, fail, log[] } }，坏了就丢掉这一条 */
+function normalizeKnowledge(data) {
+  const out = {};
+  if (!data || typeof data !== 'object') return out;
+  Object.keys(data).forEach(function (id) {
+    const raw = data[id];
+    if (!raw || typeof raw !== 'object') return;
+    const level = Number(raw.level);
+    out[id] = {
+      level: isFinite(level) ? Math.max(0, Math.min(3, Math.round(level))) : 0,
+      streak: Math.max(0, Number(raw.streak) || 0),
+      lastAt: Number(raw.lastAt) || 0,
+      pass: Math.max(0, Number(raw.pass) || 0),
+      fail: Math.max(0, Number(raw.fail) || 0),
+      log: Array.isArray(raw.log) ? raw.log.slice(-50) : []
+    };
+  });
+  return out;
+}
+
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, view: 'kid' };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, knowledge: {}, view: 'kid' };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -4730,7 +4889,7 @@ function initWeatherPage() {
 }
 
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', wx: 'pageWx' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', kp: 'pageKp', wx: 'pageWx' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -4750,6 +4909,7 @@ function setTab(name) {
   // 切到记录页时按当前日期重刷一遍（在校页记的内容也要出现在这里）
   if (name === 'records') renderDayView();
   if (name === 'today') renderToday();
+  if (name === 'kp') renderKp();
 }
 
 function initTabs() {
@@ -4758,6 +4918,158 @@ function initTabs() {
   });
   const saved = localStorage.getItem(TAB_KEY);
   setTab(PAGES[saved] ? saved : 'home');
+}
+
+/* ===================== 学习进度：知识点清单 =====================
+ * 知识点库（window.WGK）随页面加密下发，用户手里的掌握度只存 state.knowledge。
+ * 这里只负责「看得见」：科目切换、按类型分组、色点与最近时间；
+ * 升降级的判定在 kpJudge() 里，见下面一节。
+ */
+const KP_SUBJECTS = [
+  { key: '语文', labelKey: 'kpSubChn' },
+  { key: '数学', labelKey: 'kpSubMath' },
+  { key: '英语', labelKey: 'kpSubEng' }
+];
+
+const KP_GROUPS = [
+  { key: '古诗', labelKey: 'kpGroupPoem' },
+  { key: '日积月累', labelKey: 'kpGroupDaily' },
+  { key: '其他', labelKey: 'kpGroupOther' }
+];
+
+let kpSubject = '语文';
+
+function kpAll() {
+  if (!KB || !Array.isArray(KB.points)) return [];
+  return KB.points;
+}
+
+function kpPoints() {
+  return kpAll().filter(function (p) { return p.subject === kpSubject; });
+}
+
+function kpGroupOf(p) {
+  if (p.type === '古诗') return '古诗';
+  if (p.type === '日积月累') return '日积月累';
+  return '其他';
+}
+
+function kpMastery(id) {
+  return (state.knowledge && state.knowledge[id]) || null;
+}
+
+function kpLevel(id) {
+  const m = kpMastery(id);
+  return m ? m.level : 0;
+}
+
+function kpLevelName(lv) {
+  return [T.kpLevel0, T.kpLevel1, T.kpLevel2, T.kpLevel3][lv] || T.kpLevel0;
+}
+
+/* 几天前：按自然日算，别用毫秒差（跨零点会多算一天） */
+function kpDaysAgo(ts) {
+  if (!ts) return -1;
+  const today = new Date(dayKey(Date.now()));
+  const then = new Date(dayKey(ts));
+  return Math.round((today - then) / 86400000);
+}
+
+function kpAgoText(m) {
+  if (!m || !m.lastAt) return T.kpNever;
+  const d = kpDaysAgo(m.lastAt);
+  if (d <= 0) return T.kpAgoToday;
+  if (d < 30) return T.kpAgoDays.replace('{n}', d);
+  return T.kpAgoLong;
+}
+
+/* 30 天没碰过的旧账：不降级，只提醒该复习了 */
+function kpIsDue(m) {
+  if (!m || !m.lastAt) return false;
+  return kpDaysAgo(m.lastAt) >= 30;
+}
+
+function kpRowHtml(p) {
+  const m = kpMastery(p.id);
+  const lv = m ? m.level : 0;
+  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, kpAgoText(m)].filter(Boolean).join(' · ');
+  const tag = kpIsDue(m) ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
+  return '<div class="kp-row" data-kp="' + esc(p.id) + '">' +
+    '<span class="kp-dot l' + lv + '" aria-hidden="true"></span>' +
+    '<span class="kp-main">' +
+      '<span class="kp-name">' + esc(p.name) + '</span>' +
+      '<span class="kp-meta">' + esc(meta) + '</span>' +
+    '</span>' +
+    tag +
+  '</div>';
+}
+
+function renderKp() {
+  const box = document.getElementById('kpSubs');
+  const groups = document.getElementById('kpGroups');
+  const empty = document.getElementById('kpEmpty');
+  const digest = document.getElementById('kpDigest');
+  if (!box || !groups || !empty || !digest) return;
+
+  const subsHtml = KP_SUBJECTS.map(function (s) {
+    const has = kpAll().some(function (p) { return p.subject === s.key; });
+    return '<button class="kp-sub' + (s.key === kpSubject ? ' on' : '') + '" type="button"' +
+      ' role="tab" aria-selected="' + (s.key === kpSubject ? 'true' : 'false') + '"' +
+      ' data-sub="' + esc(s.key) + '"' + (has ? '' : ' disabled') +
+      ' title="' + esc(has ? T[s.labelKey] : T.kpSubTodo.replace('{subject}', T[s.labelKey])) + '">' +
+      esc(T[s.labelKey]) + '</button>';
+  }).join('');
+  if (box.innerHTML !== subsHtml) box.innerHTML = subsHtml;
+
+  const list = kpPoints();
+  if (!list.length) {
+    groups.innerHTML = '';
+    empty.hidden = false;
+    empty.textContent = kpAll().length ? T.kpNoSub : T.kpEmpty;
+    digest.textContent = '';
+    return;
+  }
+  empty.hidden = true;
+
+  const doneAll = list.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
+  digest.textContent = T.kpDigest.replace('{ok}', doneAll).replace('{all}', list.length);
+
+  const bucket = {};
+  list.forEach(function (p) {
+    const g = kpGroupOf(p);
+    (bucket[g] = bucket[g] || []).push(p);
+  });
+
+  groups.innerHTML = KP_GROUPS.filter(function (g) { return bucket[g.key]; }).map(function (g) {
+    // 组内按掌握度从低到高，同一档按单元顺序：不会的永远排在前面
+    const rows = bucket[g.key].slice().sort(function (a, b) {
+      return kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo;
+    });
+    const done = rows.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
+    return '<div class="kp-group">' +
+      '<div class="kp-group-head">' +
+        '<span class="kp-group-name">' + esc(T[g.labelKey]) + '</span>' +
+        '<span class="kp-group-count">' + done + ' / ' + rows.length + '</span>' +
+      '</div>' +
+      rows.map(kpRowHtml).join('') +
+    '</div>';
+  }).join('');
+}
+
+function initKp() {
+  const box = document.getElementById('kpSubs');
+  const refresh = document.getElementById('kpRefresh');
+  if (box) {
+    box.addEventListener('click', function (e) {
+      const btn = e.target.closest('.kp-sub');
+      if (!btn || btn.disabled) return;
+      const sub = btn.dataset.sub;
+      if (!sub || sub === kpSubject) return;
+      kpSubject = sub;
+      renderKp();
+    });
+  }
+  if (refresh) refresh.addEventListener('click', renderKp);
 }
 
 /* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
@@ -9601,6 +9913,8 @@ function init() {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) tick();
   });
+
+  initKp();
 }
 
 init();
