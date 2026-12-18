@@ -6142,6 +6142,17 @@ function kpSpeakNext(kind) {
   kpSpeakShow();
 }
 
+/* 作业做完顺手抽背：只有背诵类作业、且今天确实有该复习的，才弹出来，别打扰 */
+const KP_RECITE_RE = /背|默写|听写|古诗|日积月累|园地/;
+
+function kpHwRecite(title) {
+  if (!KP_RECITE_RE.test(String(title || ''))) return;
+  if (!kpAll().length) return;
+  const due = kpPoints().filter(function (p) { return kpIsDue(kpMastery(p.id)); });
+  if (!due.length) return;
+  kpSpeakStart();
+}
+
 function initKpSpeak() {
   const btn = document.getElementById('kpSpeakBtn');
   const pass = document.getElementById('kpSpeakPass');
@@ -9609,7 +9620,10 @@ function cycleHomework(id) {
   h.updated = Date.now();
   saveState();
   renderToday();
-  if (h.status === 'done') toast(T.hwDoneToast);
+  if (h.status === 'done') {
+    toast(T.hwDoneToast);
+    kpHwRecite(h.title);   // 背诵类作业做完，顺手把今天的抽背打开
+  }
 }
 
 function toggleHomeworkMissing(id) {
