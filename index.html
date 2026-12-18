@@ -345,6 +345,98 @@
 
   .sound-tip { font-size: 11px; color: var(--sub); }
 
+  /* 导入预览：一块一行，看差异再决定并哪几块 */
+  .dialog-wide { width: min(560px, 92vw); }
+
+  .imp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 10px 0;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+
+  .imp-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    cursor: pointer;
+  }
+
+  .imp-row-dim { opacity: .55; }
+
+  .imp-name { font-size: 13px; color: var(--ink); }
+
+  .imp-stat { margin-left: auto; display: flex; gap: 6px; font-size: 11px; font-style: normal; }
+  .imp-stat i { font-style: normal; }
+  .imp-add { color: #15803d; }
+  .imp-upd { color: #b45309; }
+  .imp-same { color: var(--sub); }
+
+  .imp-samples {
+    flex: 0 0 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 26px;
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .imp-sample { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .imp-conflict {
+    border-top: 1px dashed var(--line);
+    padding-top: 8px;
+    margin-bottom: 6px;
+    max-height: 26vh;
+    overflow-y: auto;
+  }
+
+  .imp-conflict-head { font-size: 11px; color: var(--sub); margin-bottom: 6px; }
+
+  .imp-cf {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+  }
+
+  .imp-cf-name {
+    flex: 1;
+    font-size: 12px;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .imp-cf-btn {
+    flex: none;
+    padding: 3px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--sub);
+    cursor: pointer;
+  }
+
+  .imp-cf-btn.on {
+    border-color: var(--accent-tint);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
+  }
+
+  .imp-more { font-size: 11px; color: var(--sub); padding-top: 4px; }
+
   .wx-empty {
     padding: 22px 0;
     font-size: 13px;
@@ -3727,12 +3819,17 @@
 
 <!-- ===== 导入备份前确认：会覆盖本机现有记录 ===== -->
 <div class="dialog" id="importDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.importBtn">
-  <div class="dialog-card">
-    <span class="dialog-title" data-s="text.importBtn"></span>
-    <span class="dialog-tip" data-s="text.importConfirm"></span>
+  <div class="dialog-card dialog-wide">
+    <span class="dialog-title" data-s="text.importPreviewTitle"></span>
+    <span class="dialog-tip" id="importSrc"></span>
+    <div class="imp-list" id="importBlocks"></div>
+    <div class="imp-conflict" id="importConflicts" hidden>
+      <div class="imp-conflict-head" data-s="text.importConflictTip"></div>
+      <div class="imp-conflict-list" id="importConflictList"></div>
+    </div>
     <div class="dialog-actions">
       <button class="btn-skip" id="importNo" type="button" data-s="text.noteCancel"></button>
-      <button class="btn-ok" id="importYes" type="button" data-s="text.importBtn"></button>
+      <button class="btn-ok" id="importYes" type="button" data-s="text.importMerge"></button>
     </div>
   </div>
 </div>
@@ -10316,33 +10413,258 @@ function mergeById(oldList, newList, stampKey) {
   return out;
 }
 
-/* 分片备份（今日作业 / 今日学习 / 设置）：只并进对应的那几块，别的原样不动 */
-function mergePartBackup(data) {
-  const part = (data.state && typeof data.state === 'object') ? data.state : {};
+/* ---------- 差异引擎：比完再决定并哪几块 ---------- */
+function stableStr(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return '[' + v.map(stableStr).join(',') + ']';
+  return '{' + Object.keys(v).sort().map(function (k) {
+    return JSON.stringify(k) + ':' + stableStr(v[k]);
+  }).join(',') + '}';
+}
 
-  if (Array.isArray(part.homework)) state.homework = mergeById(state.homework, part.homework, 'at');
-  if (Array.isArray(part.records)) state.records = mergeById(state.records, part.records, 'end');
-  if (Array.isArray(part.notes)) state.notes = mergeById(state.notes, part.notes, 'at');
-  if (Array.isArray(part.mistakes)) state.mistakes = mergeById(state.mistakes, part.mistakes, 'at');
-  if (Array.isArray(part.school)) state.school = mergeById(state.school, part.school, 'at');
+function itemKey(o, i) {
+  if (o && o.id != null) return 'id:' + o.id;
+  if (o && o.start != null) return 'st:' + o.start + '|' + (o.name || '');
+  if (o && o.at != null) return 'at:' + o.at + '|' + (o.name || o.text || '');
+  return 'ix:' + i;
+}
+
+function diffList(cur, inc, stamp) {
+  const map = {};
+  (cur || []).forEach(function (o, i) { if (o && typeof o === 'object') map[itemKey(o, i)] = o; });
+
+  const res = { add: [], upd: [], same: 0 };
+  (inc || []).forEach(function (o, i) {
+    if (!o || typeof o !== 'object') return;
+    const k = itemKey(o, i);
+    const old = map[k];
+    if (!old) { res.add.push(o); return; }
+    if (stableStr(old) === stableStr(o)) { res.same++; return; }
+    const a = safeNum(old[stamp], 0);
+    const b = safeNum(o[stamp], 0);
+    res.upd.push({ key: k, old: old, inc: o, win: b >= a ? 'inc' : 'cur' });
+  });
+  return res;
+}
+
+function diffMap(cur, inc) {
+  const res = { add: [], upd: [], same: 0 };
+  Object.keys(inc || {}).forEach(function (k) {
+    const o = inc[k];
+    const old = (cur || {})[k];
+    if (old === undefined) { res.add.push([k, o]); return; }
+    if (stableStr(old) === stableStr(o)) { res.same++; return; }
+    const a = safeNum(old && old.lastAt, 0);
+    const b = safeNum(o && o.lastAt, 0);
+    res.upd.push({ key: k, old: old, inc: o, win: b >= a ? 'inc' : 'cur' });
+  });
+  return res;
+}
+
+function diffSettings(storage) {
+  const res = { add: [], upd: [], same: 0 };
+  Object.keys(storage || {}).forEach(function (k) {
+    const v = storage[k];
+    if (typeof v !== 'string') return;
+    let cur = null;
+    try { cur = localStorage.getItem(k); } catch (e) { cur = null; }
+    if (cur === null) res.add.push([k, v]);
+    else if (cur === v) res.same++;
+    else res.upd.push({ key: k, old: cur, inc: v, win: 'inc' });
+  });
+  return res;
+}
+
+function itemsToMap(list) {
+  const m = {};
+  (list || []).forEach(function (o) { if (o && o.name) m[o.name] = o; });
+  return m;
+}
+
+function importBlockDefs() {
+  return [
+    { key: 'homework', kind: 'list', stamp: 'at' },
+    { key: 'records', kind: 'list', stamp: 'end' },
+    { key: 'notes', kind: 'list', stamp: 'at' },
+    { key: 'mistakes', kind: 'list', stamp: 'at' },
+    { key: 'school', kind: 'list', stamp: 'at' },
+    { key: 'knowledge', kind: 'map' },
+    { key: 'calendar', kind: 'map' },
+    { key: 'items', kind: 'items' },
+    { key: 'settings', kind: 'settings' }
+  ];
+}
+
+const IMPORT_LABEL = {
+  homework: 'impHw', records: 'impRec', notes: 'impNote', mistakes: 'impMis',
+  school: 'impSchool', knowledge: 'impKp', calendar: 'impCal', items: 'impItem', settings: 'impCfg'
+};
+
+function importBlockName(key) {
+  return T[IMPORT_LABEL[key]] || key;
+}
+
+function itemLabel(key, o) {
+  if (!o || typeof o !== 'object') return String(o == null ? '' : o);
+  if (Array.isArray(o)) return String(o[0]);
+
+  const s = o.name || o.text || o.subject || o.slot || '';
+  const when = o.start ? ' ' + fmtHM(o.start) : '';
+  const len = (typeof o.seconds === 'number' && o.seconds) ? ' ' + fmtDur(o.seconds) : '';
+  const fallback = key === 'records' ? '一段学习' : '一条记录';
+  return (s || fallback) + when + len;
+}
+
+/* 把备份文件算成一张「差异表」：每块新增几条、改几条、一样几条，冲突默认谁赢 */
+function buildImportPlan(data) {
+  const src = (data.state && typeof data.state === 'object') ? data.state : data;
+  const inc = normalizeState(Object.assign({}, src));
+
+  const plan = {
+    day: data.day || '',
+    at: data.exportedAt || '',
+    storage: (data.storage && typeof data.storage === 'object') ? data.storage : null,
+    blocks: [],
+    pick: {}
+  };
 
   if (data.calendar && typeof data.calendar === 'object') {
-    state.calendar = Object.assign({}, state.calendar, data.calendar);
+    inc.calendar = Object.assign({}, inc.calendar || {}, data.calendar);
   }
-  if (data.storage && typeof data.storage === 'object') {
-    Object.keys(data.storage).forEach(function (name) {
-      if (typeof data.storage[name] !== 'string') return;
-      try { localStorage.setItem(name, data.storage[name]); } catch (e) { /* 写不进去就算了 */ }
+
+  importBlockDefs().forEach(function (def) {
+    let d;
+    if (def.kind === 'list') d = diffList(state[def.key], inc[def.key], def.stamp);
+    else if (def.kind === 'map') d = diffMap(state[def.key], inc[def.key]);
+    else if (def.kind === 'items') d = diffMap(itemsToMap(state.items), itemsToMap(inc.items));
+    else d = diffSettings(plan.storage);
+
+    d.upd.forEach(function (u) { plan.pick[u.key] = u.win; });
+    plan.blocks.push({ def: def, diff: d, on: (d.add.length + d.upd.length) > 0 });
+  });
+
+  return plan;
+}
+
+function renderImportPlan(plan) {
+  const box = document.getElementById('importBlocks');
+  const cfBox = document.getElementById('importConflicts');
+  const cfList = document.getElementById('importConflictList');
+  const srcEl = document.getElementById('importSrc');
+  if (!box) return;
+
+  const parts = [];
+  if (plan.day) parts.push(plan.day);
+  if (plan.at) parts.push(String(plan.at).slice(0, 10));
+  srcEl.textContent = parts.length ? parts.join(' · ') : '';
+
+  box.innerHTML = plan.blocks.map(function (b) {
+    const d = b.diff;
+    const stat = [];
+    if (d.add.length) stat.push('<i class="imp-add">+' + d.add.length + '</i>');
+    if (d.upd.length) stat.push('<i class="imp-upd">~' + d.upd.length + '</i>');
+    if (d.same) stat.push('<i class="imp-same">=' + d.same + '</i>');
+
+    const samples = [];
+    d.add.slice(0, 2).forEach(function (o) {
+      samples.push('+ ' + itemLabel(b.def.key, o));
     });
+    d.upd.slice(0, 2).forEach(function (u) {
+      samples.push('~ ' + itemLabel(b.def.key, u.win === 'inc' ? u.inc : u.old));
+    });
+
+    const dim = (d.add.length + d.upd.length) ? '' : ' imp-row-dim';
+
+    return '<label class="imp-row' + dim + '">' +
+      '<input class="pick-box" type="checkbox" data-blk="' + b.def.key + '"' + (b.on ? ' checked' : '') + '>' +
+      '<span class="imp-name">' + importBlockName(b.def.key) + '</span>' +
+      '<span class="imp-stat">' + (stat.length ? stat.join('') : '<i class="imp-same">没变化</i>') + '</span>' +
+      (samples.length ? '<span class="imp-samples">' + samples.map(function (s) {
+        return '<span class="imp-sample">' + escHtml(s) + '</span>';
+      }).join('') + '</span>' : '') +
+    '</label>';
+  }).join('');
+
+  const conflicts = [];
+  plan.blocks.forEach(function (b) {
+    b.diff.upd.forEach(function (u) {
+      conflicts.push({ blk: b.def.key, u: u });
+    });
+  });
+
+  if (!conflicts.length) {
+    cfBox.hidden = true;
+    cfList.innerHTML = '';
+    return;
   }
+
+  cfBox.hidden = false;
+  cfList.innerHTML = conflicts.slice(0, 12).map(function (c) {
+    const win = plan.pick[c.u.key] || 'cur';
+    return '<div class="imp-cf" data-key="' + escHtml(c.u.key) + '">' +
+      '<span class="imp-cf-name">' + escHtml(importBlockName(c.blk) + ' · ' + itemLabel(c.blk, c.u.inc)) + '</span>' +
+      '<button class="imp-cf-btn' + (win === 'cur' ? ' on' : '') + '" type="button" data-win="cur">用现有</button>' +
+      '<button class="imp-cf-btn' + (win === 'inc' ? ' on' : '') + '" type="button" data-win="inc">用备份</button>' +
+    '</div>';
+  }).join('') + (conflicts.length > 12 ? '<div class="imp-more">还有 ' + (conflicts.length - 12) + ' 条同类差异，按上面选的规则处理</div>' : '');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/* 按勾选和冲突选择真正写入；正在计时的那一轮（focus/running）一律不碰 */
+function applyImportPlan(plan) {
+  plan.blocks.forEach(function (b) {
+    if (!b.on) return;
+    const def = b.def;
+    const d = b.diff;
+
+    if (def.kind === 'settings') {
+      Object.keys(plan.storage || {}).forEach(function (k) {
+        if (typeof plan.storage[k] !== 'string') return;
+        try { localStorage.setItem(k, plan.storage[k]); } catch (e) { /* 写不进去就算了 */ }
+      });
+      return;
+    }
+
+    if (def.kind === 'items') {
+      const map = itemsToMap(state.items);
+      d.add.forEach(function (p) { map[p[0]] = p[1]; });
+      d.upd.forEach(function (u) { map[u.key] = plan.pick[u.key] === 'cur' ? u.old : u.inc; });
+      state.items = normalizeItems(Object.keys(map).map(function (k) { return map[k]; }));
+      return;
+    }
+
+    if (def.kind === 'map') {
+      const cur = state[def.key] || {};
+      d.add.forEach(function (p) { cur[p[0]] = p[1]; });
+      d.upd.forEach(function (u) { cur[u.key] = plan.pick[u.key] === 'cur' ? u.old : u.inc; });
+      state[def.key] = cur;
+      return;
+    }
+
+    const list = (state[def.key] || []).slice();
+    d.upd.forEach(function (u) {
+      const i = list.findIndex(function (o) { return o && itemKey(o) === u.key; });
+      if (i >= 0) list[i] = plan.pick[u.key] === 'cur' ? u.old : u.inc;
+    });
+    d.add.forEach(function (o) { list.push(o); });
+    state[def.key] = list;
+  });
 
   Object.assign(state, normalizeState(state));
   saveState();
   renderAll();
   applyView();
-  toast(tpl(T.importPartOk, { n: state.records.length }));
+
+  const n = plan.blocks.filter(function (b) { return b.on; }).length;
+  toast(tpl(T.importPartOk, { n: state.records.length }) + '，动了 ' + n + ' 块');
 }
 
+
+
+let importPlan = null;
 
 function importBackupText(text) {
   let data = null;
@@ -10358,31 +10680,15 @@ function importBackupText(text) {
   }
 
   // 新格式是整包（state + storage），老格式就是 state 本体，两种都认
-  const isPart = data.kind === 'wengu-part';
-
-  if (isPart) {
-    mergePartBackup(data);
-    return true;
+  const plan = buildImportPlan(data);
+  if (!plan.blocks.some(function (b) { return b.on; })) {
+    toast(T.importNothing);
+    return false;
   }
 
-  const payload = (data.state && typeof data.state === 'object') ? data.state : data;
-  const next = normalizeState(payload);
-  Object.assign(state, next);
-  saveState();
-
-  // 整包里带了偏好与天气缓存，一并写回
-  if (data.storage && typeof data.storage === 'object') {
-    Object.keys(CFG.storage).forEach(function (k) {
-      const name = CFG.storage[k];
-      if (typeof data.storage[name] === 'string') {
-        try { localStorage.setItem(name, data.storage[name]); } catch (e) { /* 写不进去就算了 */ }
-      }
-    });
-  }
-
-  renderAll();
-  applyView();
-  toast(tpl(T.importOk, { n: state.records.length }));
+  importPlan = plan;
+  renderImportPlan(plan);
+  document.getElementById('importDialog').classList.add('open');
   return true;
 }
 
@@ -10392,18 +10698,44 @@ function initImport() {
   const dlg = document.getElementById('importDialog');
   if (!btn || !input || !dlg) return;
 
+  // 点导入直接选文件，选完先看差异，不直接落盘
   btn.addEventListener('click', function () {
-    dlg.classList.add('open');
+    input.value = '';
+    input.click();
   });
 
   document.getElementById('importNo').addEventListener('click', function () {
+    importPlan = null;
     dlg.classList.remove('open');
   });
 
   document.getElementById('importYes').addEventListener('click', function () {
+    const plan = importPlan;
+    importPlan = null;
     dlg.classList.remove('open');
-    input.value = '';
-    input.click();
+    if (plan) applyImportPlan(plan);
+  });
+
+  // 每块要不要并
+  document.getElementById('importBlocks').addEventListener('change', function (e) {
+    const box = e.target.closest ? e.target.closest('input[data-blk]') : null;
+    if (!box || !importPlan) return;
+    const key = box.getAttribute('data-blk');
+    importPlan.blocks.forEach(function (b) { if (b.def.key === key) b.on = !!box.checked; });
+  });
+
+  // 冲突逐条选「用现有 / 用备份」
+  document.getElementById('importConflictList').addEventListener('click', function (e) {
+    const hit = e.target.closest ? e.target.closest('.imp-cf-btn') : null;
+    if (!hit || !importPlan) return;
+    const row = hit.closest('.imp-cf');
+    const key = row.getAttribute('data-key');
+    importPlan.pick[key] = hit.getAttribute('data-win');
+    row.querySelectorAll('.imp-cf-btn').forEach(function (b) { b.classList.toggle('on', b === hit); });
+  });
+
+  dlg.addEventListener('click', function (e) {
+    if (e.target === dlg) { importPlan = null; dlg.classList.remove('open'); }
   });
 
   input.addEventListener('change', function () {
