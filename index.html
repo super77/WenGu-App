@@ -668,6 +668,9 @@
 
   .cur-part.on { color: #fff; font-weight: 700; }
 
+  /* 正在学那项：本段时钟后面补一句今天这项一共多久 */
+  .cur-part-total { color: rgba(255, 255, 255, 0.62); }
+
   .cur-tag { font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
 
   .cur-round { font-size: 12.5px; color: rgba(255, 255, 255, 0.86); white-space: nowrap; }
@@ -697,6 +700,38 @@
   .cur-stop[hidden] { display: none; }
 
   .cur-stop:active { transform: scale(0.95); }
+
+  /* 学习动作排：一会再写 / 分次 / 完成，休息时换成继续 / 结束休息 */
+  .cur-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .cur-acts[hidden] { display: none; }
+
+  .cur-act {
+    flex: 0 0 auto;
+    padding: 7px 15px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.22);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .cur-act.primary {
+    color: var(--accent-ink);
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  .cur-act[hidden] { display: none; }
+
+  .cur-act:active { transform: scale(0.95); }
 
   /* 上厕所：次要按钮，只在学的时候出现 */
   .cur-toilet {
@@ -2997,6 +3032,14 @@
         <button class="cur-stop cur-toilet" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
+      <!-- 学习的三个动作挪到这里：学的时候一律在这一排按，不再挤在卡片上 -->
+      <div class="cur-acts" id="curActs" hidden>
+        <button class="cur-act" id="curLater" type="button" hidden data-s="text.later"></button>
+        <button class="cur-act" id="curPart" type="button" hidden data-s="text.partBtn"></button>
+        <button class="cur-act" id="curGoOn" type="button" hidden data-s="text.goOn"></button>
+        <button class="cur-act" id="curEndRest" type="button" hidden data-s="text.endRest"></button>
+        <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
+      </div>
       <div class="cur-lv2" id="curLv2" hidden>
         <div class="cur-task-list" id="curTasks"></div>
       </div>
@@ -4040,8 +4083,6 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
-      '<button class="study-act ghost" id="laterBtn" type="button" hidden></button>' +
-      '<button class="study-act ghost" id="partBtn" type="button" hidden></button>' +
       '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<div class="study-form" id="studyForm">' +
@@ -5014,13 +5055,16 @@ function renderCurStatus(rounds, todaySec) {
   const liveRound = (f && f.phase === 'work' && list.length) ? list[list.length - 1] : null;
 
   if (lv2 && tasksBox && liveRound) {
-    // 本轮：任务名 + 这一轮在这项上花了多久，正在学的那项秒秒走
+    // 本轮：任务名 + 这一轮在这项上花了多久；正在学的那项给本段时钟（分次会从 0 重走），后面补今天这项的合计
+    const seg = (f && f.start) ? Math.max(0, Math.floor((Date.now() - f.start) / 1000)) : 0;
     tasksBox.innerHTML = liveRound.items.map(function (p) {
-      const dur = p.running ? fmtClock(p.sec) : fmtDur(p.sec);
+      const dur = p.running ? fmtClock(seg) : fmtDur(p.sec);
       return '<div class="cur-task-row' + (p.running ? ' on' : '') + '">' +
         '<span class="cur-task-name">' + esc(p.name || T.partNoName) + '</span>' +
-        '<span class="cur-task-parts"><span class="cur-part' + (p.running ? ' on' : '') + '">' +
-          esc(dur) + '</span></span>' +
+        '<span class="cur-task-parts">' +
+          '<span class="cur-part' + (p.running ? ' on' : '') + '">' + esc(dur) + '</span>' +
+          (p.running && p.sec > seg ? '<span class="cur-part-total">' + esc(tpl(T.curTaskTotal, { dur: fmtDur(p.sec) })) + '</span>' : '') +
+        '</span>' +
       '</div>';
     }).join('');
     lv2.hidden = !liveRound.items.length;
@@ -5062,7 +5106,8 @@ function renderCurStatus(rounds, todaySec) {
   }
 
   const stop = document.getElementById('curStop');
-  if (stop) stop.hidden = !f && !state.running;    // 学或在做别的，都能从这里停
+  // 学习用「完成」，休息用「结束休息」，这颗只留给别的活动
+  if (stop) stop.hidden = !state.running;
 
   // 上厕所只在学习计时中出现（学习中按一下 = 暂停学习去趟厕所，回来点停止自动接着学）
   const toilet = document.getElementById('curToilet');
@@ -6843,25 +6888,34 @@ function closeStudyForm() {
   resetOcr();
 }
 
-/* 卡头按钮：没开始「开始」，学习中「分次 / 一会再写 / 完成」，收住过就「继续」 */
+/* 动作按钮：卡头只剩「开始 / 继续」，学的过程中三个动作都在「当前状态」里 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
-  const later = document.getElementById('laterBtn');
-  const part = document.getElementById('partBtn');
   if (!ok) return;
 
   const f = state.focus;
   const working = !!(f && f.phase === 'work');
+  const resting = !!(f && f.phase === 'break');
+  const busy = working || resting;
 
-  ok.textContent = working ? T.nameDone : (state.paused ? T.goOn : T.confirm);
-  if (later) {
-    later.hidden = !working;
-    later.textContent = T.later;
-  }
-  if (part) {
-    part.hidden = !working;           // 只在学习中出现：这一项再切一段，计时归零
-    part.textContent = T.partBtn;
-  }
+  ok.hidden = busy;                          // 在学、在休息都由上面那排按钮接管
+  ok.textContent = state.paused ? T.goOn : T.confirm;
+
+  const show = function (id, on) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = !on;
+  };
+
+  // 学习中
+  show('curLater', working);                 // 一会再写
+  show('curPart', working);                  // 分次
+  show('curDone', working);                  // 完成
+  // 休息中
+  show('curGoOn', resting);                  // 继续
+  show('curEndRest', resting);               // 结束休息
+
+  const box = document.getElementById('curActs');
+  if (box) box.hidden = !busy;
 }
 
 /* 输入框跟着内容长高，一行起步，最多到两行多 */
@@ -7275,8 +7329,13 @@ function initStudyForm() {
   renderChips();
 
   document.getElementById('nameOk').addEventListener('click', onStudyOk);
-  document.getElementById('laterBtn').addEventListener('click', pauseLater);
-  document.getElementById('partBtn').addEventListener('click', splitStudy);
+
+  // 学习中的三个动作放在「当前状态」里
+  document.getElementById('curLater').addEventListener('click', pauseLater);
+  document.getElementById('curPart').addEventListener('click', splitStudy);
+  document.getElementById('curDone').addEventListener('click', function () { endFocus(); });
+  document.getElementById('curGoOn').addEventListener('click', function () { endRest(); resumeStudy(); });
+  document.getElementById('curEndRest').addEventListener('click', function () { endFocus(); });
 
   // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
