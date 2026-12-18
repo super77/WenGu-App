@@ -5975,11 +5975,11 @@ function renderKp() {
   });
 
   groups.innerHTML = order.filter(function (k) { return bucket[k]; }).map(function (key) {
-    // 组内排序：今天到期的顶到最前（复习优先），再按掌握度从低到高、单元顺序
+    // 组内排序：今天到期的顶到最前（复习优先），其余一律按书的单元顺序，同单元再按掌握度
     const rows = bucket[key].slice().sort(function (a, b) {
       const da = kpIsDue(kpMastery(a.id)) ? 0 : 1;
       const db = kpIsDue(kpMastery(b.id)) ? 0 : 1;
-      return da - db || kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo;
+      return da - db || a.unitNo - b.unitNo || kpLevel(a.id) - kpLevel(b.id);
     });
     const done = rows.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
     return '<div class="kp-group">' +
