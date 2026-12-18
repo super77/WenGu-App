@@ -246,6 +246,77 @@
 
   .wx-updated { font-size: 11px; color: var(--sub); }
 
+  /* ===== 上学 / 放学两头温度 ===== */
+  .wx-school {
+    margin: 0 0 12px;
+    padding: 10px 12px 11px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid #ffe6c9;
+  }
+
+  .wx-school[hidden] { display: none; }
+
+  .wx-school-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .wx-school-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .wx-school-day { font-size: 11px; color: var(--sub); }
+
+  .wx-school-rows {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .wx-school-cell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .wx-school-cell:last-child { align-items: flex-end; }
+
+  .wx-school-k { font-size: 11px; color: var(--sub); }
+
+  .wx-school-v {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wx-school-v.cold { color: #2f6fbf; }
+  .wx-school-v.warm { color: #d97706; }
+
+  .wx-school-arrow { font-size: 14px; color: #c2c8dc; }
+
+  .wx-school-tip {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #8a5a12;
+    background: #fff6e8;
+  }
+
+  .wx-school-tip:empty { display: none; }
+
+  .wx-school-tip.cold { color: #1f5c9e; background: #eef5ff; }
+  .wx-school-tip.calm { color: #4a5a7a; background: #f4f6fb; }
+
   .wx-empty {
     padding: 22px 0;
     font-size: 13px;
@@ -3360,6 +3431,26 @@
       <!-- 今日天气：一行说完，细节留给明天那块 -->
       <div class="wx-line" id="wxLine" hidden></div>
 
+      <!-- 上学 / 放学两头差多少度：穿衣就看这一条 -->
+      <div class="wx-school" id="wxSchool" hidden>
+        <div class="wx-school-head">
+          <span class="wx-school-title" data-s="text.wxSchoolTitle"></span>
+          <span class="wx-school-day" id="wxSchoolDay"></span>
+        </div>
+        <div class="wx-school-rows">
+          <div class="wx-school-cell">
+            <span class="wx-school-k" id="wxScInK"></span>
+            <span class="wx-school-v" id="wxScInV"></span>
+          </div>
+          <span class="wx-school-arrow" aria-hidden="true">→</span>
+          <div class="wx-school-cell">
+            <span class="wx-school-k" id="wxScOutK"></span>
+            <span class="wx-school-v" id="wxScOutV"></span>
+          </div>
+        </div>
+        <div class="wx-school-tip" id="wxScTip"></div>
+      </div>
+
       <!-- 明天：天气 + 穿什么，小人按温度换装 -->
       <div class="wx-next" id="wxNext" hidden>
         <div class="wx-next-head">
@@ -4427,6 +4518,7 @@ function renderWx(w) {
   if (!ok) {
     const nextBox = document.getElementById('wxNext');
     if (nextBox) nextBox.hidden = true;
+    renderWxSchool(null);
     return;
   }
 
@@ -4463,6 +4555,56 @@ function renderWx(w) {
   }
 
   renderWxNext(w);
+  renderWxSchool(w);
+}
+
+/* 上学 / 放学两头：差得多就把话说明白 —— 早上出门穿多少，放学接人要不要带外套 */
+function renderWxSchool(w) {
+  const box = document.getElementById('wxSchool');
+  if (!box) return;
+
+  const sc = w && w.sc;
+  if (!sc || typeof sc.tin !== 'number' || typeof sc.tout !== 'number') {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+
+  const S = (CFG.weather && CFG.weather.school) || {};
+  const U = CFG.weather.unit;
+  const warn = typeof S.warnDiff === 'number' ? S.warnDiff : 3;
+  const big = typeof S.bigDiff === 'number' ? S.bigDiff : 7;
+  const outH = typeof S.outHour === 'number' ? S.outHour : 17;
+
+  document.getElementById('wxSchoolDay').textContent = sc.day === 1 ? T.wxSchoolTomorrow : T.wxSchoolToday;
+  document.getElementById('wxScInK').textContent = tpl(T.wxSchoolIn, { h: (typeof S.inHour === 'number' ? S.inHour : 8) });
+  document.getElementById('wxScOutK').textContent = tpl(T.wxSchoolOut, { h: outH + ':' + (S.outHalf ? '30' : '00') });
+
+  const inEl = document.getElementById('wxScInV');
+  const outEl = document.getElementById('wxScOutV');
+  inEl.textContent = Math.round(sc.tin) + U;
+  outEl.textContent = Math.round(sc.tout) + U;
+  outEl.className = 'wx-school-v' + (sc.diff <= -warn ? ' cold' : (sc.diff >= warn ? ' warm' : ''));
+
+  const d = Math.abs(sc.diff);
+  const tip = document.getElementById('wxScTip');
+  let text = '';
+  let cls = 'calm';
+
+  if (sc.diff <= -warn && d >= big) {
+    text = tpl(T.wxSchoolBig, { d: d }) + '（' + tpl(T.wxSchoolCold, { d: d }) + '）';
+    cls = 'cold';
+  } else if (sc.diff <= -warn) {
+    text = tpl(T.wxSchoolCold, { d: d });
+    cls = 'cold';
+  } else if (sc.diff >= warn) {
+    text = tpl(T.wxSchoolWarm, { d: d });
+  } else {
+    text = T.wxSchoolSame;
+  }
+
+  tip.textContent = text;
+  tip.className = 'wx-school-tip ' + cls;
 }
 
 /* 明天穿什么：按最低温选一档，把上装/下装/鞋/配件摊开说清 */
@@ -4840,6 +4982,45 @@ function saveWeather(w) {
   try { localStorage.setItem(WX_KEY, JSON.stringify(Object.assign({ v: CFG.weather.cacheVer }, w))); } catch (e) {}
 }
 
+/* 上学 8 点 / 放学 17:30 两头温度：整点取自 hourly，17:30 用 17 点和 18 点的平均值。
+   今天已经放过学，就看明天早上 —— 那才是现在该准备的那一趟出门。 */
+function schoolOf(j) {
+  const S = (CFG.weather && CFG.weather.school) || {};
+  const hourly = (j && j.hourly) || {};
+  const times = hourly.time || [];
+  const temps = hourly.temperature_2m || [];
+  const days = (j && j.daily && j.daily.time) || [];
+  const inH = typeof S.inHour === 'number' ? S.inHour : 8;
+  const outH = typeof S.outHour === 'number' ? S.outHour : 17;
+
+  function at(idx, hh) {
+    const day = days[idx];
+    if (!day) return null;
+    const k = times.indexOf(day + 'T' + (hh < 10 ? '0' + hh : hh) + ':00');
+    return k >= 0 && typeof temps[k] === 'number' ? temps[k] : null;
+  }
+
+  function pair(idx) {
+    const tin = at(idx, inH);
+    let tout = at(idx, outH);
+    if (S.outHalf) {
+      const a = at(idx, outH);
+      const b = at(idx, outH + 1);
+      if (typeof a === 'number' && typeof b === 'number') tout = (a + b) / 2;
+    }
+    if (typeof tin !== 'number' || typeof tout !== 'number') return null;
+    return { tin: tin, tout: tout, diff: Math.round(tout - tin) };
+  }
+
+  const idx = new Date().getHours() >= outH ? 1 : 0;
+  let sc = pair(idx);
+  let day = idx;
+  if (!sc && idx === 1) { sc = pair(0); day = 0; }
+  if (!sc) return null;
+  sc.day = day;
+  return sc;
+}
+
 // 有定位就用定位，没有就用配置里的默认城市（一天内只问一次定位）
 function geoCoords() {
   return new Promise(function (resolve) {
@@ -4874,6 +5055,7 @@ function loadWeather(force) {
     const url = G.api + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
       '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max' +
+      '&hourly=temperature_2m' +
       '&forecast_days=2&wind_speed_unit=kmh&timezone=' + encodeURIComponent(G.timezone);
 
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -4909,6 +5091,7 @@ function loadWeather(force) {
           pop2: second('precipitation_probability_max'),
           uv2: second('uv_index_max'),
           wind2: second('wind_speed_10m_max'),
+          sc: schoolOf(j),
           place: g ? '' : G.place,
           at: Date.now()
         };
