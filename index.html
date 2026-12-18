@@ -395,21 +395,56 @@
     border-top: 1px dashed var(--line);
     padding-top: 8px;
     margin-bottom: 6px;
-    max-height: 26vh;
+    max-height: 30vh;
     overflow-y: auto;
   }
 
   .imp-conflict-head { font-size: 11px; color: var(--sub); margin-bottom: 6px; }
 
-  .imp-cf {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 0;
+  /* 左右两栏对照：点哪边就留哪边 */
+  .imp-cmp-head {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 6px;
   }
 
-  .imp-cf-name {
-    flex: 1;
+  .imp-cmp-head span {
+    font-size: 11px;
+    color: var(--sub);
+    text-align: center;
+    padding: 3px 0;
+    border-radius: 8px;
+    background: #f7f5fd;
+  }
+
+  .imp-cmp {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .imp-side {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    text-align: left;
+    font-family: inherit;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .imp-side.on {
+    border-color: var(--accent-tint);
+    background: var(--accent-tint);
+  }
+
+  .imp-side-t {
     font-size: 12px;
     color: var(--ink);
     white-space: nowrap;
@@ -417,23 +452,15 @@
     text-overflow: ellipsis;
   }
 
-  .imp-cf-btn {
-    flex: none;
-    padding: 3px 8px;
-    font-family: inherit;
+  .imp-side-d {
     font-size: 11px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: #fff;
     color: var(--sub);
-    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .imp-cf-btn.on {
-    border-color: var(--accent-tint);
-    background: var(--accent-tint);
-    color: var(--accent-ink);
-  }
+  .imp-side-d.d { color: #b45309; font-weight: 700; }
 
   .imp-more { font-size: 11px; color: var(--sub); padding-top: 4px; }
 
@@ -3825,6 +3852,10 @@
     <div class="imp-list" id="importBlocks"></div>
     <div class="imp-conflict" id="importConflicts" hidden>
       <div class="imp-conflict-head" data-s="text.importConflictTip"></div>
+      <div class="imp-cmp-head">
+        <span data-s="text.importSideCur"></span>
+        <span data-s="text.importSideInc"></span>
+      </div>
       <div class="imp-conflict-list" id="importConflictList"></div>
     </div>
     <div class="dialog-actions">
@@ -10607,6 +10638,64 @@ function itemLabel(key, o) {
   return (s || fallback) + when + len;
 }
 
+/* 一条记录的关键字段，左右两栏各显示一份，不一样的字段标出来 */
+function itemSummary(key, o) {
+  const out = [];
+  if (!o || typeof o !== 'object') return out;
+
+  if (key === 'records') {
+    if (typeof o.seconds === 'number') out.push(['时长', fmtDur(o.seconds)]);
+    if (o.start) out.push(['时段', fmtHM(o.start) + (o.end ? '–' + fmtHM(o.end) : '')]);
+    if (o.name) out.push(['任务', o.name]);
+  } else if (key === 'homework') {
+    out.push(['状态', o.done ? '已完成' : '在做']);
+    if (o.subject) out.push(['科目', o.subject]);
+  } else if (key === 'school') {
+    if (o.slot) out.push(['时段', o.slot]);
+    if (o.text) out.push(['内容', o.text]);
+  } else if (key === 'notes') {
+    const ty = o.type === 'exam' ? '考试'
+      : (o.type === 'reward' ? (o.kind === 'bad' ? '犯错' : '奖励')
+        : (o.type === 'paper' ? '卷子' : o.type || ''));
+    if (ty) out.push(['类型', ty]);
+    if (o.extra) out.push(['备注', o.type === 'exam' ? scoreText(o.extra) : o.extra]);
+  } else if (key === 'mistakes') {
+    if (o.subject) out.push(['科目', o.subject]);
+    if (o.text) out.push(['内容', o.text]);
+  } else if (key === 'knowledge') {
+    out.push(['掌握', 'L' + safeNum(o.level, 0)]);
+    if (typeof o.pass === 'number') out.push(['通过', o.pass + ' 次']);
+  } else {
+    const s = o.name || o.text || '';
+    if (s) out.push(['内容', s]);
+  }
+
+  if (!out.length) {
+    const raw = o.name || o.text || o.cat || o.day || '';
+    if (raw) out.push(['内容', String(raw)]);
+  }
+  return out;
+}
+
+function cmpParts(key, oldItem, newItem) {
+  const A = itemSummary(key, oldItem);
+  const B = itemSummary(key, newItem);
+  const mapA = {};
+  const mapB = {};
+  A.forEach(function (p) { mapA[p[0]] = p[1]; });
+  B.forEach(function (p) { mapB[p[0]] = p[1]; });
+
+  return {
+    left: A.map(function (p) {
+      return { label: p[0], text: p[1], diff: mapB[p[0]] !== undefined && String(mapB[p[0]]) !== String(p[1]) };
+    }),
+    right: B.map(function (p) {
+      return { label: p[0], text: p[1], diff: mapA[p[0]] !== undefined && String(mapA[p[0]]) !== String(p[1]) };
+    })
+  };
+}
+
+
 /* 把备份文件算成一张「差异表」：每块新增几条、改几条、一样几条，冲突默认谁赢 */
 function buildImportPlan(data) {
   const src = (data.state && typeof data.state === 'object') ? data.state : data;
@@ -10693,12 +10782,24 @@ function renderImportPlan(plan) {
   cfBox.hidden = false;
   cfList.innerHTML = conflicts.slice(0, 12).map(function (c) {
     const win = plan.pick[c.u.key] || 'cur';
-    return '<div class="imp-cf" data-key="' + escHtml(c.u.key) + '">' +
-      '<span class="imp-cf-name">' + escHtml(importBlockName(c.blk) + ' · ' + itemLabel(c.blk, c.u.inc)) + '</span>' +
-      '<button class="imp-cf-btn' + (win === 'cur' ? ' on' : '') + '" type="button" data-win="cur">用现有</button>' +
-      '<button class="imp-cf-btn' + (win === 'inc' ? ' on' : '') + '" type="button" data-win="inc">用备份</button>' +
+    const both = cmpParts(c.blk, c.u.old, c.u.inc);
+    const name = importBlockName(c.blk) + ' · ' + itemLabel(c.blk, c.u.inc);
+
+    const side = function (which, parts) {
+      return '<button class="imp-side' + (win === which ? ' on' : '') + '" type="button" data-win="' + which + '">' +
+        '<span class="imp-side-t">' + escHtml(name) + '</span>' +
+        parts.map(function (p) {
+          return '<span class="imp-side-d' + (p.diff ? ' d' : '') + '">' +
+            escHtml(p.label) + ' ' + escHtml(p.text ? String(p.text) : '—') + '</span>';
+        }).join('') +
+      '</button>';
+    };
+
+    return '<div class="imp-cmp" data-key="' + escHtml(c.u.key) + '">' +
+      side('cur', both.left) +
+      side('inc', both.right) +
     '</div>';
-  }).join('') + (conflicts.length > 12 ? '<div class="imp-more">还有 ' + (conflicts.length - 12) + ' 条同类差异，按上面选的规则处理</div>' : '');
+  }).join('') + (conflicts.length > 12 ? '<div class="imp-more">还有 ' + (conflicts.length - 12) + ' 条差异，按上面选的规则处理</div>' : '');
 }
 
 function escHtml(s) {
@@ -10816,14 +10917,14 @@ function initImport() {
     importPlan.blocks.forEach(function (b) { if (b.def.key === key) b.on = !!box.checked; });
   });
 
-  // 冲突逐条选「用现有 / 用备份」
+  // 冲突逐条选：点左边留现有的，点右边留备份的
   document.getElementById('importConflictList').addEventListener('click', function (e) {
-    const hit = e.target.closest ? e.target.closest('.imp-cf-btn') : null;
+    const hit = e.target.closest ? e.target.closest('.imp-side') : null;
     if (!hit || !importPlan) return;
-    const row = hit.closest('.imp-cf');
+    const row = hit.closest('.imp-cmp');
     const key = row.getAttribute('data-key');
     importPlan.pick[key] = hit.getAttribute('data-win');
-    row.querySelectorAll('.imp-cf-btn').forEach(function (b) { b.classList.toggle('on', b === hit); });
+    row.querySelectorAll('.imp-side').forEach(function (b) { b.classList.toggle('on', b === hit); });
   });
 
   dlg.addEventListener('click', function (e) {
