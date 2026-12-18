@@ -2501,6 +2501,28 @@
     line-height: 1.1;
     cursor: pointer;
     box-shadow: 0 6px 16px rgba(255, 106, 168, 0.34);
+    /* 按钮上要接一句「学哪一项」，名字太长就省略，不许把卡片撑开 */
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    max-width: 54%;
+  }
+
+  .study-act .act-name {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: .92;
+    max-width: 6.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 分隔点交给样式，它自己带出来，文案里不写，省得挤在一起 */
+  .study-act .act-name::before {
+    content: '·';
+    margin-right: 4px;
+    opacity: .75;
   }
 
   .study-act:active { transform: scale(0.96); }
@@ -8784,6 +8806,7 @@ function onChipClick(t) {
 
   const hint = document.getElementById('nameHint');
   if (hint) hint.textContent = draftName ? T.chosen : T.nameHintIdle;
+  syncStudyBtns();                     // 按钮上那句「开始 · 背诵古诗」跟着变
 }
 
 /* 选中的那一个高亮，其余都不亮 */
@@ -8928,6 +8951,12 @@ function closeStudyForm() {
   resetOcr();
 }
 
+/* 按钮上要接的那一项：暂停中就是「继续」的那一项，否则是已经选好/写好的那一项 */
+function studyNextName(working) {
+  if (!working && state.paused) return state.paused.name || '';
+  return draftName || nameValue() || '';
+}
+
 /* 动作按钮：卡头这颗随时可用——开始新任务 / 学习中把当前这项先收住再开新的 / 休息和其他活动时当停止用 */
 function syncStudyBtns() {
   const ok = document.getElementById('nameOk');
@@ -8938,9 +8967,14 @@ function syncStudyBtns() {
   const resting = !!(f && f.phase === 'break');
 
   ok.hidden = false;
-  ok.textContent = resting
+  const label = resting
     ? T.curStop                                     // 休息中：这颗就是停止
     : (working ? T.confirm : (state.paused ? T.goOn : T.confirm));
+
+  // 顺带把「要学的是哪一项」接到按钮上：开始 · 背诵古诗 / 继续 · 单词
+  const next = resting ? '' : studyNextName(working);
+  ok.innerHTML = esc(label) +
+    (next ? '<span class="act-name">' + esc(tpl(T.studyBtnName, { name: next })) + '</span>' : '');
 
   const show = function (id, on) {
     const el = document.getElementById(id);
@@ -9382,7 +9416,7 @@ function initStudyForm() {
     onStudyOk();
   });
 
-  input.addEventListener('input', function () { autoGrow(input); });
+  input.addEventListener('input', function () { autoGrow(input); syncStudyBtns(); });
   autoGrow(input);
 
   // 拍作业识别
