@@ -3377,6 +3377,62 @@
     font-weight: 600;
   }
 
+  /* 今天先背这几条：进度页顶上一张暖色小卡，一天只抽几条 */
+  .kp-today {
+    margin: 14px 0 6px;
+    padding: 13px 14px 6px;
+    border-radius: 16px;
+    background: linear-gradient(150deg, #fff6e6, #ffeef7 88%);
+    border: 1px solid #ffe2c2;
+  }
+
+  .kp-today-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .kp-today-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #a35b00;
+  }
+
+  .kp-today-more {
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .kp-today-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-top: 1px dashed rgba(200, 140, 60, 0.25);
+  }
+
+  .kp-today-row:first-child { border-top: none; }
+
+  .kp-today-main { flex: 1; min-width: 0; }
+
+  .kp-today-name {
+    display: block;
+    font-size: 13px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kp-today-wrong {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: #c2410c;
+  }
+
   .kp-miss-none { font-size: 11.5px; color: var(--sub); }
 
   /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
@@ -3701,6 +3757,15 @@
       </div>
 
       <div class="kp-subs" id="kpSubs" role="tablist"></div>
+
+      <!-- 今天先背这几条：只列今天该复习的，家长照着念两遍就完事 -->
+      <div class="kp-today" id="kpToday" hidden>
+        <div class="kp-today-head">
+          <span class="kp-today-title" data-s="text.kpTodayTitle"></span>
+          <span class="kp-today-more" id="kpTodayMore"></span>
+        </div>
+        <div id="kpTodayList"></div>
+      </div>
 
       <div id="kpGroups"></div>
 
@@ -5474,8 +5539,9 @@ function kpAgoText(m) {
  * 通过第 1 次 → 明天再看；连过 2 次 → 3 天后；连过 3 次及以上 → 7 天后。
  * 卡住一次 → 明天重来。nextAt 存的是「那天的零点」，所以按自然日判定，跨零点也算数。
  */
-const KP_GAPS = [1, 3, 7];
-const KP_GAP_FAIL = 1;
+const KP_GAPS = (CFG.kp && CFG.kp.gaps) || [1, 3, 7];
+const KP_GAP_FAIL = (CFG.kp && CFG.kp.gapFail) || 1;
+const KP_TODAY_MAX = (CFG.kp && CFG.kp.todayMax) || 3;
 
 function kpDayStart(ts) {
   const d = new Date(ts || Date.now());
@@ -5616,6 +5682,15 @@ function kpSegs(p) {
   return segs.slice(0, 8);
 }
 
+/* 两个小按钮：记通过 / 记卡住。孩子视图不给点 */
+function kpActsHtml(id) {
+  if (isKid()) return '';
+  return '<span class="kp-acts">' +
+    '<button class="kp-act pass" type="button" data-kp-pass="' + esc(id) + '" title="' + esc(T.kpPassTip) + '">' + esc(T.kpPass) + '</button>' +
+    '<button class="kp-act fail" type="button" data-kp-fail="' + esc(id) + '" title="' + esc(T.kpFailTip) + '">' + esc(T.kpFail) + '</button>' +
+  '</span>';
+}
+
 function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
@@ -5623,12 +5698,6 @@ function kpRowHtml(p) {
   const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, last, kpPlanText(m), kpWrongText(m)].filter(Boolean).join(' · ');
   const due = kpIsDue(m);
   const tag = due ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
-  // 孩子视图不给点，家长才有这两个按钮：一键记通过 / 卡住
-  const acts = isKid() ? '' :
-    '<span class="kp-acts">' +
-      '<button class="kp-act pass" type="button" data-kp-pass="' + esc(p.id) + '" title="' + esc(T.kpPassTip) + '">' + esc(T.kpPass) + '</button>' +
-      '<button class="kp-act fail" type="button" data-kp-fail="' + esc(p.id) + '" title="' + esc(T.kpFailTip) + '">' + esc(T.kpFail) + '</button>' +
-    '</span>';
 
   return '<div class="kp-row' + (due ? ' due' : '') + '" data-kp="' + esc(p.id) + '">' +
     '<span class="kp-dot l' + lv + '" aria-hidden="true"></span>' +
@@ -5637,8 +5706,40 @@ function kpRowHtml(p) {
       '<span class="kp-meta">' + esc(meta) + '</span>' +
     '</span>' +
     tag +
-    acts +
+    kpActsHtml(p.id) +
   '</div>';
+}
+
+/* 今日抽背卡：今天到期的按单元顺序抽几条，家长照着念 / 孩子背 / 点一下 */
+function renderKpToday(list) {
+  const card = document.getElementById('kpToday');
+  const box = document.getElementById('kpTodayList');
+  const more = document.getElementById('kpTodayMore');
+  if (!card || !box) return;
+
+  const due = list.filter(function (p) { return kpIsDue(kpMastery(p.id)); })
+    .sort(function (a, b) { return a.unitNo - b.unitNo; });
+
+  if (!due.length) {
+    card.hidden = true;
+    box.innerHTML = '';
+    if (more) more.textContent = '';
+    return;
+  }
+
+  card.hidden = false;
+  const show = due.slice(0, KP_TODAY_MAX);
+  if (more) more.textContent = due.length > show.length ? T.kpTodayMore.replace('{n}', due.length - show.length) : '';
+  box.innerHTML = show.map(function (p) {
+    const wrong = kpWrongText(kpMastery(p.id));
+    return '<div class="kp-today-row" data-kp="' + esc(p.id) + '">' +
+      '<span class="kp-today-main">' +
+        '<span class="kp-today-name">' + esc(p.name) + '</span>' +
+        (wrong ? '<span class="kp-today-wrong">' + esc(wrong) + '</span>' : '') +
+      '</span>' +
+      kpActsHtml(p.id) +
+    '</div>';
+  }).join('');
 }
 
 function renderKp() {
@@ -5661,12 +5762,14 @@ function renderKp() {
   const list = kpPoints();
   if (!list.length) {
     groups.innerHTML = '';
+    renderKpToday([]);
     empty.hidden = false;
     empty.textContent = kpAll().length ? T.kpNoSub : T.kpEmpty;
     digest.textContent = '';
     return;
   }
   empty.hidden = true;
+  renderKpToday(list);
 
   const doneAll = list.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
   const dueAll = list.filter(function (p) { return kpIsDue(kpMastery(p.id)); }).length;
@@ -5713,22 +5816,23 @@ function initKp() {
   }
 
   // 记一次通过 / 卡住：只改掌握度，不写学习记录
-  if (groups) {
-    groups.addEventListener('click', function (e) {
-      const pass = e.target.closest('[data-kp-pass]');
-      const fail = e.target.closest('[data-kp-fail]');
-      if (!pass && !fail) return;
-      if (isKid()) { toast(T.modeLocked); return; }
+  const actsClick = function (e) {
+    const pass = e.target.closest('[data-kp-pass]');
+    const fail = e.target.closest('[data-kp-fail]');
+    if (!pass && !fail) return;
+    if (isKid()) { toast(T.modeLocked); return; }
 
-      const id = (pass || fail).dataset[pass ? 'kpPass' : 'kpFail'];
-      if (fail) { openKpMiss(id); return; }   // 卡住先问一句错在哪儿，再记
-      const res = kpMark(id, 'pass', T.kpPassDone);
-      if (!res) return;
+    const id = (pass || fail).dataset[pass ? 'kpPass' : 'kpFail'];
+    if (fail) { openKpMiss(id); return; }   // 卡住先问一句错在哪儿，再记
+    const res = kpMark(id, 'pass', T.kpPassDone);
+    if (!res) return;
 
-      renderKp();
-      if (res.dup) toast(T.kpDupToday);
-    });
-  }
+    renderKp();
+    if (res.dup) toast(T.kpDupToday);
+  };
+  if (groups) groups.addEventListener('click', actsClick);
+  const todayBox = document.getElementById('kpTodayList');
+  if (todayBox) todayBox.addEventListener('click', actsClick);
 
   if (refresh) refresh.addEventListener('click', renderKp);
 }
