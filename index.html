@@ -3236,6 +3236,31 @@
   }
 
   /* ===== 学习进度：科目切换 + 按知识点分组的清单 ===== */
+  /* 年级 / 学期 / 教材版本：一行小字，现在只展示不给切 */
+  .kp-book {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: -4px 0 12px;
+  }
+
+  .kp-book-chip {
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .kp-book-press {
+    font-size: 11px;
+    color: var(--sub);
+    margin-left: 2px;
+  }
+
   .kp-subs {
     display: flex;
     gap: 8px;
@@ -3862,6 +3887,13 @@
       </div>
 
       <div class="kp-subs" id="kpSubs" role="tablist"></div>
+
+      <!-- 年级 / 学期 / 教材版本：现在只有三年级上册，先只展示不给切 -->
+      <div class="kp-book" id="kpBook">
+        <button class="kp-book-chip" id="kpBookGrade" type="button"></button>
+        <button class="kp-book-chip" id="kpBookTerm" type="button"></button>
+        <span class="kp-book-press" id="kpBookPress"></span>
+      </div>
 
       <!-- 今天先背这几条：只列今天该复习的，家长照着念两遍就完事 -->
       <div class="kp-today" id="kpToday" hidden>
@@ -5629,6 +5661,38 @@ const KP_GROUP_LABEL = {
 };
 
 let kpSubject = '语文';
+let kpBook = '三上';        // 目前只录了三年级上册，先固定；以后扩到别的册再放开选择
+
+/* 三年级上册 → { grade: '三年级', term: '上册' } */
+const KP_GRADE_CN = { '一': '一年级', '二': '二年级', '三': '三年级', '四': '四年级', '五': '五年级', '六': '六年级' };
+
+function kpBookParts(book) {
+  const s = String(book || '');
+  return { grade: KP_GRADE_CN[s.charAt(0)] || s, term: s.charAt(1) === '下' ? '下册' : '上册' };
+}
+
+/* 学段条 + 教材版本：切换科目时跟着换，出版社和版本只展示 */
+function renderKpBook() {
+  const g = document.getElementById('kpBookGrade');
+  const t = document.getElementById('kpBookTerm');
+  const press = document.getElementById('kpBookPress');
+  if (!g || !t || !press) return;
+
+  const parts = kpBookParts(kpBook);
+  g.textContent = parts.grade;
+  t.textContent = parts.term;
+
+  const B = (CFG.books && CFG.books[kpSubject]) || null;
+  press.textContent = B ? (B.press + ' · ' + B.edition) : '';
+
+  const lock = function () { toast(T.kpBookLocked); };
+  if (!g.dataset.bound) {
+    g.dataset.bound = '1';
+    t.dataset.bound = '1';
+    g.addEventListener('click', lock);
+    t.addEventListener('click', lock);
+  }
+}
 
 function kpAll() {
   if (!KB || !Array.isArray(KB.points)) return [];
@@ -5636,7 +5700,9 @@ function kpAll() {
 }
 
 function kpPoints() {
-  return kpAll().filter(function (p) { return p.subject === kpSubject; });
+  return kpAll().filter(function (p) {
+    return p.subject === kpSubject && (!kpBook || !p.book || p.book === kpBook);
+  });
 }
 
 /* 组就是 type：语文是古诗 / 日积月累，数学是数与运算 / 测量 / 图形与几何，英语是单词 / 句型 */
@@ -5955,6 +6021,7 @@ function renderKp() {
   const empty = document.getElementById('kpEmpty');
   const digest = document.getElementById('kpDigest');
   if (!box || !groups || !empty || !digest) return;
+  renderKpBook();
 
   const subsHtml = KP_SUBJECTS.map(function (s) {
     const has = kpAll().some(function (p) { return p.subject === s.key; });
