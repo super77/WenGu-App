@@ -3719,6 +3719,7 @@
     </div>
     <div class="dialog-actions">
       <button class="btn-skip" id="exportCancel" type="button" data-s="text.noteCancel"></button>
+      <button class="btn-skip" id="exportShare" type="button" data-s="text.exportShare" style="display:none"></button>
       <button class="btn-ok" id="exportGo" type="button" data-s="text.exportGo"></button>
     </div>
   </div>
@@ -9798,33 +9799,60 @@ function closeReport() {
   document.getElementById('report').classList.remove('open');
 }
 
-function saveReport() {
-  if (!reportCanvas) return;
+/* 统一出口：能弹系统分享面板就走面板（里面就有隔空投送 / 微信 / 邮件 / 存到文件），
+ * 弹不出来就老老实实下载到本地。手机上要 https 才有分享面板，本机 127.0.0.1 也算。
+ */
+function canShareFiles() {
+  return !!(navigator.canShare && typeof navigator.share === 'function');
+}
+
+async function shareBlob(blob, name, title) {
+  if (!canShareFiles()) return false;
+  let file = null;
+  try {
+    file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  } catch (e) { return false; }
+  if (!navigator.canShare({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file], title: title || name });
+    return true;
+  } catch (e) {
+    return !!(e && e.name === 'AbortError');   // 自己按了取消，也算走通了
+  }
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = reportCanvas.toDataURL(R.mime);
-  a.download = T.reportPrefix + todayKey() + T.imageExt;
+  a.href = url;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+function saveReport() {
+  if (!reportCanvas) return;
+  downloadBlob(dataUrlToBlob(reportCanvas.toDataURL(R.mime)), T.reportPrefix + todayKey() + T.imageExt);
+}
+
+function dataUrlToBlob(url) {
+  const parts = String(url).split(',');
+  const head = parts[0] || '';
+  const bin = atob(parts[1] || '');
+  const mime = (head.match(/:(.*?);/) || [])[1] || R.mime;
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: mime });
 }
 
 async function shareReport() {
   if (!reportCanvas) return;
   try {
-    const blob = await new Promise(function (res) {
-      const t = setTimeout(function () { res(null); }, CFG.timing.shareTimeoutMs);
-      try {
-        reportCanvas.toBlob(function (b) { clearTimeout(t); res(b); }, R.mime);
-      } catch (e) { clearTimeout(t); res(null); }
-    });
-    if (blob && navigator.canShare) {
-      const file = new File([blob], T.reportFile, { type: R.mime });
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: T.reportShareTitle });
-        return;
-      }
-    }
-  } catch (e) { /* 用户取消或浏览器不支持，退回下载 */ }
+    const blob = dataUrlToBlob(reportCanvas.toDataURL(R.mime));
+    if (await shareBlob(blob, T.reportFile, T.reportShareTitle)) return;
+  } catch (e) { /* 走下载 */ }
   saveReport();
 }
 
@@ -10106,16 +10134,18 @@ function initMail() {
   setTimeout(mailCatchUp, 4000);
 }
 
-function exportAllData() {
+function exportAllData(wantShare) {
   const blob = new Blob([JSON.stringify(collectAllData(), null, 2)], { type: T.backupMime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = T.backupPrefix + 'all-' + todayKey() + T.jsonExt;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  const name = T.backupPrefix + 'all-' + todayKey() + T.jsonExt;
+
+  if (wantShare) {
+    shareBlob(blob, name, T.exportTitle).then(function (ok) {
+      if (!ok) { downloadBlob(blob, name); toast(T.shareNoPanel); }
+    });
+  } else {
+    downloadBlob(blob, name);
+  }
+
   toast(tpl(T.exportAllOk, { n: state.records.length }));
 }
 
@@ -10222,26 +10252,27 @@ function collectScopedData(scope) {
   return out;
 }
 
-function runExport() {
+function runExport(wantShare) {
   const scope = exportScopeOf();
   if (exportScopeCount() === 0) { toast(T.exportEmpty); return; }
 
   if (scope.all) {
-    exportAllData();
+    exportAllData(wantShare);
     closeExportDialog();
     return;
   }
 
   const data = collectScopedData(scope);
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: T.backupMime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = T.backupPrefix + data.scope.join('-') + '-' + todayKey() + T.jsonExt;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  const name = T.backupPrefix + data.scope.join('-') + '-' + todayKey() + T.jsonExt;
+
+  if (wantShare) {
+    shareBlob(blob, name, T.exportTitle).then(function (ok) {
+      if (!ok) { downloadBlob(blob, name); toast(T.shareNoPanel); }
+    });
+  } else {
+    downloadBlob(blob, name);
+  }
 
   closeExportDialog();
   toast(tpl(T.exportPartOk, { n: data.scope.length }));
@@ -10254,7 +10285,14 @@ function initExport() {
 
   btn.addEventListener('click', openExportDialog);
   document.getElementById('exportCancel').addEventListener('click', closeExportDialog);
-  document.getElementById('exportGo').addEventListener('click', runExport);
+  document.getElementById('exportGo').addEventListener('click', function () { runExport(false); });
+
+  // 能弹系统分享面板的（手机 / iPad / Mac 的 https 页面）才给「发送」这个出口
+  const shareBtn = document.getElementById('exportShare');
+  if (shareBtn && canShareFiles()) {
+    shareBtn.style.display = '';
+    shareBtn.addEventListener('click', function () { runExport(true); });
+  }
 
   ['expHw', 'expStudy', 'expCfg', 'expAll'].forEach(function (id) {
     document.getElementById(id).addEventListener('change', syncExportGo);
