@@ -6185,6 +6185,7 @@ function initKpMiss() {
 let kpSpeakList = [];
 let kpSpeakAt = 0;
 let kpSpeakOk = 0;
+let kpSpeakT0 = 0;
 
 function kpSpeakBare(p) {
   return String((p && p.name) || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/^背诵/, '').trim();
@@ -6266,6 +6267,7 @@ function kpSpeakStart() {
   kpSpeakList = pool.slice(0, KP_TODAY_MAX);
   kpSpeakAt = 0;
   kpSpeakOk = 0;
+  kpSpeakT0 = Date.now();     // 抽背也算一次学习，结束记进记录里
   kpSpeakShow();
 }
 
@@ -6280,7 +6282,16 @@ function kpSpeakClose() {
 function kpSpeakEnd() {
   const all = kpSpeakList.length;
   const ok = kpSpeakOk;
+  const t0 = kpSpeakT0;
+  kpSpeakT0 = 0;
   kpSpeakClose();
+
+  // 记一条学习记录：type 还是 study，标签写「语音抽背」，在记录页和日报里都看得见
+  if (t0 && all) {
+    pushRecord('study', t0, Date.now(), tpl(T.kpSpeakRecName, { ok: ok, all: all }));
+    saveState();
+  }
+
   renderKp();
   const msg = T.kpSpeakDone.replace('{ok}', ok).replace('{all}', all);
   speak(msg);
