@@ -3866,106 +3866,12 @@ function loadState() {
   }
 }
 
-function saveState(quiet) {
+function saveState() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   } catch (e) {
     console.warn(T.logSaveFailed, e);
   }
-  if (!quiet) syncPush();          // 顺手把这份写到电脑磁盘上（本机服务没开就只是本地保存）
-}
-
-/* ===================== 磁盘同步 =====================
-   本机 tools/serve.js 把数据存在 data/wengu-state.json。
-   浏览器缓存被清掉、换了设备，一开页面就从磁盘拉回来；
-   服务没启动、或访问的是线上 Pages，都会静默跳过，功能不受影响。 */
-const SYNC_API = '/api/state';
-const SYNC_REV_KEY = 'wengu_rev_v1';
-let syncRev = 0;
-let syncTimer = null;
-
-function syncUsable() {
-  return location.protocol === 'http:' || location.protocol === 'https:';
-}
-
-function loadSyncRev() {
-  try { return safeNum(JSON.parse(localStorage.getItem(SYNC_REV_KEY) || '0'), 0); } catch (e) { return 0; }
-}
-
-function setSyncRev(n) {
-  syncRev = safeNum(n, 0);
-  try { localStorage.setItem(SYNC_REV_KEY, String(syncRev)); } catch (e) { /* 存不下就算了 */ }
-}
-
-/* 两边合起来：列表按 id 取新的，正在计时的那台设备以本机为准 */
-function mergeForSync(local, remote) {
-  const out = Object.assign({}, remote);
-
-  out.records = mergeById(remote.records, local.records, 'end');
-  out.homework = mergeById(remote.homework, local.homework, 'at');
-  out.notes = mergeById(remote.notes, local.notes, 'at');
-  out.mistakes = mergeById(remote.mistakes, local.mistakes, 'at');
-  out.school = mergeById(remote.school, local.school, 'at');
-
-  if (local.focus) out.focus = local.focus;
-  if (local.running) out.running = local.running;
-  if (local.paused && !out.paused) out.paused = local.paused;
-
-  return normalizeState(out);
-}
-
-/* 开页面先问磁盘要一份：比本机新就合并回来 */
-function syncPull() {
-  if (!syncUsable()) return;
-
-  fetch(SYNC_API, { cache: 'no-store' }).then(function (r) {
-    return r.ok ? r.json() : null;         // 线上 Pages 没有这个接口：静默跳过
-  }).then(function (box) {
-    if (!box) return;
-    if (!box.data) { syncPushNow(); return; }     // 磁盘还是空的：把本机这份交上去
-    if (box.rev <= syncRev) return;               // 不比本机新
-
-    Object.assign(state, mergeForSync(state, normalizeState(box.data)));
-    setSyncRev(box.rev);
-    saveState(true);
-    renderAll();
-    applyView();
-  }).catch(function () { /* 服务没开：只当本地版用 */ });
-}
-
-/* 保存时防抖 700ms 再写盘，连着改不会把磁盘拍烂 */
-function syncPush() {
-  if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = setTimeout(function () {
-    syncTimer = null;
-    syncPushNow();
-  }, 700);
-}
-
-function syncPushNow(retried) {
-  if (!syncUsable()) return;
-
-  fetch(SYNC_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rev: syncRev, data: state }),
-    keepalive: true
-  }).then(function (r) {
-    if (r.status === 409) {
-      // 另一台设备先写了：先合并再重发一次
-      return r.json().then(function (box) {
-        Object.assign(state, mergeForSync(state, normalizeState(box.data || {})));
-        setSyncRev(box.rev);
-        saveState(true);
-        renderAll();
-        if (!retried) syncPushNow(true);
-      });
-    }
-    if (!r.ok) return null;
-    return r.json().then(function (box) {
-      if (box && box.rev) setSyncRev(box.rev);
-    });
-  }).catch(function () { /* 断网 / 服务没开：只留本地，不打扰她 */ });
 }
 
 /* ===================== 工具 ===================== */
@@ -9659,8 +9565,6 @@ function init() {
 
   initExport();
   initImport();
-  syncRev = loadSyncRev();
-  syncPull();
 
   // 当前状态区的停止按钮：学习中结束这一轮（转成休息），休息中就是收掉这段休息
   document.getElementById('curStop').addEventListener('click', function () {
@@ -9681,14 +9585,6 @@ function init() {
   // 换任务时的「交卷 / 检查」询问
   document.getElementById('askYes').addEventListener('click', function () { closeAsk(true); });
   document.getElementById('askNo').addEventListener('click', function () { closeAsk(false); });
-
-  // 关页面 / 切到后台前，把还在防抖里没写盘的那一份赶紧送出去
-  window.addEventListener('pagehide', function () {
-    if (!syncTimer) return;
-    clearTimeout(syncTimer);
-    syncTimer = null;
-    syncPushNow();
-  });
 
   // 学习日报
   document.getElementById('reportBtn').addEventListener('click', openReport);
