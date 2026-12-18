@@ -2068,6 +2068,29 @@
 
   .note-chips[hidden] { display: none; }
 
+  /* 科目 / 单元 / 课时 三级联动：单元下拉改了，课时跟着换 */
+  .slot-cascade {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .slot-cascade[hidden] { display: none; }
+
+  .slot-select {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 9px 10px;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    appearance: none;
+    text-overflow: ellipsis;
+  }
+
   .note-chip {
     padding: 6px 11px;
     font-size: 12px;
@@ -3965,6 +3988,10 @@
         <span class="note-form-tip" id="slotFormTip"></span>
         <div class="note-chips" id="slotChips" hidden></div>
         <input class="note-input" id="slotSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.schoolSubjectPh">
+        <div class="slot-cascade" id="slotCascade" hidden>
+          <select class="slot-select" id="slotUnit" aria-label="单元"></select>
+          <select class="slot-select" id="slotLesson" aria-label="课时"></select>
+        </div>
         <input class="note-input" id="slotWhat" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.schoolWhatPh">
         <div class="form-actions">
           <button class="btn-skip" id="slotCancel" type="button" data-s="text.noteCancel"></button>
@@ -10482,7 +10509,13 @@ function renderSchool() {
 
   box.innerHTML = SCHOOL_SLOTS.map(function (slot) {
     const rows = list.filter(function (s) { return s.slot === slot; }).map(function (s) {
-      const main = [s.subject, s.what].filter(Boolean).join(' · ');
+      // 存的是结构化字段，显示时拼回来：科目 · 第几单元 · 课时 · 补充说明
+      const main = [
+        s.subject,
+        safeNum(s.unitNo, 0) > 0 ? '第 ' + safeNum(s.unitNo, 0) + ' 单元' : '',
+        s.lesson,
+        s.what
+      ].filter(Boolean).join(' · ');
       return '<li class="note"><div class="note-row">' +
         '<span class="note-name">' + esc(main) + '</span>' +
         (kid ? '' : '<button class="note-del" type="button" data-slotdel="' + s.id +
@@ -10506,6 +10539,72 @@ function renderSchool() {
 const slotForm = document.getElementById('slotForm');
 let slotEditing = '';
 
+/* 单元、课时从知识点库里取：只认当前科目、当前这一册 */
+function slotPointsOf(subject) {
+  const s = String(subject || '').trim();
+  if (!s || typeof KB === 'undefined' || !KB || !Array.isArray(KB.points)) return [];
+  return KB.points.filter(function (p) {
+    return p.subject === s && (!p.book || p.book === kpBook);
+  });
+}
+
+/* 第一级定下来，第二级才有得选：单元按 unitNo 去重排好 */
+function fillSlotUnits(subject) {
+  const unit = document.getElementById('slotUnit');
+  if (!unit) return;
+
+  const nos = [];
+  slotPointsOf(subject).forEach(function (p) {
+    if (nos.indexOf(p.unitNo) < 0) nos.push(p.unitNo);
+  });
+  nos.sort(function (a, b) { return a - b; });
+
+  unit.innerHTML = '<option value="">单元</option>' + nos.map(function (n) {
+    return '<option value="' + esc(n) + '">第 ' + esc(n) + ' 单元</option>';
+  }).join('');
+  unit.disabled = !nos.length;
+  unit.value = '';
+
+  fillSlotLessons(subject, '');
+}
+
+/* 选到第几单元，课时只列这一单元的；一个单元里有多条就一条条列出来 */
+function fillSlotLessons(subject, unitNo) {
+  const sel = document.getElementById('slotLesson');
+  if (!sel) return;
+
+  sel.innerHTML = '<option value="">课时</option>';
+  if (unitNo === '' || unitNo === null || unitNo === undefined) {
+    sel.disabled = true;
+    return;
+  }
+
+  const list = slotPointsOf(subject).filter(function (p) {
+    return String(p.unitNo) === String(unitNo);
+  });
+
+  sel.innerHTML = '<option value="">课时</option>' + list.map(function (p, i) {
+    return '<option value="' + i + '">' + esc(p.name) + '</option>';
+  }).join('');
+  sel.disabled = !list.length;
+}
+
+/* 选中的课时读回来：名字 + 它属于哪一课，存的时候一起带上 */
+function slotLessonPick() {
+  const sel = document.getElementById('slotLesson');
+  if (!sel || sel.disabled || sel.value === '') return null;
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt) return null;
+
+  const subject = document.getElementById('slotSubject').value.trim();
+  const unitNo = document.getElementById('slotUnit').value;
+  const list = slotPointsOf(subject).filter(function (p) {
+    return String(p.unitNo) === String(unitNo);
+  });
+  const p = list[Number(sel.value)];
+  return p ? { unitNo: safeNum(Number(unitNo), 0), lesson: p.name, unitName: p.unit || '' } : null;
+}
+
 function openSlotForm(slot) {
   const holder = document.querySelector('.slot[data-slot="' + slot + '"]');
   if (!holder || !slotForm) return;
@@ -10522,18 +10621,25 @@ function openSlotForm(slot) {
   subj.value = '';
   what.value = '';
 
-  // 上课才有科目可选，其他三段只要写做什么
+  // 午休没什么科目好选；其余三段都能点到科目，自习和课后辅导也常按科目记
   const chips = document.getElementById('slotChips');
   const subjects = CFG.schoolSubjects || [];
-  const showChips = slot === 'class' && subjects.length > 0;
+  const showChips = slot !== 'nap' && subjects.length > 0;
   chips.hidden = !showChips;
   if (showChips) {
     if (!chips.childElementCount) buildNoteChips(subjects, subj, chips);
     chips.querySelectorAll('.note-chip').forEach(function (x) { x.classList.remove('on'); });
   }
 
-  subj.hidden = slot !== 'class';
-  (slot === 'class' ? subj : what).focus();
+  subj.hidden = slot === 'nap';
+
+  // 有知识点库才给三级联动；没有就退回手填
+  const cascade = document.getElementById('slotCascade');
+  const canCascade = showChips && kpAll().length > 0;
+  if (cascade) cascade.hidden = !canCascade;
+  if (canCascade) fillSlotUnits('');
+
+  (slot === 'nap' ? what : subj).focus();
 }
 
 function closeSlotForm() {
@@ -10549,17 +10655,21 @@ function saveSlot() {
 
   const subjEl = document.getElementById('slotSubject');
   const whatEl = document.getElementById('slotWhat');
-  const subject = slot === 'class' ? subjEl.value.trim() : '';
+  const subject = slot === 'nap' ? '' : subjEl.value.trim();
   const what = whatEl.value.trim();
+  const pick = slotLessonPick();
 
-  if (!subject && !what) { whatEl.focus(); return; }
+  if (!subject && !what && !pick) { whatEl.focus(); return; }
 
   state.school.push({
     id: Date.now(),
     at: Date.now(),
     slot: slot,
     subject: subject,
-    what: what
+    what: what,
+    unitNo: pick ? pick.unitNo : 0,
+    unitName: pick ? pick.unitName : '',
+    lesson: pick ? pick.lesson : ''
   });
 
   saveState();
@@ -10596,6 +10706,16 @@ function initSchool() {
       saveSlot();
     });
     document.getElementById('slotCancel').addEventListener('click', closeSlotForm);
+
+    // 三级联动：手写或点 chip 改了科目，单元跟着换；单元换了，课时跟着换
+    const subjEl = document.getElementById('slotSubject');
+    const unitEl = document.getElementById('slotUnit');
+    const onSubj = function () { fillSlotUnits(subjEl.value.trim()); };
+    subjEl.addEventListener('input', onSubj);
+    subjEl.addEventListener('change', onSubj);
+    unitEl.addEventListener('change', function () {
+      fillSlotLessons(subjEl.value.trim(), unitEl.value);
+    });
   }
 }
 
