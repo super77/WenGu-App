@@ -20,5 +20,5 @@ desktop.ini
 tools/config.plain.js
 _preview-*.html
 
-# 本机服务存的真实数据与每日快照（只留在自己电脑上）
+# 历史遗留的磁盘数据（已经不再写入，留着也别提交）
 data/

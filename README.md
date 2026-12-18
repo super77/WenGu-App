@@ -4,16 +4,17 @@
 
 ## 在本机跑
 
+随便找个静态服务器都行（页面是纯静态的，没有接口）：
+
 ```powershell
-node tools/serve.js                  # 默认 8765，监听 0.0.0.0
-$env:PORT=9000; node tools/serve.js   # 换端口
+python -m http.server 8765 --bind 0.0.0.0   # 装了 Python
+npx serve -l 8765                            # 装了 Node
 ```
 
-启动后终端会打印两个地址：`http://127.0.0.1:8765/` 给自己用，`http://<局域网IP>:8765/` 给同一个 WiFi 下的手机、平板用。
+打开 `http://127.0.0.1:8765/` 给自己用，`http://<局域网IP>:8765/` 给同一个 WiFi 下的手机、平板用。
 
 - **数据只存在浏览器 localStorage 里**，换设备、清缓存都会各自独立，互不相通（要挪数据用「记录」页的导出 / 导入备份）。
-- `tools/serve.js` 现在只当静态服务器用：`/api/state` 那套读写磁盘的逻辑已经从前端拆掉，磁盘上 `data/wengu-state.json` 是历史遗留，不再更新。
-- 没有接口密码，只在自家 WiFi 里开，别把这个端口映射到公网。
+- 曾经用 `tools/serve.js` 把数据写到磁盘 `data/wengu-state.json`，这套已撤销：前端不再发任何请求，磁盘上的旧文件也不再更新。
 
 ## 目录结构
 
