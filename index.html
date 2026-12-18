@@ -3506,6 +3506,25 @@
     color: var(--ink);
   }
 
+  /* 答案对照：家长拿着手机核对孩子背得对不对，字不必太大 */
+  .kp-speak-a {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fbf7ff;
+    border: 1px dashed #e8def6;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--ink);
+  }
+
+  .kp-speak-a-k {
+    display: block;
+    font-size: 11px;
+    color: var(--sub);
+    margin-bottom: 3px;
+  }
+
   .kp-speak-repeat {
     display: block;
     width: 100%;
@@ -4091,6 +4110,10 @@
   <div class="dialog-card">
     <span class="dialog-title" id="kpSpeakStep"></span>
     <div class="kp-speak-q" id="kpSpeakQ"></div>
+    <div class="kp-speak-a" id="kpSpeakA" hidden>
+      <span class="kp-speak-a-k" data-s="text.kpSpeakAnswerTitle"></span>
+      <div id="kpSpeakAV"></div>
+    </div>
     <span class="dialog-tip" data-s="text.kpSpeakTip"></span>
     <div class="dialog-actions">
       <button class="btn-skip" id="kpSpeakFail" type="button" data-s="text.kpSpeakFail"></button>
@@ -6114,6 +6137,18 @@ function kpSpeakPool() {
     .sort(function (a, b) { return kpLevel(a.id) - kpLevel(b.id) || a.unitNo - b.unitNo; });
 }
 
+/* 答案对照：古诗把 keys 里的诗句按顺序连起来；名言直接用名字（去掉出处） */
+function kpSpeakAnswer(p) {
+  const title = kpSpeakBare(p);
+  const norm = function (s) { return String(s || '').replace(/[《》（）()\s，。、；：？！]/g, ''); };
+  const lines = (p.keys || []).filter(function (k) {
+    const t = String(k || '').trim();
+    return t.length >= 5 && norm(t) !== norm(title) && norm(title).indexOf(norm(t)) < 0;
+  });
+  if (lines.length >= 2) return lines.join('，');
+  return String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+}
+
 function kpSpeakSay() {
   const p = kpSpeakList[kpSpeakAt];
   if (!p) return;
@@ -6134,6 +6169,16 @@ function kpSpeakShow() {
   const seg = kpSegs(p)[0] || kpSpeakBare(p);
   step.textContent = (kpSpeakAt + 1) + ' / ' + kpSpeakList.length;
   q.textContent = kpSpeakIsPoem(p) ? kpSpeakBare(p) + ' · ' + seg : seg;
+
+  // 答案对照：家长照着这段看孩子接得对不对
+  const aBox = document.getElementById('kpSpeakA');
+  const aVal = document.getElementById('kpSpeakAV');
+  if (aBox && aVal) {
+    const ans = kpSpeakAnswer(p);
+    aVal.textContent = ans;
+    aBox.hidden = !ans;
+  }
+
   dl.classList.add('open');
   kpSpeakSay();
 }
