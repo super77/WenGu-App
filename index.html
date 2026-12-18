@@ -7072,7 +7072,8 @@ function buildLiveRow(r) {
       '<span class="rec-name">' + esc(title) +
         '<span class="rec-tag live-tag">' + esc(T.liveTag) + '</span>' +
       '</span>' +
-      '<span class="rec-time">' + esc(tpl(T.liveFrom, { time: fmtHM(r.start) })) + '</span>' +
+      // 结束时间留白：和下面那些行对齐，等这一段收尾再补上
+      '<span class="rec-time">' + esc(tpl(T.timeRange, { start: fmtHM(r.start), end: '' })) + '</span>' +
     '</span>' +
     '<span class="rec-dur" data-live-dur style="color:' + a.main + ';background:' + (a.tint || CFG.palette.track) + '">' +
       esc(fmtDur(r.seconds)) +
