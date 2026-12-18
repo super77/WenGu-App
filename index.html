@@ -2307,6 +2307,22 @@
     vertical-align: 1px;
   }
 
+  /* 正在进行的那一条：点点一直在呼吸，一眼看出它还在跑 */
+  .rec.live .rec-dot {
+    animation: livePulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes livePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(123, 92, 255, .45); }
+    50% { box-shadow: 0 0 0 5px rgba(123, 92, 255, 0); }
+  }
+
+  .live-tag {
+    color: #fff;
+    background: linear-gradient(135deg, #7b5cff, #ff4d8d);
+    box-shadow: 0 2px 6px rgba(123, 92, 255, .3);
+  }
+
   .rec-type {
     display: inline-block;
     margin-right: 6px;
@@ -7035,6 +7051,35 @@ function buildRecRow(r) {
   return li;
 }
 
+/* 正在跑的那一段：单独一行，秒数每秒往上走，不用等收尾才出现在记录里 */
+function buildLiveRow(r) {
+  const a = r.key === 'break'
+    ? {
+        label: T.restLabel,
+        main: (ALL['rest'] && ALL['rest'].main) || '#22c3e6',
+        tint: (ALL['rest'] && ALL['rest'].tint) || '#ddf6fc'
+      }
+    : (ALL[r.key] || { label: r.key, main: CFG.palette.fallback, tint: CFG.palette.track });
+
+  const title = r.key === 'study' ? (r.name || T.studyUntagged) : a.label;
+
+  const li = document.createElement('li');
+  li.className = 'rec live';
+  li.dataset.live = '1';
+  li.innerHTML =
+    '<span class="rec-dot" style="background:' + a.main + '"></span>' +
+    '<span class="rec-main">' +
+      '<span class="rec-name">' + esc(title) +
+        '<span class="rec-tag live-tag">' + esc(T.liveTag) + '</span>' +
+      '</span>' +
+      '<span class="rec-time">' + esc(tpl(T.liveFrom, { time: fmtHM(r.start) })) + '</span>' +
+    '</span>' +
+    '<span class="rec-dur" data-live-dur style="color:' + a.main + ';background:' + (a.tint || CFG.palette.track) + '">' +
+      esc(fmtDur(r.seconds)) +
+    '</span>';
+  return li;
+}
+
 /* 学习块默认只看标签累计，点开才看每一段 */
 let studyOpenSegs = false;
 
@@ -7103,16 +7148,20 @@ function renderList() {
   if (sl) sl.innerHTML = '';
   empty.style.display = list.length ? 'none' : 'block';
 
-  const study = list.filter(function (r) { return r.key === 'study'; });
+  const study = list.filter(function (r) { return r.key === 'study' && !r.live; });
+  const live = list.filter(function (r) { return r.live; })[0] || null;
   // 平时只摊开「学习」，其他都收着，等点时间轴上的色块再露出来。
   // 但一整天没有学习记录时别折叠，不然页面一片空白。
   const showAll = !study.length && !focus;
   const others = list.filter(function (r) {
-    if (r.key === 'study') return false;
+    if (r.key === 'study' || r.live) return false;
     return showAll || r.key === focus;
   });
 
-  if (study.length && sl) sl.appendChild(buildStudyGroup(study));
+  if (sl) {
+    if (live) sl.appendChild(buildLiveRow(live));
+    if (study.length) sl.appendChild(buildStudyGroup(study));
+  }
   others.forEach(function (r) { ul.appendChild(buildRecRow(r)); });
 }
 
@@ -7259,6 +7308,16 @@ function renderLive() {
   syncWindows(Date.now());
   renderButtons();
   renderSummary();
+  tickLiveRow();
+}
+
+/* 记录页那条「进行中」：每秒只改一个数字，不重排整页 */
+function tickLiveRow() {
+  const box = document.querySelector('#studyList [data-live-dur]');
+  if (!box) return;
+  const live = liveRecord();
+  if (!live) { box.textContent = ''; return; }
+  box.textContent = fmtDur(live.seconds);
 }
 
 /* ===================== 交互 ===================== */
@@ -7573,9 +7632,44 @@ function renderCalendar() {
 /* ===================== 回看：挑一天看那天做了什么 ===================== */
 let dayPick = todayKey();
 
+/* 正在计时的那一段也当成一条记录交出去：记录页要能看见「现在正在学什么」。
+   它不带 id、不进 state，只在渲染时临时插一条。 */
+function liveRecord() {
+  const now = Date.now();
+  const f = state.focus;
+  if (f) {
+    const rest = f.phase === 'break';
+    return {
+      live: true,
+      key: rest ? 'break' : 'study',
+      name: rest ? '' : (f.name || ''),
+      start: f.start,
+      end: now,
+      seconds: Math.max(0, Math.round((now - f.start) / 1000))
+    };
+  }
+  if (state.running) {
+    return {
+      live: true,
+      key: state.running.key,
+      start: state.running.start,
+      end: now,
+      seconds: Math.max(0, Math.round((now - state.running.start) / 1000))
+    };
+  }
+  return null;
+}
+
 function recordsOfDay(k) {
-  return state.records.filter(function (r) { return dayKey(r.start) === k; })
+  const list = state.records.filter(function (r) { return dayKey(r.start) === k; })
     .sort(function (a, b) { return a.start - b.start; });
+
+  // 只有看今天才接上「正在进行」那一段
+  if (k === todayKey()) {
+    const live = liveRecord();
+    if (live && dayKey(live.start) === k) list.push(live);
+  }
+  return list;
 }
 
 function dayCell(value, label) {
@@ -10470,7 +10564,8 @@ function fitText(ctx, text, maxW) {
 
 /* ---------- 某一天的汇总：学习 / 段数 / 打断 / 提醒 / 作业 / 玩耍 ---------- */
 function statsOfDay(k) {
-  const list = recordsOfDay(k);
+  // 正在进行的那段没结束，先不算进总账，单独一行显示
+  const list = recordsOfDay(k).filter(function (r) { return !r.live; });
   const study = list.filter(function (r) { return r.key === 'study'; });
 
   let habits = 0;
