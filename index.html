@@ -5844,7 +5844,7 @@ function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
   const last = m && m.lastAt ? T.kpLast.replace('{x}', kpAgoText(m)) : T.kpNever;
-  const meta = [p.book + '·第' + p.unitNo + '单元', p.unit, last, kpPlanText(m), kpWrongText(m)].filter(Boolean).join(' · ');
+  const meta = [p.book + '·' + (p.unitNo ? '第' + p.unitNo + '单元' : T.kpUnitPre), p.unit, last, kpPlanText(m), kpWrongText(m)].filter(Boolean).join(' · ');
   const due = kpIsDue(m);
   const tag = due ? '<span class="kp-tag">' + esc(T.kpDue) + '</span>' : '';
 
