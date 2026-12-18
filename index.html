@@ -2091,6 +2091,70 @@
     text-overflow: ellipsis;
   }
 
+  /* 教材 / 练习册 / 卷子，U / L / P：一排小胶囊 */
+  .slot-marks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .slot-pill {
+    padding: 6px 11px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .slot-pill.on {
+    color: #fff;
+    background: linear-gradient(135deg, #ff7ab8, #9b6bff);
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  .slot-pill:active { transform: scale(0.96); }
+
+  /* 点出来的位置：P 32 */
+  .slot-pos {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    color: #c02a72;
+    letter-spacing: .3px;
+  }
+
+  /* 数字面板：三列，键要大，家长在手机上不点错 */
+  .num-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .num-pad[hidden] { display: none; }
+
+  .num-key {
+    padding: 10px 0;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .num-key:active { transform: scale(0.96); background: #fff2f8; }
+
+  .num-key.num-fn { font-size: 12.5px; font-weight: 600; color: var(--sub); }
+
   .note-chip {
     padding: 6px 11px;
     font-size: 12px;
@@ -3992,6 +4056,18 @@
           <select class="slot-select" id="slotUnit" aria-label="单元"></select>
           <select class="slot-select" id="slotLesson" aria-label="课时"></select>
         </div>
+        <div class="slot-marks" id="slotRes">
+          <button class="slot-pill" type="button" data-res="book">教材</button>
+          <button class="slot-pill" type="button" data-res="wb">练习册</button>
+          <button class="slot-pill" type="button" data-res="paper">卷子</button>
+        </div>
+        <div class="slot-marks" id="slotLpu">
+          <button class="slot-pill" type="button" data-lpu="U">U 单元</button>
+          <button class="slot-pill" type="button" data-lpu="L">L 课时</button>
+          <button class="slot-pill" type="button" data-lpu="P">P 页</button>
+          <span class="slot-pos" id="slotPos"></span>
+        </div>
+        <div class="num-pad" id="numPad" hidden></div>
         <input class="note-input" id="slotWhat" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.schoolWhatPh">
         <div class="form-actions">
           <button class="btn-skip" id="slotCancel" type="button" data-s="text.noteCancel"></button>
@@ -10509,11 +10585,13 @@ function renderSchool() {
 
   box.innerHTML = SCHOOL_SLOTS.map(function (slot) {
     const rows = list.filter(function (s) { return s.slot === slot; }).map(function (s) {
-      // 存的是结构化字段，显示时拼回来：科目 · 第几单元 · 课时 · 补充说明
+      // 存的是结构化字段，显示时拼回来：科目 · 第几单元 · 课时 · 教材/练习册 P32 · 补充说明
+      const resText = [SLOT_RES_LABEL[s.res] || '', s.resPos || ''].filter(Boolean).join(' ');
       const main = [
         s.subject,
         safeNum(s.unitNo, 0) > 0 ? '第 ' + safeNum(s.unitNo, 0) + ' 单元' : '',
         s.lesson,
+        resText,
         s.what
       ].filter(Boolean).join(' · ');
       return '<li class="note"><div class="note-row">' +
@@ -10538,6 +10616,77 @@ function renderSchool() {
 
 const slotForm = document.getElementById('slotForm');
 let slotEditing = '';
+
+/* 资料在哪本上、翻到第几：教材 / 练习册 / 卷子，U 单元 / L 课时 / P 页 */
+const SLOT_RES_LABEL = { book: '教材', wb: '练习册', paper: '卷子' };
+let slotRes = '';
+let slotMark = '';                       // 当前在填 U / L / P 哪一个
+let slotPos = { U: '', L: '', P: '' };
+
+function slotPosText() {
+  return ['U', 'L', 'P'].filter(function (k) { return slotPos[k]; })
+    .map(function (k) { return k + slotPos[k]; }).join(' ');
+}
+
+function renderSlotMarks() {
+  document.querySelectorAll('#slotRes .slot-pill').forEach(function (b) {
+    b.classList.toggle('on', b.getAttribute('data-res') === (slotRes || ''));
+  });
+  document.querySelectorAll('#slotLpu .slot-pill').forEach(function (b) {
+    b.classList.toggle('on', b.getAttribute('data-lpu') === (slotMark || ''));
+  });
+
+  const pos = document.getElementById('slotPos');
+  if (pos) {
+    const parts = ['U', 'L', 'P'].map(function (k) {
+      if (k === slotMark) return k + ' ' + (slotPos[k] || '–');
+      return slotPos[k] ? k + ' ' + slotPos[k] : '';
+    }).filter(Boolean);
+    pos.textContent = parts.join(' · ');
+  }
+
+  const pad = document.getElementById('numPad');
+  if (pad) pad.hidden = !slotMark;
+}
+
+/* 数字面板只搭一次：九个数字 + 清空 + 0 + 退格 */
+function buildNumPad() {
+  const pad = document.getElementById('numPad');
+  if (!pad || pad.childElementCount) return;
+
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(function (n) {
+    pad.appendChild(numKey(n, 'num', n));
+  });
+  pad.appendChild(numKey('清空', 'clear', ''));
+  pad.appendChild(numKey('0', 'num', '0'));
+  pad.appendChild(numKey('←', 'back', ''));
+}
+
+function numKey(label, kind, num) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'num-key' + (kind === 'num' ? '' : ' num-fn');
+  b.textContent = label;
+  b.setAttribute('data-fn', kind);
+  if (kind === 'num') b.setAttribute('data-num', num);
+  return b;
+}
+
+/* 点数字就往当前那一位后面接，最多三位：99 页、第 120 课都塞得下 */
+function onNumKey(b) {
+  if (!slotMark) return;
+  const fn = b.getAttribute('data-fn');
+  const cur = slotPos[slotMark] || '';
+
+  if (fn === 'clear') slotPos[slotMark] = '';
+  else if (fn === 'back') slotPos[slotMark] = cur.slice(0, -1);
+  else {
+    if (cur.length >= 3) return;
+    const d = b.getAttribute('data-num');
+    slotPos[slotMark] = cur === '0' ? d : cur + d;
+  }
+  renderSlotMarks();
+}
 
 /* 单元、课时从知识点库里取：只认当前科目、当前这一册 */
 function slotPointsOf(subject) {
@@ -10639,6 +10788,17 @@ function openSlotForm(slot) {
   if (cascade) cascade.hidden = !canCascade;
   if (canCascade) fillSlotUnits('');
 
+  // 教材 / 练习册 / 卷子 与 U L P：午休用不上，其余三段都留着
+  slotRes = '';
+  slotMark = '';
+  slotPos = { U: '', L: '', P: '' };
+  ['slotRes', 'slotLpu'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = slot === 'nap';
+  });
+  buildNumPad();
+  renderSlotMarks();
+
   (slot === 'nap' ? what : subj).focus();
 }
 
@@ -10658,6 +10818,8 @@ function saveSlot() {
   const subject = slot === 'nap' ? '' : subjEl.value.trim();
   const what = whatEl.value.trim();
   const pick = slotLessonPick();
+  const res = slot === 'nap' ? '' : slotRes;
+  const resPos = slot === 'nap' ? '' : slotPosText();
 
   if (!subject && !what && !pick) { whatEl.focus(); return; }
 
@@ -10669,7 +10831,9 @@ function saveSlot() {
     what: what,
     unitNo: pick ? pick.unitNo : 0,
     unitName: pick ? pick.unitName : '',
-    lesson: pick ? pick.lesson : ''
+    lesson: pick ? pick.lesson : '',
+    res: res,
+    resPos: resPos
   });
 
   saveState();
@@ -10715,6 +10879,28 @@ function initSchool() {
     subjEl.addEventListener('change', onSubj);
     unitEl.addEventListener('change', function () {
       fillSlotLessons(subjEl.value.trim(), unitEl.value);
+    });
+
+    // 资料、U L P、数字面板
+    document.getElementById('slotRes').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-res]');
+      if (!b) return;
+      const v = b.getAttribute('data-res');
+      slotRes = slotRes === v ? '' : v;      // 再点一下取消
+      renderSlotMarks();
+    });
+
+    document.getElementById('slotLpu').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-lpu]');
+      if (!b) return;
+      const v = b.getAttribute('data-lpu');
+      slotMark = slotMark === v ? '' : v;
+      renderSlotMarks();
+    });
+
+    document.getElementById('numPad').addEventListener('click', function (e) {
+      const b = e.target.closest('.num-key');
+      if (b) onNumKey(b);
     });
   }
 }
