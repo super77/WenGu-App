@@ -9614,8 +9614,29 @@ function buildReport() {
   const pieBlock = safeNum(D.top, 30) + D.r * 2;
   const rowsA = Math.ceil(listA.length / cols);
   const rowsB = Math.max(1, Math.ceil(listB.length / cols));
-  const pieCard = {
+
+  // 最上面一条：今天的考试 + 奖励与惩罚（两栏并排），饼图整体往下让位
+  const NR = R.notes;
+  const k = todayKey();
+  const examNotes = state.notes.filter(function (n) {
+    return n.type === 'exam' && dayKey(n.at) === k;
+  }).sort(function (a, b) { return a.at - b.at; });
+  const rewardNotes = state.notes.filter(function (n) {
+    return n.type === 'reward' && dayKey(n.at) === k;
+  }).sort(function (a, b) { return a.at - b.at; });
+
+  const noteRows = Math.min(
+    safeNum(NR.maxRows, 3),
+    Math.max(1, examNotes.length, rewardNotes.length)
+  );
+  const noteCard = {
     top: R.cardTop,
+    h: safeNum(NR.padTop, 36) + safeNum(NR.titleSize, 26) + safeNum(NR.titleGap, 22)
+      + noteRows * safeNum(NR.rowH, 46) + safeNum(NR.padBottom, 32)
+  };
+
+  const pieCard = {
+    top: noteCard.top + noteCard.h + gap,
     h: pieBlock + safeNum(L.top, 22) + Math.max(rowsA, rowsB) * L.rowH + safeNum(P.cardPadBottom, 24)
   };
 
@@ -9783,6 +9804,77 @@ function buildReport() {
       ctx.textAlign = 'left';
     });
   };
+
+  // 最上面一条：左边今天的考试，右边今天的奖励与惩罚
+  const drawNoteCard = function () {
+    drawCard(R.padX, noteCard.top, inner, noteCard.h);
+
+    const padX = safeNum(NR.padX, 44);
+    const colGapN = safeNum(NR.colGap, 56);
+    const colW = (inner - padX * 2 - colGapN) / 2;
+    const titleY = noteCard.top + safeNum(NR.padTop, 36) + safeNum(NR.titleSize, 26);
+    const listTop = noteCard.top + safeNum(NR.padTop, 36) + safeNum(NR.titleSize, 26) + safeNum(NR.titleGap, 22);
+    const rowH = safeNum(NR.rowH, 46);
+    const maxRows = safeNum(NR.maxRows, 3);
+
+    const colsData = [{
+      x: R.padX + padX,
+      title: T.reportNotesExam,
+      empty: T.reportNotesExamNone,
+      rows: examNotes.map(function (n) {
+        const sc = scoreText(n.extra);
+        return { text: (n.name || T.dash) + (sc ? ' · ' + sc : ''), color: CFG.palette.study[0] };
+      })
+    }, {
+      x: R.padX + padX + colW + colGapN,
+      title: T.reportNotesReward,
+      empty: T.reportNotesRewardNone,
+      rows: rewardNotes.map(function (n) {
+        const good = n.kind !== 'bad';
+        return {
+          text: (good ? '✓ ' : '✗ ') + (n.name || T.dash),
+          color: good ? CFG.palette.study[3] : CFG.palette.study[1]
+        };
+      })
+    }];
+
+    colsData.forEach(function (col) {
+      ctx.fillStyle = 'rgba(43,35,80,0.55)';
+      ctx.font = '700 ' + safeNum(NR.titleSize, 26) + 'px ' + R.font;
+      ctx.fillText(col.title, col.x, titleY);
+
+      const list = col.rows.slice(0, maxRows);
+      const rest = col.rows.length - list.length;
+
+      if (!list.length) {
+        ctx.fillStyle = 'rgba(43,35,80,0.42)';
+        ctx.font = '400 ' + safeNum(NR.size, 26) + 'px ' + R.font;
+        ctx.fillText(col.empty, col.x, listTop + rowH * 0.5);
+        return;
+      }
+
+      list.forEach(function (row, i) {
+        const y = listTop + i * rowH + 24;
+
+        ctx.beginPath();
+        ctx.arc(col.x + safeNum(NR.dotR, 7), y - safeNum(NR.dotR, 7) - 2, safeNum(NR.dotR, 7), 0, Math.PI * 2);
+        ctx.fillStyle = row.color;
+        ctx.fill();
+
+        ctx.fillStyle = CFG.palette.ink;
+        ctx.font = '600 ' + safeNum(NR.size, 26) + 'px ' + R.font;
+        ctx.fillText(fitText(ctx, row.text, colW - 30), col.x + 26, y);
+      });
+
+      if (rest > 0) {
+        ctx.fillStyle = 'rgba(43,35,80,0.42)';
+        ctx.font = '400 ' + safeNum(NR.size, 26) + 'px ' + R.font;
+        ctx.fillText(tpl(T.reportNotesMore, { n: rest }), col.x + 26, listTop + list.length * rowH + 24);
+      }
+    });
+  };
+
+  drawNoteCard();
 
   // 第一排：左「学习 + 各项活动」，右「学习内容」
   drawPieCard(R.padX, listA, T.reportEmpty);
