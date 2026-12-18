@@ -3435,6 +3435,64 @@
 
   .kp-miss-none { font-size: 11.5px; color: var(--sub); }
 
+  /* 易错字：一排大字，错得多的排前面，右上角小数字是错了几次 */
+  .kp-wrong {
+    margin-top: 18px;
+    padding: 14px 14px 10px;
+    border-radius: 16px;
+    background: #fff7f5;
+    border: 1px solid #ffe0d6;
+  }
+
+  .kp-wrong-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .kp-wrong-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #a33a2a;
+  }
+
+  .kp-wrong-tip { font-size: 11px; color: var(--sub); }
+
+  .kp-wrong-chars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+
+  .kp-char {
+    position: relative;
+    padding: 4px 11px 5px;
+    font-size: 19px;
+    line-height: 1.3;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid #ffd3c6;
+    border-radius: 10px;
+  }
+
+  .kp-char i {
+    position: absolute;
+    top: -6px;
+    right: -5px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 10px;
+    font-style: normal;
+    line-height: 15px;
+    text-align: center;
+    color: #fff;
+    background: #e0654f;
+    border-radius: 999px;
+  }
+
   /* 语音抽背：一句题干占大半张卡，孩子其实不用看，家长瞟一眼就够 */
   .kp-speak-q {
     margin-top: 14px;
@@ -3798,6 +3856,15 @@
       <div id="kpGroups"></div>
 
       <span class="kp-empty" id="kpEmpty" data-s="text.kpEmpty" hidden></span>
+
+      <!-- 易错字：把各条记下来的错字汇总成一张小表，考前抄一遍 -->
+      <div class="kp-wrong" id="kpWrong" hidden>
+        <div class="kp-wrong-head">
+          <span class="kp-wrong-title" data-s="text.kpWrongTitle"></span>
+          <span class="kp-wrong-tip" data-s="text.kpWrongTip"></span>
+        </div>
+        <div class="kp-wrong-chars" id="kpWrongChars"></div>
+      </div>
     </section>
   </div>
 
@@ -5755,6 +5822,40 @@ function kpRowHtml(p) {
   '</div>';
 }
 
+/* 全册易错字：把各条记下的错字汇总，按错得多少排，考前抄一遍 */
+function kpWrongAll(list) {
+  const acc = {};
+  (list || []).forEach(function (p) {
+    const m = kpMastery(p.id);
+    if (!m || !m.chars || typeof m.chars !== 'object') return;
+    Object.keys(m.chars).forEach(function (c) {
+      const n = Number(m.chars[c]) || 0;
+      if (!c || !n) return;
+      acc[c] = (acc[c] || 0) + n;
+    });
+  });
+  return Object.keys(acc).sort(function (a, b) {
+    return acc[b] - acc[a];
+  }).map(function (c) { return { ch: c, n: acc[c] }; });
+}
+
+function renderKpWrong(list) {
+  const card = document.getElementById('kpWrong');
+  const box = document.getElementById('kpWrongChars');
+  if (!card || !box) return;
+
+  const chars = kpWrongAll(list);
+  if (!chars.length) {
+    card.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  card.hidden = false;
+  box.innerHTML = chars.slice(0, 20).map(function (it) {
+    return '<span class="kp-char">' + esc(it.ch) + '<i>' + it.n + '</i></span>';
+  }).join('');
+}
+
 /* 今日抽背卡：今天到期的按单元顺序抽几条，家长照着念 / 孩子背 / 点一下 */
 function renderKpToday(list) {
   const card = document.getElementById('kpToday');
@@ -5808,6 +5909,7 @@ function renderKp() {
   if (!list.length) {
     groups.innerHTML = '';
     renderKpToday([]);
+    renderKpWrong([]);
     empty.hidden = false;
     empty.textContent = kpAll().length ? T.kpNoSub : T.kpEmpty;
     digest.textContent = '';
@@ -5815,6 +5917,7 @@ function renderKp() {
   }
   empty.hidden = true;
   renderKpToday(list);
+  renderKpWrong(list);
 
   const doneAll = list.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
   const dueAll = list.filter(function (p) { return kpIsDue(kpMastery(p.id)); }).length;
