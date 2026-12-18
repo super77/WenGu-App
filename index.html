@@ -596,11 +596,29 @@
 
   .cur-ico { font-size: 20px; line-height: 1; }
 
+  /* 标题行：上面是正在做的事，下面一行小字（第几轮 / 休息中） */
+  .cur-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
   .cur-name {
     font-size: 17px;
     font-weight: 700;
     color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+
+  .cur-sub {
+    display: block;
+    line-height: 1.2;
+  }
+
+  .cur-sub[hidden] { display: none; }
 
   .cur-side {
     display: flex;
@@ -3149,8 +3167,10 @@
     <section class="cur" id="curStatus" hidden>
       <div class="cur-lv1" id="curLv1" hidden>
         <span class="cur-ico" id="curIco"></span>
-        <span class="cur-name" id="curStudy"></span>
-        <span class="cur-round" id="curRoundAll"></span>
+        <span class="cur-main">
+          <span class="cur-name" id="curStudy"></span>
+          <span class="cur-sub"><span class="cur-round" id="curRoundAll"></span></span>
+        </span>
         <span class="cur-side">
           <span class="cur-clock" id="curClock"></span>
           <span class="cur-sum" id="curSumAll"></span>
@@ -5342,8 +5362,9 @@ function renderCurStatus(rounds, todaySec) {
       ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
       : '';
   } else if (hasStudy && studyAct) {
+    // 标题放正在学的这一项，第几轮挪到下面小字里
     document.getElementById('curIco').textContent = studyAct.ico;
-    document.getElementById('curStudy').textContent = studyAct.label;
+    document.getElementById('curStudy').textContent = (f && f.name) ? f.name : studyAct.label;
     document.getElementById('curRoundAll').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
 
     const lastRound = list.length ? list[list.length - 1] : null;
@@ -5352,6 +5373,11 @@ function renderCurStatus(rounds, todaySec) {
       ? tpl(T.studyTodaySum, { dur: fmtDur(Math.round(todaySec)) })
       : '';
   }
+
+  /* 小字没内容（在做别的活动时）就整行收掉，别留一条空行把卡撑高 */
+  const subEl = box.querySelector('.cur-sub');
+  const roundEl = document.getElementById('curRoundAll');
+  if (subEl && roundEl) subEl.hidden = !roundEl.textContent;
 
   /* 第二层：学的过程中只列这一轮在学什么；不学的时候按任务看今天各次 */
   const lv2 = document.getElementById('curLv2');
