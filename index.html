@@ -317,6 +317,34 @@
   .wx-school-tip.cold { color: #1f5c9e; background: #eef5ff; }
   .wx-school-tip.calm { color: #4a5a7a; background: #f4f6fb; }
 
+  /* 家长面板里的一行：提示音开关 */
+  .sound-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .sound-btn {
+    flex: none;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--accent-tint);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
+    cursor: pointer;
+  }
+
+  .sound-btn[data-on="0"] {
+    border-color: var(--line);
+    background: #f7f7fb;
+    color: var(--sub);
+  }
+
+  .sound-tip { font-size: 11px; color: var(--sub); }
+
   .wx-empty {
     padding: 22px 0;
     font-size: 13px;
@@ -4130,7 +4158,18 @@ function normalizeState(data) {
     calendar: (safeGet(data, 'calendar', null) && typeof safeGet(data, 'calendar', null) === 'object') ? safeGet(data, 'calendar', null) : {},
     knowledge: normalizeKnowledge(safeGet(data, 'knowledge', null)),
     items: normalizeItems(safeGet(data, 'items', null)),
+    sound: normalizeSound(safeGet(data, 'sound', null)),
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
+  };
+}
+
+/* 提示音：默认开，音量默认六成；关掉就彻底不出声（震动和提示条还在） */
+function normalizeSound(data) {
+  const s = (data && typeof data === 'object') ? data : {};
+  const vol = Number(s.vol);
+  return {
+    on: s.on !== false,
+    vol: isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 0.6
   };
 }
 
@@ -4178,7 +4217,7 @@ function normalizeKnowledge(data) {
 }
 
 function loadState() {
-  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, knowledge: {}, items: [], view: 'kid' };
+  const empty = { records: [], running: null, focus: null, paused: null, notes: [], homework: [], mistakes: [], school: [], calendar: {}, knowledge: {}, items: [], sound: { on: true, vol: 0.6 }, view: 'kid' };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return empty;
@@ -4354,6 +4393,10 @@ function buildStudyArea(a) {
             '<span class="cut-unit" data-s="text.cutUnit"></span>' +
             '<input class="cut-input cut-memo" id="cutMemo" type="text" maxlength="20" data-s-attr="placeholder" data-s="text.cutMemo">' +
             '<button class="cut-btn" id="cutBtn" type="button" data-s="text.cutBtn"></button>' +
+          '</div>' +
+          '<div class="sound-row">' +
+            '<button class="sound-btn" id="soundBtn" type="button" data-on="1"></button>' +
+            '<span class="sound-tip" data-s="text.eyeEveryTip"></span>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -7157,7 +7200,11 @@ function endFocus(silent) {
   idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
   renderHomework();
   renderAll();
-  if (!silent) toast(T.toastRestStart);
+  if (!silent) {
+    toast(T.toastRestStart);
+    chime('soft');
+    speak(T.speakRest);
+  }
 }
 
 /* 结束这段休息（开始学、去干别的、按停止都会走这里），超过上限就按上限记 */
@@ -7178,7 +7225,27 @@ function tick() {
   rolloverIfNewDay();
   renderLive();
   checkEst();
+  checkEyes();
   checkRestCap();
+}
+
+/* 连着学太久：隔一会儿喊一声「看窗外」，提醒靠听，不用盯屏 */
+function checkEyes() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const every = safeNum(CFG.timing.eyeEveryMin, 20);
+  if (every <= 0) return;
+
+  const base = Number(f.eyeAt) || f.start;
+  if (Date.now() - base < every * 60000) return;
+
+  f.eyeAt = Date.now();
+  saveState();
+  toast(T.toastEyes);
+  chime('soft');
+  speak(T.speakEyes);
+  if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
 }
 
 /* 休息超过上限就不再往上累计，自动收掉这一段 */
@@ -7204,6 +7271,8 @@ function checkEst() {
   f.estHit = true;
   saveState();
   toast(T.toastEst);
+  chime('clock');
+  speak((f.name ? f.name + '，' : '') + T.speakEst);
   if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
   syncEstOpts();
 }
@@ -7357,6 +7426,91 @@ function toast(msg) {
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.classList.remove('show'); }, CFG.timing.toastMs);
+}
+
+/* ---------- 声音：合成铃声 + 系统语音，不引任何音频文件 ----------
+ * 浏览器不让「没人点过就出声」，所以第一次点屏幕（splash 那一下）顺手唤醒音频上下文，
+ * 之后到点、该歇眼睛都能直接响。手机锁屏时网页被冻结，声音不会响，这是浏览器的规矩。
+ */
+let audioCtx = null;
+
+function soundPref() {
+  const s = state.sound || {};
+  return { on: s.on !== false, vol: typeof s.vol === 'number' ? s.vol : 0.6 };
+}
+
+function unlockAudio() {
+  if (audioCtx) {
+    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try { audioCtx = new AC(); } catch (e) { audioCtx = null; }
+}
+
+/* 柔和的几声铃：clock 三声（到点），soft 两声（歇一下） */
+function chime(kind) {
+  const pref = soundPref();
+  if (!pref.on) return;
+
+  unlockAudio();
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+
+  const seq = kind === 'clock' ? [880, 660, 880] : [660, 880];
+  const peak = Math.max(0.02, pref.vol) * 0.22;
+  const t0 = audioCtx.currentTime;
+
+  seq.forEach(function (f, i) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = f;
+
+    const at = t0 + i * 0.22;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.34);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(at);
+    osc.stop(at + 0.36);
+  });
+}
+
+/* 系统语音念一句：设备没有中文语音就安静跳过，铃声和提示条照旧 */
+function speak(text) {
+  const pref = soundPref();
+  if (!pref.on || !text) return;
+  if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
+
+  try {
+    const u = new SpeechSynthesisUtterance(String(text));
+    u.lang = 'zh-CN';
+    u.rate = 0.95;
+    u.volume = Math.min(1, Math.max(0.05, pref.vol));
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+function toggleSound() {
+  if (isKid()) { toast(T.modeLocked); return; }
+  state.sound = soundPref();
+  state.sound.on = !state.sound.on;
+  saveState();
+  syncSoundBtn();
+  if (state.sound.on) { chime('soft'); speak(T.speakEyes); }
+}
+
+function syncSoundBtn() {
+  const btn = document.getElementById('soundBtn');
+  if (!btn) return;
+  const on = soundPref().on;
+  btn.textContent = on ? T.soundOn : T.soundOff;
+  btn.dataset.on = on ? '1' : '0';
 }
 
 
@@ -10236,6 +10390,7 @@ function initSplash() {
   const dismiss = function () {
     splash.classList.add('hide');
     sessionStorage.setItem(SPLASH_KEY, '1');
+    unlockAudio();                     // 这一下点击是浏览器认的「用户手势」，声音从这里开闸
   };
 
   splash.addEventListener('click', dismiss);
@@ -10275,6 +10430,15 @@ function init() {
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
   warmUpOcr();   // 首屏渲染完再预热拍图引擎，语音识别仍等用到时再建
+
+  // 提示音开关 + 首次点击解锁声音（浏览器要求必须有一次真实手势才肯出声）
+  syncSoundBtn();
+  const soundBtn = document.getElementById('soundBtn');
+  if (soundBtn) soundBtn.addEventListener('click', toggleSound);
+  document.addEventListener('pointerdown', function once() {
+    unlockAudio();
+    document.removeEventListener('pointerdown', once);
+  }, { once: true });
 
   initExport();
   initImport();
