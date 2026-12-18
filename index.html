@@ -196,6 +196,38 @@
   }
 
   /* 天气 tab：今日天气压成一行，出门提醒 + 明天的穿衣指南在下 */
+  /* 地点胶囊：自动定位 + 各区，横着滑 */
+  .wx-places {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 2px 10px;
+    margin-top: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .wx-places::-webkit-scrollbar { display: none; }
+
+  .wx-place {
+    flex: 0 0 auto;
+    font-family: inherit;
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--sub);
+    transition: color .15s, background .15s, border-color .15s;
+  }
+
+  .wx-place[data-on="1"] {
+    color: #fff;
+    border-color: transparent;
+    background: linear-gradient(135deg, #7b5cff, #ff4d8d);
+    box-shadow: 0 4px 12px rgba(123, 92, 255, .28);
+  }
+
   .wx-line {
     display: flex;
     align-items: baseline;
@@ -3904,6 +3936,9 @@
         <button class="rec-btn" id="wxRefresh" type="button" data-s="text.wxRefresh"></button>
       </div>
 
+      <!-- 地点：自动定位，或者自己挑一个区（大连南北差好几度，金州和沙河口不是一回事） -->
+      <div class="wx-places" id="wxPlaces" role="tablist"></div>
+
       <!-- 今日天气：一行说完，细节留给明天那块 -->
       <div class="wx-line" id="wxLine" hidden></div>
 
@@ -5540,6 +5575,7 @@ function readWeatherCache() {
   try {
     const c = JSON.parse(localStorage.getItem(WX_KEY) || 'null');
     if (!c || c.v !== CFG.weather.cacheVer || !c.at || Date.now() - c.at > CFG.weather.freshMs) return null;
+    if ((c.placeKey || 'auto') !== wxPlaceId()) return null;   // 换了地点，旧缓存作废
     return c;
   } catch (e) { return null; }
 }
@@ -5587,7 +5623,63 @@ function schoolOf(j) {
   return sc;
 }
 
-// 有定位就用定位，没有就用配置里的默认城市（一天内只问一次定位）
+/* 地点：默认跟着定位走，也可以自己指定一个区。大连南北狭长，金州比沙河口冷，
+   所以坐标必须跟着选择走，缓存也要按地点分开存，别拿沙河口的数给金州用。 */
+const WX_PLACE_KEY = 'wengu_place_v1';
+
+function wxPlaces() {
+  return (CFG.weather && CFG.weather.places) || [];
+}
+
+function wxPlaceId() {
+  let id = '';
+  try { id = localStorage.getItem(WX_PLACE_KEY) || ''; } catch (e) {}
+  if (!id || id === 'auto') return 'auto';
+  const list = wxPlaces();
+  for (let i = 0; i < list.length; i++) if (list[i].id === id) return id;
+  return 'auto';
+}
+
+function wxPlaceOf(id) {
+  const list = wxPlaces();
+  for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+
+/* 指定了区就用区的坐标；auto 返回 null，交给定位 */
+function wxFixedCoords() {
+  const id = wxPlaceId();
+  if (id === 'auto') return null;
+  const p = wxPlaceOf(id);
+  return p ? { lat: p.lat, lon: p.lon, place: p.name } : null;
+}
+
+function renderWxPlaces() {
+  const box = document.getElementById('wxPlaces');
+  if (!box) return;
+  const cur = wxPlaceId();
+  const items = [{ id: 'auto', name: T.wxPlaceAuto }].concat(wxPlaces());
+  box.innerHTML = items.map(function (p) {
+    return '<button type="button" class="wx-place" role="tab" data-id="' + esc(p.id) + '"' +
+      (p.id === cur ? ' data-on="1" aria-selected="true"' : ' aria-selected="false"') + '>' +
+      esc(p.name) + '</button>';
+  }).join('');
+
+  // 选中的那颗滚进视野（只横着滚，不动页面）
+  const on = box.querySelector('[data-on="1"]');
+  if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+
+function wxPickPlace(id) {
+  try { localStorage.setItem(WX_PLACE_KEY, id); } catch (e) {}
+  try { localStorage.removeItem(WX_KEY); } catch (e) {}
+  renderWxPlaces();
+  loadWeather(true);
+  const p = wxPlaceOf(id);
+  toast(tpl(T.wxPlaceSwitched, { place: id === 'auto' ? T.wxPlaceAuto : (p ? p.name : id) }));
+}
+
+/* 有定位就用定位，没有就用配置里的默认城市（一天内只问一次定位） */
 function geoCoords() {
   return new Promise(function (resolve) {
     const G = CFG.weather;
@@ -5615,9 +5707,10 @@ function loadWeather(force) {
   if (cached) { applyWeather(cached); return; }
   if (typeof fetch !== 'function') return;
 
-  geoCoords().then(function (g) {
-    const lat = g ? g.lat : G.lat;
-    const lon = g ? g.lon : G.lon;
+  const fixed = wxFixedCoords();
+  (fixed ? Promise.resolve(null) : geoCoords()).then(function (g) {
+    const lat = fixed ? fixed.lat : (g ? g.lat : G.lat);
+    const lon = fixed ? fixed.lon : (g ? g.lon : G.lon);
     const url = G.api + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
       '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max' +
@@ -5658,7 +5751,8 @@ function loadWeather(force) {
           uv2: second('uv_index_max'),
           wind2: second('wind_speed_10m_max'),
           sc: schoolOf(j),
-          place: g ? '' : G.place,
+          place: fixed ? fixed.place : (g ? '' : G.place),
+          placeKey: wxPlaceId(),
           at: Date.now()
         };
         applyWeather(w);
@@ -5673,14 +5767,25 @@ function loadWeather(force) {
 /* 刷新按钮：清掉缓存重新拉一次 */
 function initWeatherPage() {
   const btn = document.getElementById('wxRefresh');
-  if (!btn) return;
+  if (btn) {
+    btn.addEventListener('click', function () {
+      try { localStorage.removeItem(WX_KEY); } catch (e) {}
+      loadWeather(true);
+      btn.disabled = true;
+      setTimeout(function () { btn.disabled = false; }, 1500);
+    });
+  }
 
-  btn.addEventListener('click', function () {
-    try { localStorage.removeItem(WX_KEY); } catch (e) {}
-    loadWeather(true);
-    btn.disabled = true;
-    setTimeout(function () { btn.disabled = false; }, 1500);
-  });
+  const box = document.getElementById('wxPlaces');
+  if (box) {
+    box.addEventListener('click', function (e) {
+      const b = e.target.closest('.wx-place');
+      if (!b) return;
+      if (b.dataset.id === wxPlaceId()) return;
+      wxPickPlace(b.dataset.id);
+    });
+  }
+  renderWxPlaces();
 }
 
 /* ===================== tab 切换 ===================== */
@@ -5705,6 +5810,7 @@ function setTab(name) {
   if (name === 'records') renderDayView();
   if (name === 'today') renderToday();
   if (name === 'kp') renderKp();
+  if (name === 'wx') { renderWxPlaces(); loadWeather(false); }
 }
 
 function initTabs() {
