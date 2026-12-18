@@ -3029,16 +3029,16 @@
           <span class="cur-clock" id="curClock"></span>
           <span class="cur-sum" id="curSumAll"></span>
         </span>
-        <button class="cur-stop cur-toilet" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
-      <!-- 学习的三个动作挪到这里：学的时候一律在这一排按，不再挤在卡片上 -->
+      <!-- 学习的动作排：完成 / 一会再写 / 分次 / 上厕所；休息时换成继续 / 结束休息 -->
       <div class="cur-acts" id="curActs" hidden>
+        <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
         <button class="cur-act" id="curLater" type="button" hidden data-s="text.later"></button>
         <button class="cur-act" id="curPart" type="button" hidden data-s="text.partBtn"></button>
+        <button class="cur-act" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
         <button class="cur-act" id="curGoOn" type="button" hidden data-s="text.goOn"></button>
         <button class="cur-act" id="curEndRest" type="button" hidden data-s="text.endRest"></button>
-        <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
       </div>
       <div class="cur-lv2" id="curLv2" hidden>
         <div class="cur-task-list" id="curTasks"></div>
@@ -5108,10 +5108,6 @@ function renderCurStatus(rounds, todaySec) {
   const stop = document.getElementById('curStop');
   // 学习用「完成」，休息用「结束休息」，这颗只留给别的活动
   if (stop) stop.hidden = !state.running;
-
-  // 上厕所只在学习计时中出现（学习中按一下 = 暂停学习去趟厕所，回来点停止自动接着学）
-  const toilet = document.getElementById('curToilet');
-  if (toilet) toilet.hidden = !(f && f.phase === 'work');
 }
 
 /* 今天同一项学习的各段（正在学的那段也算一段） */
@@ -6907,9 +6903,10 @@ function syncStudyBtns() {
   };
 
   // 学习中
+  show('curDone', working);                  // 完成
   show('curLater', working);                 // 一会再写
   show('curPart', working);                  // 分次
-  show('curDone', working);                  // 完成
+  show('curToilet', working);                // 上厕所
   // 休息中
   show('curGoOn', resting);                  // 继续
   show('curEndRest', resting);               // 结束休息
