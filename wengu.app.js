@@ -659,8 +659,12 @@ function initDataDir() {
  * 从 GitHub Pages 打开时没有 /api/info，检测失败，这个模块整体不启用。
  */
 const HUB_PUSH_DELAY = 800;   // 连着操作时合并成一次写入
+const HUB_RETRY_MS = 45000;   // 主机睡着了之后，每隔这么久问一次它回来没有
 
 let hubOn = false;       // 这个页面接上了数据仓没有
+let hubSeen = false;     // 这个地址后面确实有数据仓（连通过一次，才值得反复重试）
+let hubDirty = false;    // 有改动还没写进数据仓（主机不在时先攒着）
+let hubRetryTimer = 0;
 let hubRev = 0;          // 服务器上的版本号，写回时带上，避免两台设备互相写旧版本
 let hubAt = 0;           // 服务器上那份的最后保存时间
 let hubInfo = null;      // /api/info 的结果，管理页要显示文件在哪
@@ -687,6 +691,7 @@ function hubDetect() {
       hubRev = Number(info.rev) || 0;
       hubAt = Number(info.savedAt) || 0;
       hubOn = true;
+      hubSeen = true;
       hubErr = '';
       return true;
     })
@@ -696,6 +701,14 @@ function hubDetect() {
 /** 启动时对一次账：服务器上更新就拉下来，本地更新（或者第一次）就推上去 */
 async function hubSync() {
   if (!hubOn) return;
+
+  // 主机不在的时候记过东西：这份是本地最新的，先推上去，别被服务器上的旧数据盖掉
+  if (hubDirty) {
+    const ok = await hubPush(true);
+    if (ok) toast(T.hubBack);
+    return;
+  }
+
   let remote = null;
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
@@ -738,16 +751,47 @@ async function hubPush(immediate) {
     hubRev = Number(j.rev) || hubRev;
     hubAt = Number(j.savedAt) || Date.now();
     hubErr = '';
+    hubDirty = false;
     if (isAdminOpen()) renderAdmin();
     return true;
   } catch (e) {
-    // 主机睡了、服务关了：安静降级成本机存储，别一直弹错
+    // 主机睡了、服务关了：安静降级成本机存储，等它回来自动补推
     hubErr = (e && e.message) ? e.message : String(e);
     hubOn = false;
+    hubDirty = true;
+    scheduleHubRetry();
     if (isAdminOpen()) renderAdmin();
     return false;
   }
 }
+
+/** 主机可能回来了：过一会儿再问一次（只在确实连通过的数据仓地址上试） */
+function scheduleHubRetry() {
+  if (hubRetryTimer) return;
+  hubRetryTimer = setTimeout(function () {
+    hubRetryTimer = 0;
+    hubRetry();
+  }, HUB_RETRY_MS);
+}
+
+async function hubRetry() {
+  if (hubOn) {
+    if (hubDirty) hubPush(true);
+    return;
+  }
+  if (!hubSeen) return;          // GitHub Pages 那种地址后面根本没有数据仓，别白折腾
+  const ok = await hubDetect();
+  if (!ok) { scheduleHubRetry(); return; }
+  await hubSync();               // 回来了：本地有攒着的就推，否则对一次账
+  if (isAdminOpen()) renderAdmin();
+}
+
+// 屏幕重新点亮、网络恢复时马上试一次，不必等满 45 秒
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') hubRetry();
+});
+window.addEventListener('online', function () { hubRetry(); });
+window.addEventListener('focus', function () { hubRetry(); });
 
 /** 把数据仓那块画出来（连上 / 没连两种说法） */
 function renderHubBox() {
@@ -757,11 +801,11 @@ function renderHubBox() {
   if (!rows || !badge || !tip) return;
 
   if (!hubOn) {
-    badge.textContent = T.admHubOffBadge;
+    badge.textContent = hubDirty ? T.admHubWaitBadge : T.admHubOffBadge;
     badge.className = 'adm-badge no';
     rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname)) +
       (hubErr ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: hubErr })) + '</span>' : '');
-    tip.textContent = T.admHubOff;
+    tip.textContent = hubDirty ? T.admHubWait : T.admHubOff;
     return;
   }
 
