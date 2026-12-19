@@ -2265,7 +2265,10 @@
   /* 作业的科目标签：点一下轮换语文 → 数学 → 英语 → 其他 */
   .hw-cat {
     flex: 0 0 auto;
-    padding: 5px 9px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 6px 11px;
     font-family: inherit;
     font-size: 12px;
     font-weight: 700;
@@ -2326,7 +2329,10 @@
 
   .hw-miss {
     flex: 0 0 auto;
-    padding: 5px 9px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 6px 10px;
     font-size: 12px;
     font-family: inherit;
     color: var(--sub);
@@ -2345,14 +2351,23 @@
 
   .hw-del {
     flex: 0 0 auto;
-    padding: 0 2px;
-    font-size: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    margin-left: 2px;
+    font-size: 18px;
     line-height: 1;
     color: var(--empty);
     background: none;
     border: none;
+    border-radius: 10px;
     cursor: pointer;
   }
+
+  .hw-del:active { background: #f2eefb; color: #b0347a; }
 
   .hw-missing {
     display: block;
