@@ -6952,11 +6952,48 @@ function initDeduct() {
 }
 
 /* ---------- 作业：今天的清单，状态一路往右推 ---------- */
+/* 周五留的作业，周末还得做：周六周日把它也算进「当天的作业」，照常打勾、改分类、删掉 */
+function hwTodayKeys(now) {
+  const d = now ? new Date(now) : new Date();
+  const keys = [dayKey(d.getTime())];
+  const wd = d.getDay();
+  if (wd === 0 || wd === 6) {
+    const back = wd === 0 ? 2 : 1;          // 周日退两天、周六退一天，都落到周五
+    const fri = new Date(d.getTime());
+    fri.setDate(d.getDate() - back);
+    keys.push(dayKey(fri.getTime()));
+  }
+  return keys;
+}
+
 function todayHomework() {
-  const k = todayKey();
+  const keys = hwTodayKeys();
   return state.homework.filter(function (h) {
-    return dayKey(h.at) === k;
+    return keys.indexOf(dayKey(h.at)) >= 0;
   }).sort(function (a, b) { return a.at - b.at; });
+}
+
+/* 历史作业开着就把整本都摊出来，一天一隔；默认只看当天 */
+const HW_HIST_KEY = 'wengu_hw_hist_v1';
+let hwHistOn = false;
+try { hwHistOn = localStorage.getItem(HW_HIST_KEY) === '1'; } catch (e) {}
+
+function hwHistSave() {
+  try { localStorage.setItem(HW_HIST_KEY, hwHistOn ? '1' : '0'); } catch (e) {}
+}
+
+function syncHwHistBtn() {
+  const btn = document.getElementById('hwHist');
+  if (!btn) return;
+  btn.textContent = hwHistOn ? T.hwHistHide : T.hwHistShow;
+  btn.dataset.on = hwHistOn ? '1' : '0';
+  btn.setAttribute('aria-pressed', hwHistOn ? 'true' : 'false');
+}
+
+const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+function hwDayLabel(ts) {
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + HW_WD[d.getDay()];
 }
 
 function hwStatusText(status) {
@@ -6970,8 +7007,13 @@ function renderHomework() {
   const tip = document.getElementById('hwMissing');
   if (!ul) return;
 
-  const items = todayHomework();
-  const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
+  syncHwHistBtn();
+
+  const todayKeys = hwTodayKeys();
+  const items = hwHistOn
+    ? state.homework.slice().sort(function (a, b) { return b.at - a.at; })
+    : todayHomework();
+  const missing = todayHomework().filter(function (h) { return h.missing && h.status !== 'done'; });
 
   if (tip) {
     tip.hidden = missing.length === 0;
@@ -6979,15 +7021,23 @@ function renderHomework() {
   }
 
   if (!items.length) {
-    ul.innerHTML = '<li class="note-empty">' + esc(T.hwEmpty) + '</li>';
+    ul.innerHTML = '<li class="note-empty">' + esc(hwHistOn ? T.hwHistEmpty : T.hwEmpty) + '</li>';
     return;
   }
 
+  let lastDay = '';
   ul.innerHTML = items.map(function (h) {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
     const cat = h.cat || chipCatOf(h.title);
+    const dk = dayKey(h.at);
+    // 历史模式一天一隔；周末带出来的周五作业单独标一下，免得以为记到今天了
+    const head = (hwHistOn && dk !== lastDay)
+      ? '<li class="note-day">' + esc(hwDayLabel(h.at)) + '</li>' : '';
+    lastDay = dk;
+    const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
+      ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';
 
-    return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
+    return head + '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
       '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
         esc(hwStatusText(h.status)) +
       '</button>' +
@@ -6995,6 +7045,7 @@ function renderHomework() {
         '<span class="hw-title">' + esc(h.title) + '</span>' +
         sub +
       '</span>' +
+      friTag +
       '<button class="hw-cat" type="button" data-hw-cat="' + h.id + '" data-cat="' + cat + '" ' +
         'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
       '<button class="hw-miss' + (h.missing ? ' on' : '') + '" type="button" data-hw-miss="' + h.id + '" ' +
@@ -7179,6 +7230,15 @@ function initHomework() {
   if (!add || !form) return;
 
   add.addEventListener('click', openHwForm);
+
+  // 作业上方的「看历史作业 / 只看今天」：默认只看当天，点一下把整本摊开
+  const hist = document.getElementById('hwHist');
+  if (hist) hist.addEventListener('click', function () {
+    hwHistOn = !hwHistOn;
+    hwHistSave();
+    renderHomework();
+  });
+  syncHwHistBtn();
   document.getElementById('hwCancel').addEventListener('click', closeHwForm);
   form.addEventListener('submit', function (e) {
     e.preventDefault();
