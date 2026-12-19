@@ -3095,17 +3095,19 @@
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-  /* 任务备选排一行，多了左右滑，不再折成两行占高度 */
+  /* 任务备选：一行放不下就换行，全部摊开，不做横向滚动 */
   .chips-line {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 7px;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
-  .chips-line::-webkit-scrollbar { display: none; }
+  .chips-line .chip { flex: 0 0 auto; max-width: 100%; }
 
-  .chips-line .chip { flex: 0 0 auto; }
+  /* 今天已经做完的作业也列出来，只是灰掉，方便对照 */
+  .chip.chip-done {
+    color: rgba(43, 35, 80, 0.42);
+    background: #f2f0f6;
+  }
 
   .chips:empty { display: none; }
 
@@ -9013,11 +9015,11 @@ function syncSoundBtn() {
 /* ===================== 学习命名：语音识别 + 手动兜底 ===================== */
 const CHIPS = CFG.chips;
 
-/* 备选任务：今天的作业排前面，接着是家长起过的项目（昨天的、上周的都还在）；
+/* 备选任务：今天的作业全部排前面（做完的也留着，灰一点），接着是家长起过的项目；
    两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
 function chipPool() {
   const hw = state.homework
-    .filter(function (h) { return dayKey(h.at) === todayKey() && h.status !== 'done'; })
+    .filter(function (h) { return dayKey(h.at) === todayKey(); })
     .map(function (h) { return h.title; })
     .filter(Boolean);
 
@@ -9124,6 +9126,10 @@ function renderChips() {
   if (!box) return;
 
   const done = submittedNames();
+  const doneHw = {};
+  state.homework.forEach(function (h) {
+    if (h.title && h.status === 'done' && dayKey(h.at) === todayKey()) doneHw[h.title] = true;
+  });
   const cats = (CFG.chipCats && CFG.chipCats.length)
     ? CFG.chipCats
     : [{ key: 'other', label: '', words: [] }];
@@ -9137,7 +9143,7 @@ function renderChips() {
 
   chipPool().forEach(function (raw) {
     const t = String(raw || '').trim();
-    if (!t || done[t]) return;
+    if (!t) return;
     const key = hwCatOf(t) || itemCatOf(t) || chipCatOf(t);   // 家长改过分类就听家长的，其次听项目库
     const g = groups[key] || groups.other;
     if (!g || g.items.indexOf(t) >= 0) return;
@@ -9166,7 +9172,7 @@ function renderChips() {
     g.items.forEach(function (t) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (t === draftName ? ' on' : '');
+      b.className = 'chip' + (t === draftName ? ' on' : '') + ((done[t] || doneHw[t]) ? ' chip-done' : '');
       b.dataset.cat = g.cat.key;
       b.textContent = t;
       b.addEventListener('click', function () { onChipClick(t); });
