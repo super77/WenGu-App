@@ -2665,9 +2665,17 @@
   .tag-list {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin-top: 10px;
     padding-left: 21px;
+  }
+
+  /* 「本轮」小标：分项只算这一轮，别跟上面整天的时长看串了 */
+  .tag-scope {
+    font-size: 12px;
+    line-height: 1.2;
+    color: var(--ink-soft, #7a7a8c);
   }
 
   .tag {

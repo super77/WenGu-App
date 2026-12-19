@@ -3614,18 +3614,29 @@ function buildLiveRow(r) {
 /* 学习块默认只看标签累计，点开才看每一段 */
 let studyOpenSegs = false;
 
-/* 学习：所有段落合成一块，先给总时长，再按标签累计 */
+/* 学习：所有段落合成一块，先给整天时长；分项只算「本轮」，不把几轮加在一起 */
 function buildStudyGroup(list) {
   const act = ALL.study;
   const total = list.reduce(function (sum, r) { return sum + r.seconds; }, 0);
 
-  const tags = [];
-  const at = {};
-  list.forEach(function (r) {
-    const name = r.name || T.studyUntagged;
-    if (!(name in at)) { at[name] = tags.length; tags.push({ name: name, sec: 0 }); }
-    tags[at[name]].sec += r.seconds;
-  });
+  // 本轮 = 这天最后一轮（歇够 5 分钟后的那一轮）；分项照它算，跨轮不累加
+  const rounds = studyRounds(dayPick);
+  const cur = rounds.length ? rounds[rounds.length - 1] : null;
+
+  let tags;
+  if (cur) {
+    tags = cur.items.map(function (it) {
+      return { name: it.name || T.studyUntagged, sec: it.sec };
+    });
+  } else {
+    tags = [];
+    const at0 = {};
+    list.forEach(function (r) {
+      const name = r.name || T.studyUntagged;
+      if (!(name in at0)) { at0[name] = tags.length; tags.push({ name: name, sec: 0 }); }
+      tags[at0[name]].sec += r.seconds;
+    });
+  }
   tags.sort(function (a, b) { return b.sec - a.sec; });
   // 标签配色跟日报一致：同一份数据换个地方看还是同一个颜色
   tags.forEach(function (t, i) { t.color = CFG.palette.study[i % CFG.palette.study.length]; });
@@ -3650,6 +3661,7 @@ function buildStudyGroup(list) {
       '<span class="rec-dur" style="color:' + act.main + ';background:' + act.tint + '">' + esc(fmtDur(total)) + '</span>' +
     '</div>' +
     '<div class="tag-list">' +
+      (cur ? '<span class="tag-scope">' + esc(T.roundScope) + '</span>' : '') +
       tags.map(function (t) {
         return '<span class="tag">' +
           '<span class="tag-name">' + esc(t.name) + '</span>' +
