@@ -43,6 +43,11 @@ DATA_DIR = os.path.abspath(os.environ.get('WENGU_DATA_DIR') or os.path.join(ROOT
 DB_FILE = os.path.join(DATA_DIR, 'wengu.db')
 STATE_FILE = os.path.join(DATA_DIR, 'wengu-state.json')      # JSON 快照（人看的、备份用的）
 BACKUP_DIR = os.path.join(DATA_DIR, 'backups')
+
+# 静态托管时必须挡住的东西：数据目录一律不外发，哪怕 WENGU_DATA_DIR 被指到了别处，
+# 项目里那个 data/ 也不能通过 /data/xxx 被下载走。
+PROTECTED_DIRS = [DATA_DIR, os.path.abspath(os.path.join(ROOT, 'data'))]
+PROTECTED_FILES = [os.path.abspath(DB_FILE), os.path.abspath(STATE_FILE)]
 MAX_BACKUPS = 30
 MAX_BODY = 8 * 1024 * 1024
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('WENGU_PORT') or 8766)
@@ -454,8 +459,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(403, 'forbidden')
         # 数据文件不对外发
         here = os.path.abspath(target)
-        if here in (os.path.abspath(DB_FILE), os.path.abspath(STATE_FILE)) \
-                or here.startswith(os.path.abspath(BACKUP_DIR) + os.sep) \
+        if here in PROTECTED_FILES \
+                or any(here == d or here.startswith(d + os.sep) for d in PROTECTED_DIRS) \
                 or here.endswith(('-wal', '-shm')):
             return self._text(403, 'forbidden')
         if os.path.isdir(target):

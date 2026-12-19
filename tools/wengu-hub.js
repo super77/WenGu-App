@@ -34,6 +34,9 @@ const DATA_DIR = process.env.WENGU_DATA_DIR
   : path.join(ROOT, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'wengu-state.json');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+// 静态托管时要挡住的东西：数据目录一律不外发
+const PROTECTED_DIRS = [DATA_DIR, path.join(ROOT, 'data')];
+const PROTECTED_FILES = [STATE_FILE];
 const MAX_BACKUPS = 30;
 const MAX_BODY = 8 * 1024 * 1024;          // 8MB，正常数据才十几 KB
 const PORT = Number(process.argv[2] || process.env.WENGU_PORT || 8766);
@@ -204,6 +207,14 @@ async function serveStatic(req, res, url) {
   const file = path.normalize(path.join(ROOT, rel));
   if (!file.startsWith(ROOT)) {
     res.writeHead(403).end('forbidden');
+    return;
+  }
+  // 数据目录一律不外发：哪怕 WENGU_DATA_DIR 指到了别处，项目里那个 data/ 也不能被下载走
+  const here = path.resolve(file);
+  if (PROTECTED_FILES.includes(here)
+      || PROTECTED_DIRS.some((d) => here === d || here.startsWith(d + path.sep))
+      || /-(wal|shm)$/.test(here)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('forbidden');
     return;
   }
 
