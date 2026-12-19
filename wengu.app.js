@@ -3203,6 +3203,33 @@ function studyRounds(k, now) {
   return rounds;
 }
 
+/* 这一轮已经做过的各段（两段之间空了 5 分钟以上才算新的一轮），从近到远排：
+   正在学的这段永远排第一，后面按时间倒序。段行只看本轮，不摊整天的账 */
+function roundSegments(now) {
+  const at = now || Date.now();
+  const list = recordsOfDay(todayKey())
+    .filter(function (r) { return r.key === 'study'; })
+    .map(function (r) {
+      return {
+        name: r.name || '',
+        start: r.start,
+        end: r.live ? at : r.end,
+        sec: r.seconds,
+        est: r.live ? safeNum(state.focus && state.focus.est, 0) : safeNum(r.est, 0),
+        live: !!r.live
+      };
+    })
+    .sort(function (a, b) { return a.start - b.start; });
+
+  const out = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    // 这一段和前一段之间空得太久，就是上一轮的事了，到这儿为止
+    if (out.length && list[i + 1].start - list[i].end > ROUND_GAP_MS) break;
+    out.push(list[i]);
+  }
+  return out;
+}
+
 /* 今天学了几轮（正在学的这轮也算） */
 function roundCountToday(now) {
   return studyRounds(todayKey(), now).length;
@@ -3396,26 +3423,15 @@ function renderCurStatus(rounds, todaySec) {
 
   if (lv2 && tasksBox && shareEl && studying) {
     const at = Date.now();
-    const sess = f.sess;
 
-    // 本次会话里已经记下的各段；正在学的这一段 recordsOfDay 已经接在末尾
-    const runs = recordsOfDay(todayKey())
-      .filter(function (r) { return r.key === 'study' && (r.live || !sess || r.sess === sess); })
-      .map(function (r) {
-        return {
-          name: r.name,
-          sec: r.seconds,
-          est: r.live ? safeNum(state.focus && state.focus.est, 0) : safeNum(r.est, 0),
-          live: !!r.live
-        };
-      });
-
-    const rows = runs.slice(-6);           // 段数太多只留最近 6 段，不滚动
-    const base = runs.length - rows.length;
+    // 只列「本轮」学过的段：正在学的排最前，其余按时间从近到远（昨天上午学的不混进来）
+    const runs = roundSegments(at);
+    const rows = runs.slice(0, 6);         // 段数太多只留最近 6 段，不滚动
+    const total = runs.length;             // 段号按本轮算，第 1 段是最早那段
 
     lv2.hidden = false;
     const html = rows.map(function (r, i) {
-      const n = base + i + 1;
+      const n = total - i;
       const diff = r.est > 0 ? Math.round((r.est * 60 - r.sec) / 60) : 0;
       let tag = '';
       if (r.live) {
