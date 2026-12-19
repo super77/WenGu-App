@@ -1310,34 +1310,6 @@
     border-top: 1px solid var(--line);
   }
 
-  .note-list > .note-quick { border-top: 1px solid var(--line); }
-
-  .slot-quick {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: 100%;
-    padding: 10px 12px;
-    font-family: inherit;
-    text-align: left;
-    background: rgba(255, 255, 255, 0.55);
-    border: 1px dashed var(--line);
-    border-radius: 10px;
-    cursor: pointer;
-  }
-
-  .slot-quick:active { transform: scale(0.99); }
-
-  .slot-quick-t {
-    font-size: 13.5px;
-    color: var(--ink);
-  }
-
-  .slot-quick-k {
-    font-size: 11.5px;
-    color: var(--sub);
-  }
-
   .note-link {
     padding: 0 2px;
     font-size: 11.5px;
@@ -10887,13 +10859,8 @@ function renderSchool() {
         '</div></li>';
     }).join('');
 
-    // 早自习天天都是同一件事：空着的时候直接给一颗「回顾」，点一下就记上
-    const empty = (slot === 'morning' && !kid)
-      ? '<li class="note note-quick"><button class="slot-quick" type="button" data-slotquick="morning">' +
-          '<span class="slot-quick-t">' + esc(T.morningReview) + '</span>' +
-          '<span class="slot-quick-k">' + esc(T.morningReviewTip) + '</span>' +
-        '</button></li>'
-      : '<li class="note-empty">' + esc(T.schoolEmpty) + '</li>';
+    // 早自习跟上课、自习一样：空着就等 ＋ 打开表单填，不再塞一颗固定的「回顾」
+    const empty = '<li class="note-empty">' + esc(T.schoolEmpty) + '</li>';
 
     return '<div class="slot" data-slot="' + slot + '">' +
       '<div class="sec-head">' +
@@ -11158,29 +11125,6 @@ function initSchool() {
     if (add) {
       if (isKid()) { toast(T.modeLocked); return; }
       openSlotForm(add.getAttribute('data-slotadd'));
-      return;
-    }
-
-    // 早自习那颗「回顾」：点一下就记一条，不用再填表
-    const quick = e.target.closest('[data-slotquick]');
-    if (quick) {
-      if (isKid()) { toast(T.modeLocked); return; }
-      state.school.push({
-        id: Date.now(),
-        at: Date.now(),
-        slot: quick.getAttribute('data-slotquick'),
-        subject: '',
-        what: T.morningReview,
-        unitNo: 0,
-        unitName: '',
-        lesson: '',
-        res: '',
-        resPos: '',
-        recite: ''
-      });
-      saveState();
-      renderToday();
-      toast(T.noteSaved);
       return;
     }
 
