@@ -22,11 +22,16 @@
 
 import json
 import os
+import re
+import hashlib
+import hmac
+import secrets
 import shutil
 import socket
 import sqlite3
 import sys
 import tempfile
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
@@ -111,6 +116,14 @@ CREATE TABLE IF NOT EXISTS homework (
   raw     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_hw_day ON homework(day);
+-- 登录后发的令牌：一台设备一次，30 天有效
+CREATE TABLE IF NOT EXISTS session (
+  token      TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  label      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sess_exp ON session(expires_at);
 """
 
 
@@ -320,6 +333,134 @@ def write_state(payload):
     return {'rev': rev, 'savedAt': saved_at, 'data': data}
 
 
+# ---------------------------------------------------------------- 登录
+
+PIN_MIN, PIN_MAX = 4, 8
+PIN_ROUNDS = 120000
+TOKEN_DAYS = 30
+PIN_FILE = os.path.join(DATA_DIR, 'pin.txt')
+
+
+def _now_ms():
+    return int(time.time() * 1000)
+
+
+def hash_pin(pin, salt):
+    dk = hashlib.pbkdf2_hmac('sha256', str(pin).encode('utf-8'),
+                             str(salt).encode('utf-8'), PIN_ROUNDS)
+    return dk.hex()
+
+
+def read_pin_record():
+    try:
+        conn = db_connect()
+        try:
+            rows = dict(conn.execute(
+                "SELECT key, value FROM meta WHERE key IN ('pin_salt', 'pin_hash')").fetchall())
+        finally:
+            conn.close()
+        return rows.get('pin_salt') or '', rows.get('pin_hash') or ''
+    except Exception:
+        return '', ''
+
+
+def set_pin(pin):
+    """设（或改）密码。改完把已发的令牌全作废，别让旧设备一直免登录。"""
+    salt = secrets.token_hex(8)
+    h = hash_pin(pin, salt)
+    conn = db_connect()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        for k, v in (('pin_salt', salt), ('pin_hash', h), ('pin_at', str(_now_ms()))):
+            conn.execute('INSERT INTO meta (key, value) VALUES (?, ?)'
+                         ' ON CONFLICT(key) DO UPDATE SET value = excluded.value', (k, v))
+        conn.execute('DELETE FROM session')
+        conn.execute('COMMIT')
+    except Exception:
+        try:
+            conn.execute('ROLLBACK')
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+def check_pin(pin):
+    salt, h = read_pin_record()
+    if not salt or not h:
+        return False
+    return hmac.compare_digest(hash_pin(pin, salt), h)
+
+
+def ensure_pin():
+    """第一次启动没有密码：用 WENGU_PIN / data/pin.txt，都没有就生成一个并写进 pin.txt。"""
+    salt, h = read_pin_record()
+    if salt and h:
+        return None
+    pin = (os.environ.get('WENGU_PIN') or '').strip()
+    if not pin and os.path.exists(PIN_FILE):
+        try:
+            with open(PIN_FILE, 'r', encoding='utf-8') as f:
+                pin = f.read().strip()
+        except Exception:
+            pin = ''
+    if not re.fullmatch(r'\d{%d,%d}' % (PIN_MIN, PIN_MAX), pin or ''):
+        pin = ''.join(secrets.choice('0123456789') for _ in range(6))
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(PIN_FILE, 'w', encoding='utf-8') as f:
+                f.write(pin + '\n')
+        except Exception:
+            pass
+    set_pin(pin)
+    return pin
+
+
+def issue_token(label=''):
+    token = secrets.token_hex(24)
+    now = _now_ms()
+    exp = now + TOKEN_DAYS * 24 * 3600 * 1000
+    conn = db_connect()
+    try:
+        conn.execute('DELETE FROM session WHERE expires_at <= ?', (now,))
+        conn.execute('INSERT INTO session (token, created_at, expires_at, label) VALUES (?,?,?,?)',
+                     (token, now, exp, str(label or '')[:60]))
+    finally:
+        conn.close()
+    return {'token': token, 'exp': exp}
+
+
+def verify_token(token):
+    if not token:
+        return 0
+    try:
+        conn = db_connect()
+        try:
+            row = conn.execute('SELECT expires_at FROM session WHERE token = ?', (token,)).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+    if not row:
+        return 0
+    exp = as_int(row[0])
+    return exp if exp > _now_ms() else 0
+
+
+def drop_token(token):
+    if not token:
+        return
+    try:
+        conn = db_connect()
+        try:
+            conn.execute('DELETE FROM session WHERE token = ?', (token,))
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- 状态
 
 def state_info():
@@ -390,9 +531,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET,PUT,OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Methods', 'GET,PUT,POST,OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-WenGu-Token')
         self.send_header('Access-Control-Max-Age', '600')
+
+    def _token(self):
+        auth = self.headers.get('Authorization') or ''
+        if auth.lower().startswith('bearer '):
+            return auth[7:].strip()
+        return (self.headers.get('X-WenGu-Token') or '').strip()
+
+    def _need_auth(self):
+        """没登录就直接回 401，别让后面的活干下去。"""
+        exp = verify_token(self._token())
+        if exp:
+            return True
+        self.send_response(401)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('WWW-Authenticate', 'Bearer realm="wengu"')
+        body = json.dumps({'ok': False, 'error': 'need-login', 'authRequired': True},
+                          ensure_ascii=False).encode('utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self._cors()
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return False
 
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
@@ -426,18 +593,49 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == '/api/info':
-            return self._json(200, state_info())
-        if path == '/api/state':
-            return self._json(200, read_state())
+        if path == '/api/login':
+            return self._json(405, {'ok': False, 'error': '请用 POST'})
+        if path == '/api/session':
+            exp = verify_token(self._token())
+            if not exp:
+                return self._need_auth()
+            return self._json(200, {'ok': True, 'exp': exp})
+        if path in ('/api/info', '/api/state'):
+            if not self._need_auth():
+                return
+            return self._json(200, state_info() if path == '/api/info' else read_state())
         if path.startswith('/api/'):
             return self._json(404, {'ok': False, 'error': '没有这个接口'})
         return self._serve_static(path)
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        if path == '/api/logout':
+            if not self._need_auth():
+                return
+            drop_token(self._token())
+            return self._json(200, {'ok': True})
+        if path != '/api/login':
+            return self._json(404, {'ok': False, 'error': '没有这个接口'})
+        try:
+            payload = json.loads(self._read_body().decode('utf-8'))
+        except Exception as e:
+            return self._json(400, {'ok': False, 'error': '不是合法的 JSON：%s' % e})
+        pin = str((payload or {}).get('pin') or '').strip()
+        if not re.fullmatch(r'\d{%d,%d}' % (PIN_MIN, PIN_MAX), pin):
+            return self._json(400, {'ok': False, 'error': '密码要是 %d-%d 位数字' % (PIN_MIN, PIN_MAX)})
+        if not check_pin(pin):
+            time.sleep(0.4)          # 拖一下，别让人拿脚本猛试
+            return self._json(401, {'ok': False, 'error': '密码不对'})
+        issued = issue_token((payload or {}).get('label') or self.client_address[0])
+        return self._json(200, {'ok': True, 'token': issued['token'], 'exp': issued['exp']})
 
     def do_PUT(self):
         path = urlparse(self.path).path
         if path != '/api/state':
             return self._json(404, {'ok': False, 'error': '没有这个接口'})
+        if not self._need_auth():
+            return
         try:
             payload = json.loads(self._read_body().decode('utf-8'))
         except Exception as e:
@@ -520,6 +718,7 @@ def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     if use_sqlite():
         migrate_from_json()
+    fresh_pin = ensure_pin()
 
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     httpd.daemon_threads = True
@@ -532,6 +731,12 @@ def main():
     print('  备份目录 %s（保留最近 %d 份）' % (BACKUP_DIR, MAX_BACKUPS))
     print('  现有数据 rev %d · %d 条学习记录 · %d 条作业'
           % (info['rev'], info['rows'].get('lesson_record', 0), info['rows'].get('homework', 0)))
+    if fresh_pin:
+        print('')
+        print('  第一次启动，已经生成登录密码：%s' % fresh_pin)
+        print('  （也写进了 %s；想改就运行 python tools\\set-pin.py 新密码）' % PIN_FILE)
+    print('')
+    print('  数据接口要登录才能用：先 POST /api/login 换令牌，之后带 Authorization: Bearer <令牌>')
     print('')
     print('  这台电脑：  http://127.0.0.1:%d/index.html' % PORT)
     for ip in lan_ips():
