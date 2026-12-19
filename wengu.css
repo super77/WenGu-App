@@ -4519,3 +4519,10 @@
   background: rgba(122, 92, 255, 0.12);
 }
 .syncbar-btn:disabled { opacity: 0.6; }
+
+/* ===== 记录里「待同步」的标：只在本机的那些条，数据仓连上补偿完自动消失 ===== */
+.rec-tag.pending-tag {
+  color: #a2620b;
+  background: #fff2d4;
+  border: 1px solid #f2d089;
+}

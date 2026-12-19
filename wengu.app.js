@@ -1090,6 +1090,12 @@ function unsyncedCount() {
   return n;
 }
 
+/* 这条还没进数据仓：在服务器那份之后记的，记录里挂一个「待同步」标；推上去自己就没了 */
+function isPendingRec(r) {
+  if (!hubSeen || !hubAt) return false;
+  return safeNum(r.end, 0) > hubAt || safeNum(r.start, 0) > hubAt;
+}
+
 /* 本机确实有东西没进数据仓：推送失败攒下的，或者数据仓那份之后又记了东西 */
 function hasUnsyncedLocal() {
   if (!hubSeen) return false;                 // 这个地址后面没有数据仓，问了也没用
@@ -1156,6 +1162,7 @@ async function hubPush(immediate) {
     hubTimer = setTimeout(function () { hubPush(true); }, HUB_PUSH_DELAY);
     return true;
   }
+  const hadPending = unsyncedCount() > 0;   // 推之前有没有挂着「待同步」的记录
   try {
     const r = await hubFetch('/api/state', {
       method: 'PUT',
@@ -1169,6 +1176,7 @@ async function hubPush(immediate) {
     hubErr = '';
     hubDirty = false;
     hideSyncBar();
+    if (hadPending) renderAll();     // 记录里那些「待同步」标该撤掉了
     if (isAdminOpen()) renderAdmin();
     return true;
   } catch (e) {
@@ -3871,6 +3879,7 @@ function buildRecRow(r) {
     '<span class="rec-main">' +
       '<span class="rec-name">' + typeTag + esc(title) +
         (r.cut ? '<span class="rec-tag">' + esc(T.cutTag) + '</span>' : '') +
+        (isPendingRec(r) ? '<span class="rec-tag pending-tag" title="' + esc(T.pendingTagTip) + '">' + esc(T.pendingTag) + '</span>' : '') +
       '</span>' +
       '<span class="rec-time">' + esc(span) + '</span>' +
     '</span>' +
@@ -3932,6 +3941,8 @@ function buildStudyGroup(list) {
   const newest = list[0];
   const oldest = list[list.length - 1];
   const span = tpl(T.studyMeta, { n: list.length, start: fmtHM(oldest.start), end: fmtHM(newest.end) });
+  // 没进数据仓的那几段单独标出来，一眼知道哪些还只在本机
+  const pendN = list.filter(isPendingRec).length;
 
   const li = document.createElement('li');
   li.className = 'grp';
@@ -3940,7 +3951,9 @@ function buildStudyGroup(list) {
       '<span class="rec-dot" style="background:' + act.main + '"></span>' +
       '<span class="rec-main">' +
         '<span class="rec-name">' + esc(act.label) + '</span>' +
-        '<span class="rec-time">' + esc(span) + '</span>' +
+        '<span class="rec-time">' + esc(span) +
+          (pendN ? '<span class="rec-tag pending-tag">' + esc(tpl(T.pendingTagGrp, { n: pendN })) + '</span>' : '') +
+        '</span>' +
       '</span>' +
       '<span class="rec-dur" style="color:' + act.main + ';background:' + act.tint + '">' + esc(fmtDur(total)) + '</span>' +
     '</div>' +
@@ -3957,7 +3970,9 @@ function buildStudyGroup(list) {
           list.map(function (r) {
             return '<li class="seg" data-rec="' + r.id + '">' +
               '<span class="seg-time">' + esc(tpl(T.timeRange, { start: fmtHM(r.start), end: fmtHM(r.end) })) + '</span>' +
-              '<span class="seg-name">' + esc(r.name || T.studyUntagged) + '</span>' +
+              '<span class="seg-name">' + esc(r.name || T.studyUntagged) +
+                (isPendingRec(r) ? '<span class="rec-tag pending-tag">' + esc(T.pendingTag) + '</span>' : '') +
+              '</span>' +
               '<span class="seg-dur">' + esc(fmtDur(r.seconds)) + '</span>' +
             '</li>';
           }).join('') +
