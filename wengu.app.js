@@ -862,6 +862,14 @@ function applyEnvTag(info) {
   if (isTest) tag.textContent = T.envTest + (info.dataDir ? ' · ' + info.dataDir : '');
 }
 
+/* 把内存里这份直接落到本机缓存，不走 saveState()，免得又触发一次往数据仓推送 */
+function persistLocal(json) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(json));
+    localStorage.setItem(LOCAL_AT_KEY, String(hubAt || Date.now()));
+  } catch (e) {}
+}
+
 /** 启动时对一次账：服务器上更新就拉下来，本地更新（或者第一次）就推上去 */
 async function hubSync() {
   if (!hubOn) return;
@@ -884,16 +892,147 @@ async function hubSync() {
   const rData = remote && remote.data;
 
   if (rData && (!hasLocalData() || rAt > localSavedAt())) {
-    state = normalizeState(rData);
+    // 关键：拉下来的时候不能整包替换。这台设备离线期间记的东西，服务器上没有，
+    // 直接覆盖就等于把本地那几条抹了。改成「并」，本机独有的留着，再补推回服务器。
+    const incoming = normalizeState(rData);
+    const merged = hasLocalData() ? mergeLocalIntoServer(incoming, state) : incoming;
+    const changed = stableStr(merged) !== stableStr(incoming);
+
+    state = merged;
     hubRev = Number(remote.rev) || hubRev;
     hubAt = rAt || Date.now();
-    try { localStorage.setItem(LOCAL_AT_KEY, String(hubAt)); } catch (e) {}
+    persistLocal(state);
     renderAll();
-    toast(T.hubPulled);
+    toast(changed ? T.hubPulledMerged : T.hubPulled);
+    if (changed) await hubPush(true);   // 把本机独有的那几条补回数据仓
     return;
   }
 
   await hubPush(true);
+}
+
+/* ===== 把本机缓存同步进数据仓 =====
+ * 有的设备（iPad、手机）可能先离线记了几天才连上 Win10，如果按「谁新留谁」整包覆盖，
+ * 两边的记录就互相盖掉。同步时先读服务器那份，把两边的记录并起来再整包写回：
+ * 同一条只留一份，各自独有的都保留。手动按钮和自动对账都走这一套。 */
+
+/* 学习项目库按名字去重，次数取大的、时间取新的 */
+function mergeItemsByName(a, b) {
+  const out = (a || []).slice();
+  (b || []).forEach(function (it) {
+    if (!it || !it.name) return;
+    const i = out.findIndex(function (o) { return o && o.name === it.name; });
+    if (i < 0) { out.push(it); return; }
+    const o = out[i];
+    out[i] = {
+      name: o.name,
+      cat: o.cat || it.cat || '',
+      at: Math.max(safeNum(o.at, 0), safeNum(it.at, 0)),
+      n: Math.max(safeNum(o.n, 1), safeNum(it.n, 1))
+    };
+  });
+  return out;
+}
+
+/* 知识点掌握度：同一项取等级高的，同等级取复习得更晚的 */
+function mergeKnowledgeMaps(a, b) {
+  const out = Object.assign({}, a || {});
+  Object.keys(b || {}).forEach(function (k) {
+    const mine = b[k];
+    if (!mine) return;
+    const theirs = out[k];
+    if (!theirs) { out[k] = mine; return; }
+    const lvA = safeNum(theirs.level, 0), lvB = safeNum(mine.level, 0);
+    const atA = safeNum(theirs.lastAt, 0), atB = safeNum(mine.lastAt, 0);
+    if (lvB > lvA || (lvB === lvA && atB > atA)) out[k] = mine;
+  });
+  return out;
+}
+
+/* 正在跑的那件事取开始得晚的那份，别因为合并把当前的计时抹掉 */
+function laterOne(a, b) {
+  if (!a) return b || null;
+  if (!b) return a || null;
+  return safeNum(b.start, 0) >= safeNum(a.start, 0) ? b : a;
+}
+
+function mergeLocalIntoServer(remoteData, localData) {
+  const remote = normalizeState(remoteData || {});
+  const mine = normalizeState(localData || {});
+
+  remote.records = mergeById(remote.records, mine.records, 'end');
+  remote.notes = mergeById(remote.notes, mine.notes, 'at');
+  remote.homework = mergeById(remote.homework, mine.homework, 'at');
+  remote.school = mergeById(remote.school, mine.school, 'at');
+  remote.mistakes = mergeById(remote.mistakes, mine.mistakes, 'at');
+  remote.items = mergeItemsByName(remote.items, mine.items);
+  remote.knowledge = mergeKnowledgeMaps(remote.knowledge, mine.knowledge);
+  remote.calendar = Object.assign({}, remote.calendar || {}, mine.calendar || {});
+  remote.running = laterOne(remote.running, mine.running);
+  remote.focus = laterOne(remote.focus, mine.focus);
+  remote.paused = laterOne(remote.paused, mine.paused);
+  if (mine.sound) remote.sound = mine.sound;    // 声音开关跟着点按钮的这台设备
+  return normalizeState(remote);
+}
+
+async function uploadLocalToServer() {
+  if (!hubOn || !hubToken) { toast(T.admUploadNoHub); return false; }
+
+  let remote = null;
+  try {
+    const r = await hubFetch('/api/state');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    remote = await r.json();
+  } catch (e) {
+    toast(T.admUploadFail);
+    return false;
+  }
+
+  const localN = (state.records || []).length;
+  const remoteN = ((remote && remote.data && remote.data.records) || []).length;
+  const merged = mergeLocalIntoServer(remote && remote.data, state);
+
+  try {
+    const r2 = await hubFetch('/api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rev: Number(remote && remote.rev) || hubRev,
+        savedAt: Date.now(),
+        data: merged
+      })
+    });
+    if (!r2.ok) throw new Error('HTTP ' + r2.status);
+    const j = await r2.json();
+    hubRev = Number(j.rev) || hubRev;
+    hubAt = Number(j.savedAt) || Date.now();
+    hubDirty = false;
+    hubErr = '';
+
+    state = normalizeState(merged);
+    persistLocal(state);
+
+    renderAll();
+    renderAdmin();
+    toast(tpl(T.admUploadOk, { a: localN, b: remoteN, c: (state.records || []).length, rev: hubRev }));
+    return true;
+  } catch (e) {
+    toast(T.admUploadFail);
+    return false;
+  }
+}
+
+/* 平时也能点：离线攒下的东西，一键并进数据仓（合并而不是覆盖，点了不会丢东西） */
+function onUploadBtn() {
+  const btn = document.getElementById('admUpload');
+  if (!btn || btn.disabled) return;
+
+  btn.disabled = true;
+  btn.textContent = T.admUploadDoing;
+  Promise.resolve(uploadLocalToServer()).then(function () {
+    btn.disabled = false;
+    btn.textContent = T.admUploadBtn;
+  });
 }
 
 /** 往数据仓写一份；immediate=false 时按 0.8 秒合并 */
@@ -2228,6 +2367,13 @@ function initAdmin() {
 
   const rf = document.getElementById('admRefresh');
   if (rf) rf.addEventListener('click', renderAdmin);
+
+  // 一次性：把本机缓存合并进数据仓（点两下才写）
+  const up = document.getElementById('admUpload');
+  if (up) {
+    up.textContent = T.admUploadBtn;
+    up.addEventListener('click', onUploadBtn);
+  }
 
   if (isAdminOpen()) renderAdmin();
 }

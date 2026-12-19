@@ -4406,3 +4406,47 @@
 
   /* 孩子视图看不到管理 tab，也看不到整页 */
   body.view-kid .tab-admin { display: none !important; }
+
+  /* ===== 状态卡自适应：字号跟着屏幕放大，横屏/平板横向铺满 =====
+     卡片里所有字号都改成 em，只调 .cur 的 font-size 就把整块字放大缩小；
+     基准用 vmin（手机竖屏不至于太小，平板、横屏能顶到 30px 上下）。
+     放在文件最后，是给上面那一堆 px 尺寸做覆盖，别在上面再写死 px。 */
+  .cur {
+    font-size: clamp(16px, 2.1vmin + 6px, 26px);
+    padding: 0.94em 1.06em;
+    border-radius: 1.3em;
+  }
+
+  /* 横屏：屏幕矮但宽，字再大一号 */
+  @media (orientation: landscape) {
+    .cur { font-size: clamp(16px, 2.8vmin + 6px, 32px); }
+  }
+
+  /* 平板及以上：脱开 520px 的正文宽度，左右各留一点点边横向铺满 */
+  @media (min-width: 700px) {
+    .cur {
+      position: relative;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 1120px);
+    }
+  }
+
+  .cur-top { gap: 0.47em; }
+  .cur-lv1 { gap: 0.47em; }
+  .cur-ico { font-size: 1.18em; }
+  .cur-name { font-size: 1em; }
+  .cur-rest { font-size: 0.76em; }
+  .cur-share { margin-top: 0.5em; padding-top: 0.5em; font-size: 0.82em; }
+  .cur-seg-no { font-size: 0.71em; }
+  .cur-seg-name { font-size: 0.82em; }
+  .cur-seg-dur { font-size: 0.76em; }
+  .cur-seg-tag { font-size: 0.71em; }
+  .cur-lv2 { margin-top: 0.6em; padding: 0.47em 0.7em; border-radius: 0.82em; }
+  .cur-task-row { gap: 0.6em; padding: 0.18em 0; }
+  .cur-task-row.on { margin: 0 -0.35em; padding: 0.18em 0.35em; border-radius: 0.53em; }
+  .cur-task-name { font-size: 0.82em; }
+  .cur-task-parts { gap: 2px 0.6em; font-size: 0.74em; }
+  .cur-tag { font-size: 0.68em; }
+  .cur-acts { gap: 0.5em; margin-top: 0.6em; }
+  .cur-act { padding: 0.42em 0.9em; font-size: 0.74em; }
