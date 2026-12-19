@@ -1,4 +1,4 @@
-# 温故 · 局域网数据仓「开机自启」开关
+﻿# 温故 · 局域网数据仓「开机自启」开关
 #
 # 用法（普通 PowerShell 窗口即可，不用管理员）：
 #   powershell -ExecutionPolicy Bypass -File tools\autostart-hub.ps1            # 注册并立刻启动
@@ -12,8 +12,21 @@ param([switch]$Remove, [int]$Port = 8766)
 $ErrorActionPreference = 'Stop'
 $task = 'WenGuHub'
 
+# 找系统里真正的 node.exe（不要用豆包沙箱里的那个，换台机器就失效了）
+function Find-Node {
+  $cands = New-Object System.Collections.ArrayList
+  $reg = (Get-ItemProperty 'HKLM:\SOFTWARE\Node.js' -ErrorAction SilentlyContinue).InstallPath
+  if ($reg) { [void]$cands.Add((Join-Path $reg 'node.exe')) }
+  [void]$cands.Add('D:\Programs\nodejs\node.exe')
+  [void]$cands.Add('C:\Program Files\nodejs\node.exe')
+  $which = @(where.exe node 2>$null)
+  foreach ($w in $which) { if ($w -and $w -notmatch 'sandbox_runtime') { [void]$cands.Add($w) } }
+  foreach ($c in $cands) { if ($c -and (Test-Path -LiteralPath $c)) { return $c } }
+  throw '找不到 node.exe，请先装 Node.js（https://nodejs.org）'
+}
+
 if ($Remove) {
-  schtasks /delete /tn $task /f 2>$null | Out-Null
+  Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   $p = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess
   if ($p) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
   Write-Host "已取消开机自启，并停掉端口 $Port 上的数据仓。" -ForegroundColor Yellow
@@ -21,28 +34,30 @@ if ($Remove) {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$node = (Get-Command node -ErrorAction Stop).Source
+$node = Find-Node
 $script = Join-Path $root 'tools\wengu-hub.js'
-
 if (-not (Test-Path -LiteralPath $script)) { throw "找不到 $script" }
 
 # 已经有一个在跑就先收掉，避免端口占用
 $p = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess
 if ($p) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
 
-$action = "`"$node`" `"$script`" $Port"
-schtasks /create /tn $task /tr $action /sc onlogon /f | Out-Null
-schtasks /run /tn $task | Out-Null
-Start-Sleep 2
+$action = New-ScheduledTaskAction -Execute $node -Argument ('"' + $script + '" ' + $Port)
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User ("$env:USERDOMAIN\$env:USERNAME")
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Description '温故 WenGu 局域网数据仓（关掉它就回到各设备各存各的）' -Force | Out-Null
+Start-ScheduledTask -TaskName $task
+Start-Sleep 3
 
 try {
   $info = Invoke-RestMethod "http://127.0.0.1:$Port/api/info" -TimeoutSec 5
   Write-Host "数据仓已在后台运行：" -ForegroundColor Green
+  Write-Host "  node   $node"
   Write-Host "  文件   $($info.file)"
   Write-Host "  版本   rev $($info.rev) · 备份 $($info.backups) 份 · $($info.bytes) 字节"
   $lan = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' } | Select-Object -First 1).IPAddress
   if ($lan) { Write-Host "  局域网 http://${lan}:$Port/index.html" -ForegroundColor Cyan }
   Write-Host "以后每次登录 Windows 都会自动开；取消用 -Remove。"
 } catch {
-  Write-Host "注册成功，但端口 $Port 没响应，稍等再试或看 data\hub.log。" -ForegroundColor Yellow
+  Write-Host "注册成功，但端口 $Port 没响应：稍等几秒再试，或双击 tools\start-hub.bat 看窗口里的报错。" -ForegroundColor Yellow
 }
