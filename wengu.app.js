@@ -109,6 +109,9 @@ const SCHOOL_SLOTS = ['morning', 'class', 'self', 'nap', 'tutor'];
 /* 古诗四项练法的键，normalizeKnowledge 要用 —— 同样必须在 loadState 之前声明。
    放晚了 const 还在 TDZ 里，读存档会抛 ReferenceError，整份本地数据会被当成坏数据丢掉。 */
 const DRILLS_FOR_KEEP = ['recite', 'write', 'note', 'trans'];
+/* 这一轮连着学满多久算该歇眼睛了：卡片右边到点就把「本轮已学」变红字。
+   想改阈值只改这里（分钟 × 60） */
+const EYE_RED_SEC = 25 * 60;
 
 let state = loadState();
 let ticker = null;
@@ -3314,7 +3317,10 @@ function studyRounds(k, now) {
   }
 
   all.forEach(function (r) {
-    if (r.key !== 'study') return;    // 休息、吃饭、上厕所都只有一件事：把时间空出来
+    // 休息、吃饭、上厕所都只有一件事：把时间空出来
+    if (r.key !== 'study') return;
+    // recordsOfDay 会把「正在学的那一段」接在末尾，下面单独并一次，这里跳过免得算两遍
+    if (r.live) return;
 
     if (newRound(r.start)) pushRound();
     addPart(r.name || '', r.seconds, false);
@@ -3480,6 +3486,8 @@ function renderCurStatus(rounds, todaySec) {
   const icoEl = document.getElementById('curIco');
   const nameEl = document.getElementById('curStudy');
   const restEl = document.getElementById('curRest');
+  // 右边这块平时是白字，只有「本轮学习时间」会带颜色（正常绿、超 25 分红），先清掉
+  restEl.classList.remove('ok', 'over');
 
   if (runningAct) {
     // 吃晚饭、上厕所这些：只写活动名 + 这一趟已经多久
@@ -3503,11 +3511,12 @@ function renderCurStatus(rounds, todaySec) {
     nameEl.textContent = T.restLabel;
     restEl.textContent = tpl(T.curRestGo, { clock: fmtClock(elapsed) });
   } else if (studyAct) {
-    // 学习中：左边「学习 · 作业名」，右边「休息眼睛 N 分」
+    // 学习中：左边「学习 · 作业名」，右边「本轮已学 N 分」——正常绿字，超过 25 分钟红字
     icoEl.textContent = studyAct.ico;
     nameEl.textContent = (f && f.name) ? tpl(T.curLearnHead, { name: f.name }) : studyAct.label;
-    const left = sitLeftMin();
-    restEl.textContent = left > 0 ? tpl(T.curRestEye, { n: left }) : T.curRestEyeNow;
+    const roundSec = roundStudySec();
+    restEl.textContent = tpl(T.curRoundTime, { dur: fmtDur(roundSec) });
+    restEl.classList.add(roundSec > EYE_RED_SEC ? 'over' : 'ok');
   }
 
   /* 第二层：这次坐下来做的各段（每段自己用时 + 比预计快还是慢），下面一行今天这项共用多久 */
@@ -3592,6 +3601,13 @@ function taskRuns(name, now) {
   });
   out.sort(function (a, b) { return a.start - b.start; });
   return out;}
+
+/* 本轮已经学了多久（秒，含正在学的这一段）；轮次和明细里的段号是同一套规则，歇够 5 分钟才归零 */
+function roundStudySec(now) {
+  const list = studyRounds(todayKey(), now);
+  const last = list.length ? list[list.length - 1] : null;
+  return last ? Math.max(0, last.sec) : 0;
+}
 
 /* 离该歇眼睛还有几分钟：按连续坐着的时间往下跌，中间真休息过才重算 */
 function sitLeftMin(now) {

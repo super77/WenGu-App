@@ -4450,3 +4450,26 @@
   .cur-tag { font-size: 0.68em; }
   .cur-acts { gap: 0.5em; margin-top: 0.6em; }
   .cur-act { padding: 0.42em 0.9em; font-size: 0.74em; }
+
+/* ===== 本轮学习时间：正常绿字，学满 25 分钟变红字 =====
+   白底小药丸，压在紫粉渐变卡上也看得清；两种状态同尺寸，切换时不跳 */
+.cur .cur-rest.ok,
+.cur .cur-rest.over {
+  padding: 0.1em 0.55em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 6px rgba(90, 20, 120, 0.16);
+}
+.cur .cur-rest.ok { color: #0b8f5a; }
+.cur .cur-rest.over { color: #e01b2b; }
+
+/* 标题行挤不下时让「学习 · 作业名」先缩、末尾省略，右边的数字始终留在卡片里 */
+.cur .cur-lv1 { min-width: 0; }
+.cur .cur-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cur .cur-rest { flex: 0 0 auto; }
