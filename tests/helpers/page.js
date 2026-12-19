@@ -1,0 +1,182 @@
+'use strict';
+
+/**
+ * 把真实页面装进 jsdom：index.html + 三个脚本，顺序和浏览器里一致。
+ *
+ * 页面本身是零构建的纯静态页，脚本里全是顶层 function / const，
+ * 所以灌进来之后 `window.fmtBytes` 这类函数声明可以直接调用 —— 单测就靠这个。
+ *
+ * 用法：
+ *   const page = await loadPage();
+ *   t.after(() => page.close());
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+
+/** 页面按这个顺序加载脚本，见 index.html 末尾 */
+const SCRIPTS = ['wengu.config.js', 'wengu.knowledge.js', 'wengu.app.js'];
+
+function readAsset(name) {
+  return fs.readFileSync(path.join(ROOT, name), 'utf8');
+}
+
+/** jsdom 缺的浏览器能力，补成“能用但什么也不做”的替身 */
+function installStubs(window) {
+  // 配置是 Base64 + utf-8 解出来的，jsdom 的 window 上不一定有 TextDecoder
+  if (!window.TextDecoder) window.TextDecoder = TextDecoder;
+  if (!window.TextEncoder) window.TextEncoder = TextEncoder;
+  if (!window.atob) window.atob = (s) => Buffer.from(s, 'base64').toString('binary');
+  if (!window.btoa) window.btoa = (s) => Buffer.from(s, 'binary').toString('base64');
+
+  window.speechSynthesis = {
+    speak() {}, cancel() {}, pause() {}, resume() {},
+    getVoices() { return []; },
+    addEventListener() {}, removeEventListener() {},
+    paused: false, speaking: false, pending: false,
+  };
+  window.SpeechSynthesisUtterance = function SpeechSynthesisUtterance(text) {
+    this.text = text;
+    this.rate = 1;
+    this.pitch = 1;
+    this.volume = 1;
+    this.lang = '';
+  };
+
+  if (!window.matchMedia) {
+    window.matchMedia = function (q) {
+      return {
+        matches: false, media: q, onchange: null,
+        addListener() {}, removeListener() {},
+        addEventListener() {}, removeEventListener() {},
+        dispatchEvent() { return false; },
+      };
+    };
+  }
+
+  window.IntersectionObserver = class {
+    observe() {} unobserve() {} disconnect() {} takeRecords() { return []; }
+  };
+  window.ResizeObserver = class {
+    observe() {} unobserve() {} disconnect() {}
+  };
+
+  if (!window.navigator.geolocation) {
+    Object.defineProperty(window.navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition(_ok, err) { if (err) err(new Error('geolocation unavailable in tests')); },
+        watchPosition() { return 0; },
+        clearWatch() {},
+      },
+    });
+  }
+
+  // jsdom 不带 canvas 实现，不包一层会一直往 stderr 刷 "not implemented"
+  window.HTMLCanvasElement.prototype.getContext = function () { return null; };
+
+  // 天气接口在测试里一律失败：页面本来就做了静默降级，正好覆盖这条路径
+  window.fetch = function () {
+    return Promise.reject(new Error('offline in tests'));
+  };
+}
+
+/**
+ * @param {object} [options]
+ * @param {object} [options.storage] 预置的 localStorage 键值
+ * @param {boolean} [options.fsDir] true 时提供 File System Access 的替身（有 indexedDB + showDirectoryPicker）
+ * @param {object} [options.dirHandle] 配合 fsDir 使用的目录句柄替身
+ * @returns {Promise<{window: object, document: object, dom: object, errors: string[], close: function}>}
+ */
+async function loadPage(options = {}) {
+  const html = readAsset('index.html');
+  const errors = [];
+
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', (e) => errors.push(String((e && e.message) || e)));
+  virtualConsole.on('error', (msg) => errors.push(String(msg)));
+
+  const dom = new JSDOM(html, {
+    url: options.url || 'http://127.0.0.1:8765/index.html',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    virtualConsole,
+  });
+
+  const { window } = dom;
+  installStubs(window);
+
+  // 预置浏览器存储，模拟“上次用过的数据”
+  const seeded = options.storage || {};
+  Object.keys(seeded).forEach(function (k) {
+    window.localStorage.setItem(k, seeded[k]);
+  });
+
+  // 默认按手机浏览器对待：没有 File System Access
+  if (options.fsDir) {
+    window.showDirectoryPicker = async function () { return options.dirHandle; };
+    window.indexedDB = makeFakeIndexedDB(options.dirHandle);
+  }
+
+  SCRIPTS.forEach(function (f) {
+    window.eval(readAsset(f));
+  });
+
+  return {
+    window,
+    document: window.document,
+    dom,
+    errors,
+    close() {
+      try { window.close(); } catch (e) { /* 关不掉就算了 */ }
+    },
+  };
+}
+
+/**
+ * 只够 restoreDataDir() 用的假 IndexedDB：
+ * 打开 → 拿到 'kv' 仓库 → get('dir') 返回传进来的句柄。
+ * 写失败也按真接口的样子 reject，不让测试依赖 indexDB 的实现细节。
+ */
+function makeFakeIndexedDB(dirHandle) {
+  const store = new Map();
+  if (dirHandle) store.set('dir', dirHandle);
+
+  function request(result) {
+    const req = { result, onsuccess: null, onerror: null };
+    setTimeout(function () { if (req.onsuccess) req.onsuccess(); }, 0);
+    return req;
+  }
+
+  function objectStore() {
+    return {
+      get(key) { return request(store.get(key)); },
+      put(value, key) { store.set(key, value); return request(key); },
+      delete(key) { store.delete(key); return request(undefined); },
+    };
+  }
+
+  return {
+    open() {
+      const req = { result: null, onsuccess: null, onupgradeneeded: null, onerror: null };
+      setTimeout(function () {
+        req.result = {
+          createObjectStore() { return objectStore(); },
+          transaction() {
+            const tx = { oncomplete: null, onerror: null, objectStore };
+            setTimeout(function () { if (tx.oncomplete) tx.oncomplete(); }, 0);
+            return tx;
+          },
+        };
+        if (req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      }, 0);
+      return req;
+    },
+  };
+}
+
+module.exports = { loadPage, readAsset, ROOT, SCRIPTS };

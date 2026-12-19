@@ -1,0 +1,16 @@
+{
+  "name": "wengu-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "温故 WenGu：三年级学习记录 Web App。页面本身零构建、零运行时依赖；这里的依赖只给测试用。",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.js\"",
+    "check": "node tools/smoke-test.js",
+    "build:config": "node tools/encode-config.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
