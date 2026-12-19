@@ -4580,7 +4580,8 @@
   .cur-act { margin: 0 0.5em 0.5em 0; padding: 0.42em 0.9em; font-size: 0.74em; }
   .cur-stop { margin-left: 0.47em; }
 
-  /* 右上角两颗药丸：本段计时 + 本轮已学。并排放不下就换行（老 iPad 没有 gap，用 margin） */
+  /* 右上角：大号绿字「本段计时」+ 一颗白药丸「本轮已学」。
+     只有药丸有底，本段计时是裸字，右侧只留一个胶囊体（老 iPad 没有 gap，用 margin） */
   .cur-side {
     flex-direction: row;
     flex-wrap: wrap;
@@ -4588,16 +4589,14 @@
     justify-content: flex-end;
     gap: 0;
   }
-  .cur-side > * + * { margin-left: 0.4em; }
+  .cur-side > * + * { margin-left: 0.45em; }
   .cur-seg-now {
     flex: 0 0 auto;
-    padding: 0.16em 0.66em;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 2px 8px rgba(90, 20, 120, 0.18);
-    font-size: 0.86em;
+    font-size: 1.14em;
     font-weight: 800;
-    color: #0b8f5a;
+    letter-spacing: 0.01em;
+    color: #8cf7c4;
+    text-shadow: 0 1px 2px rgba(60, 10, 90, 0.28);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
