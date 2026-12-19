@@ -166,6 +166,15 @@ test('往上跳目录的请求被挡住', async () => {
   assert.ok(r.status === 403 || r.status === 404, '不能把项目目录外的文件发出去，实际 ' + r.status);
 });
 
+test('数据目录不外发：就算数据目录被指到别处，项目里的 data/ 也不能被下载', async () => {
+  // 这条是补一个真漏洞：早先 /data/wengu-state.json 能直接下载走孩子的数据
+  for (const bad of ['/data/wengu-state.json', '/data/wengu.db', '/wengu-state.json']) {
+    const r = await fetch(base + bad);
+    assert.ok(r.status === 403 || r.status === 404, bad + ' 应该挡掉，实际 ' + r.status);
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, 'data')), '前提：项目里确有 data 目录（否则这条测试没意义）');
+});
+
 test('OPTIONS 预检能过（别的端口上的页面也能直接调）', async () => {
   const r = await fetch(base + '/api/state', { method: 'OPTIONS' });
   assert.equal(r.status, 204);
