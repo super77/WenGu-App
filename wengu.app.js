@@ -413,6 +413,7 @@ function saveState() {
     console.warn(T.logSaveFailed, e);
   }
   queueDataFileWrite();
+  if (hubOn) hubPush(false);     // 顺手往局域网数据仓写一份，别的设备就能看到
 }
 
 /* ===================== 数据再存一份到本机文件夹 =====================
@@ -650,6 +651,145 @@ function initDataDir() {
     if (e.target === dl) dl.classList.remove('open');
   });
   restoreDataDir();
+}
+
+/* ===================== 局域网数据仓（Win10 当主机） =====================
+ * 浏览器碰不到 \\主机\共享 这种网络路径，所以由 Win10 上的 tools/wengu-hub.js 读写文件，
+ * 页面只管跟它要数据、往里存。手机、iPad、另一台电脑打开 http://<主机IP>:8766 就是同一份。
+ * 从 GitHub Pages 打开时没有 /api/info，检测失败，这个模块整体不启用。
+ */
+const HUB_PUSH_DELAY = 800;   // 连着操作时合并成一次写入
+
+let hubOn = false;       // 这个页面接上了数据仓没有
+let hubRev = 0;          // 服务器上的版本号，写回时带上，避免两台设备互相写旧版本
+let hubAt = 0;           // 服务器上那份的最后保存时间
+let hubInfo = null;      // /api/info 的结果，管理页要显示文件在哪
+let hubTimer = 0;
+let hubErr = '';
+
+function localSavedAt() {
+  let t = 0;
+  try { t = Number(localStorage.getItem(LOCAL_AT_KEY)) || 0; } catch (e) {}
+  return t;
+}
+
+function hasLocalData() {
+  return admLen(state.records) > 0 || admLen(state.homework) > 0 || admLen(state.school) > 0;
+}
+
+/** 认一下这个地址后面是不是温故的数据仓 */
+function hubDetect() {
+  return fetch('/api/info', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (info) {
+      if (!info || info.app !== 'WenGu') return false;
+      hubInfo = info;
+      hubRev = Number(info.rev) || 0;
+      hubAt = Number(info.savedAt) || 0;
+      hubOn = true;
+      hubErr = '';
+      return true;
+    })
+    .catch(function () { return false; });
+}
+
+/** 启动时对一次账：服务器上更新就拉下来，本地更新（或者第一次）就推上去 */
+async function hubSync() {
+  if (!hubOn) return;
+  let remote = null;
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (r.ok) remote = await r.json();
+  } catch (e) {
+    return;
+  }
+  const rAt = Number(remote && remote.savedAt) || 0;
+  const rData = remote && remote.data;
+
+  if (rData && (!hasLocalData() || rAt > localSavedAt())) {
+    state = normalizeState(rData);
+    hubRev = Number(remote.rev) || hubRev;
+    hubAt = rAt || Date.now();
+    try { localStorage.setItem(LOCAL_AT_KEY, String(hubAt)); } catch (e) {}
+    renderAll();
+    toast(T.hubPulled);
+    return;
+  }
+
+  await hubPush(true);
+}
+
+/** 往数据仓写一份；immediate=false 时按 0.8 秒合并 */
+async function hubPush(immediate) {
+  if (!hubOn) return false;
+  clearTimeout(hubTimer);
+  if (!immediate) {
+    hubTimer = setTimeout(function () { hubPush(true); }, HUB_PUSH_DELAY);
+    return true;
+  }
+  try {
+    const r = await fetch('/api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rev: hubRev, savedAt: Date.now(), data: state }),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    hubRev = Number(j.rev) || hubRev;
+    hubAt = Number(j.savedAt) || Date.now();
+    hubErr = '';
+    if (isAdminOpen()) renderAdmin();
+    return true;
+  } catch (e) {
+    // 主机睡了、服务关了：安静降级成本机存储，别一直弹错
+    hubErr = (e && e.message) ? e.message : String(e);
+    hubOn = false;
+    if (isAdminOpen()) renderAdmin();
+    return false;
+  }
+}
+
+/** 把数据仓那块画出来（连上 / 没连两种说法） */
+function renderHubBox() {
+  const rows = document.getElementById('admHubRows');
+  const badge = document.getElementById('admHubBadge');
+  const tip = document.getElementById('admHubTip');
+  if (!rows || !badge || !tip) return;
+
+  if (!hubOn) {
+    badge.textContent = T.admHubOffBadge;
+    badge.className = 'adm-badge no';
+    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname)) +
+      (hubErr ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: hubErr })) + '</span>' : '');
+    tip.textContent = T.admHubOff;
+    return;
+  }
+
+  const info = hubInfo || {};
+  badge.textContent = T.admHubOn;
+  badge.className = 'adm-badge on';
+  rows.innerHTML =
+    admRow(T.admHubRowHost, esc((info.host || 'Win10') + ' · ' + location.host)) +
+    admRow(T.admHubRowFile, '<code>' + esc(info.file || 'data/wengu-state.json') + '</code>') +
+    admRow(T.admHubRowRev, esc('rev ' + hubRev + (info.backups ? ' · ' + info.backups + ' 份备份' : ''))) +
+    admRow(T.admRowSize, esc(fmtBytes(info.bytes))) +
+    admRow(T.admRowSaved, esc(fmtStamp(hubAt)));
+  tip.textContent = T.admHubTip;
+}
+
+/** 重新问一次服务器：备份数、体积这些会变，管理页每打开一次就刷新一遍 */
+function refreshHubInfo() {
+  if (!hubOn) return;
+  fetch('/api/info', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (info) {
+      if (!info || info.app !== 'WenGu') return;
+      hubInfo = info;
+      hubRev = Number(info.rev) || hubRev;
+      hubAt = Number(info.savedAt) || hubAt;
+      renderHubBox();
+    })
+    .catch(function () {});
 }
 
 /* ===================== 工具 ===================== */
@@ -1743,6 +1883,9 @@ function renderAdmin() {
   const rows = document.getElementById('admLocalRows');
   if (!rows) return;
 
+  renderHubBox();
+  refreshHubInfo();
+
   /* ---- 1. 浏览器那份 ---- */
   let raw = '';
   let localAt = 0;
@@ -1859,12 +2002,6 @@ function initAdmin() {
   const offBtn = document.getElementById('admDirOff');
   if (offBtn) offBtn.addEventListener('click', function () {
     Promise.resolve(offDataDir()).then(function () { renderAdmin(); });
-  });
-
-  // 网盘那一张卡走的是同一个动作：选文件夹，只是把它选到网盘的同步目录里
-  const cloud = document.getElementById('admCloudPick');
-  if (cloud) cloud.addEventListener('click', function () {
-    Promise.resolve(onDataDirMain()).then(function () { renderAdmin(); });
   });
 
   const exp = document.getElementById('admExport');
@@ -8975,6 +9112,9 @@ function init() {
   initKpMiss();
   initKpSpeak();
   initDataDir();
+
+  // 从局域网数据仓打开的话，先把服务器上那份对一下账（拉最新，或把本机这份推上去）
+  hubDetect().then(function (ok) { if (ok) hubSync(); });
 }
 
 init();
