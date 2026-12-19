@@ -54,11 +54,23 @@ jobs:
             exit 1
           fi
 
+      - name: 校验外链资源
+        run: |
+          set -e
+          # 样式和主程序已经从 index.html 拆出去了，缺一个就是白屏 / 裸HTML
+          for f in wengu.css wengu.app.js; do
+            if [ ! -f "$f" ]; then
+              echo "::error file=$f::缺少 $f，页面会没有样式或直接白屏"
+              exit 1
+            fi
+          done
+          echo "外链资源正常：wengu.css $(wc -c < wengu.css) 字节、wengu.app.js $(wc -c < wengu.app.js) 字节"
+
       - name: 准备站点产物
         run: |
           set -e
           mkdir -p dist
-          cp index.html 404.html wengu.config.js .nojekyll dist/
+          cp index.html 404.html wengu.config.js wengu.css wengu.app.js .nojekyll dist/
           cp icon-180.png icon-512.png favicon-32.png dist/
           if [ -f wengu.knowledge.js ]; then cp wengu.knowledge.js dist/; fi
           echo "站点产物："
