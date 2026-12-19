@@ -4863,6 +4863,8 @@ function normalizeNote(n) {
     memo: safeStr(n.memo, ''),
     at: at,
     deducts: normalizeDeducts(n.deducts),
+    done: n.done === true,                // 试卷：做完了没
+    checked: n.checked === true,          // 试卷：检查了没
     fixed: n.fixed === true              // 试卷：改完订正了没
   };
 }
@@ -9832,10 +9834,15 @@ function renderNoteList(type) {
       deduct += '<button class="note-link" type="button" data-deduct="' + n.id + '">' + esc(T.deduct) + '</button>';
     }
 
-    // 试卷条目：点一下标成「已订正 / 没订正」
+    // 试卷条目：每一张都问两句——做完了吗、检查了吗，再标订正
     if (type === 'paper') {
-      deduct = '<button class="note-link' + (n.fixed ? ' on' : '') + '" type="button" data-fixed="' + n.id + '">' +
-        esc(n.fixed ? T.paperFixed : T.paperTodo) + '</button>';
+      deduct =
+        '<button class="note-link' + (n.done ? ' on' : '') + '" type="button" data-pdone="' + n.id + '">' +
+          esc(n.done ? T.paperDoneYes : T.paperDoneNo) + '</button>' +
+        '<button class="note-link' + (n.checked ? ' on' : '') + '" type="button" data-pcheck="' + n.id + '">' +
+          esc(n.checked ? T.paperCheckYes : T.paperCheckNo) + '</button>' +
+        '<button class="note-link' + (n.fixed ? ' on' : '') + '" type="button" data-fixed="' + n.id + '">' +
+          esc(n.fixed ? T.paperFixed : T.paperTodo) + '</button>';
     }
 
     // 奖励与犯错：点一下切换「奖励 / 犯错」
@@ -10626,7 +10633,11 @@ function schoolLine(k) {
   const parts = [tpl(T.schoolSlotLine, { n: used, t: SCHOOL_SLOTS.length })];
   if (hw.length) parts.push(tpl(T.schoolHwLine, { done: hwDone, all: hw.length }));
   if (exams.length) parts.push(tpl(T.schoolExamLine, { n: exams.length }));
-  if (papers.length) parts.push(tpl(T.schoolPaperLine, { done: fixed, all: papers.length }));
+  if (papers.length) {
+    parts.push(tpl(T.schoolPaperLine, { done: fixed, all: papers.length }));
+    const unchecked = papers.filter(function (n) { return n.checked !== true; }).length;
+    if (unchecked) parts.push(tpl(T.schoolPaperUnchecked, { n: unchecked }));
+  }
   return parts.join(' · ');
 }
 
@@ -11100,12 +11111,13 @@ function saveNote() {
     at: Date.now()
   };
   if (type === 'reward') note.kind = 'good';
+  if (type === 'paper') { note.done = false; note.checked = false; note.fixed = false; }
   state.notes.push(note);
 
   saveState();
   closeNoteForm();
   renderToday();
-  toast(T.noteSaved);
+  toast(type === 'paper' ? T.paperAsk : T.noteSaved);
 }
 
 function initToday() {
@@ -11122,6 +11134,27 @@ function initToday() {
 
   ['rewardList', 'examList', 'paperList'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) {
+      // 试卷：先问做完了吗、检查了吗，再看订正
+      const pd = e.target.closest('[data-pdone]');
+      if (pd) {
+        if (isKid()) { toast(T.modeLocked); return; }
+        const nid = Number(pd.getAttribute('data-pdone'));
+        state.notes.forEach(function (n) { if (n.id === nid) n.done = !n.done; });
+        saveState();
+        renderToday();
+        return;
+      }
+
+      const pc = e.target.closest('[data-pcheck]');
+      if (pc) {
+        if (isKid()) { toast(T.modeLocked); return; }
+        const cid = Number(pc.getAttribute('data-pcheck'));
+        state.notes.forEach(function (n) { if (n.id === cid) n.checked = !n.checked; });
+        saveState();
+        renderToday();
+        return;
+      }
+
       // 试卷：点一下切换「已订正 / 没订正」
       const fx = e.target.closest('[data-fixed]');
       if (fx) {
