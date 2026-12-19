@@ -4334,6 +4334,45 @@
     border-radius: 6px;
   }
 
+  /* 环境那一格：两个圆点单选（UAT / PROD） */
+  .env-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .env-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--sub);
+    cursor: pointer;
+  }
+
+  .env-opt .env-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #c9c4da;
+    box-sizing: border-box;
+  }
+
+  .env-opt.on {
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .env-opt.on .env-dot {
+    border-color: var(--accent-ink);
+    background: radial-gradient(circle, var(--accent-ink) 0 45%, transparent 46%);
+  }
+
   .adm-acts {
     display: flex;
     flex-wrap: wrap;

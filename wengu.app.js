@@ -571,6 +571,7 @@ function startGate() {
       hubAt = Number(info.savedAt) || 0;
       try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
       applyEnvTag(info);
+      envAdoptDefault(info);
       hubSync();
     })
     .catch(function () {
@@ -642,6 +643,7 @@ function hubDetect() {
       try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
       hubErr = '';
       applyEnvTag(info);
+      envAdoptDefault(info);
       return true;
     })
     .catch(function () { return false; });
@@ -655,6 +657,64 @@ function applyEnvTag(info) {
   if (!tag) return;
   tag.hidden = !isTest;
   if (isTest) tag.textContent = T.envTest + (info.dataDir ? ' · ' + info.dataDir : '');
+}
+
+/* ===== UAT / PROD 两个库 =====
+ * 后台一个进程管两份数据（data\test\ 是 UAT，data\ 是 PROD），切的时候只换它指向的文件，不用重启。
+ * 默认 UAT：这台设备还没选过的时候，一接上就把它切到测试库，别拿真数据练手。
+ */
+const ENV_KEY = 'wengu_env_v1';
+let hubEnv = 'test';
+let envDefaultDone = false;
+try { hubEnv = localStorage.getItem(ENV_KEY) === 'prod' ? 'prod' : 'test'; } catch (e) {}
+
+function envRemember(env) {
+  hubEnv = env === 'prod' ? 'prod' : 'test';
+  try { localStorage.setItem(ENV_KEY, hubEnv); } catch (e) {}
+}
+
+async function envSwitch(env) {
+  if (!hubOn) {
+    const ok = await hubDetect();
+    if (!ok) { toast(T.envSwitchNoHub); return false; }
+  }
+  try {
+    const r = await hubFetch('/api/env', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ env: env })
+    });
+    if (!r.ok) { toast(T.envSwitchFail); return false; }
+    const j = await r.json();
+    if (j.token) tokenSave(j.token);        // 换库以后旧令牌不作数，后台当场又发了一个
+    envRemember(j.env || env);
+    hubInfo = j.info || null;
+    hubRev = 0;
+    // 换了库，「服务器存到哪一刻」这一条也得重记，不然待同步的标会算错
+    try { localStorage.removeItem(HUB_AT_KEY); localStorage.removeItem(HUB_SEEN_KEY); } catch (e) {}
+    hubAt = 0;
+    hubSeen = true;
+    applyEnvTag(hubInfo || { env: hubEnv });
+    toast(tpl(T.envSwitched, { name: (j.info && j.info.envLabel) || env }));
+    renderHubBox();
+    renderAdmin();
+    await hubSync();
+    return true;
+  } catch (e) {
+    toast(T.envSwitchFail);
+    return false;
+  }
+}
+
+/* 第一次连上：本机没记过选哪个，就按默认 UAT 切过去（只做一次） */
+async function envAdoptDefault(info) {
+  if (envDefaultDone || !info) return;
+  envDefaultDone = true;
+  let stored = '';
+  try { stored = localStorage.getItem(ENV_KEY) || ''; } catch (e) {}
+  if (stored) { envRemember(stored); return; }
+  envRemember('test');
+  if (info.env !== 'test') await envSwitch('test');
 }
 
 /* 把内存里这份直接落到本机缓存，不走 saveState()，免得又触发一次往数据仓推送 */
@@ -982,6 +1042,16 @@ document.addEventListener('visibilitychange', function () {
 window.addEventListener('online', function () { hubRetry(); });
 window.addEventListener('focus', function () { hubRetry(); });
 
+/* 环境那一格：两个圆点单选，点哪个后台就切到哪个库 */
+function envPickHtml(info) {
+  const env = (info && info.env) || hubEnv || 'test';
+  function one(id, label) {
+    return '<button type="button" class="env-opt' + (env === id ? ' on' : '') + '" data-env="' + id + '">' +
+      '<span class="env-dot" aria-hidden="true"></span>' + esc(label) + '</button>';
+  }
+  return '<span class="env-pick">' + one('test', 'UAT') + one('prod', 'PROD') + '</span>';
+}
+
 /** 把数据仓那块画出来（连上 / 没连两种说法） */
 function renderHubBox() {
   const rows = document.getElementById('admHubRows');
@@ -1002,7 +1072,7 @@ function renderHubBox() {
   badge.textContent = T.admHubOn;
   badge.className = 'adm-badge on';
   rows.innerHTML =
-    admRow(T.admHubRowEnv, esc(info.envLabel || '正式环境') + (info.dataDir ? ' · <code>' + esc(info.dataDir) + '</code>' : '')) +
+    admRow(T.admHubRowEnv, envPickHtml(info) + (info.dataDir ? ' · <code>' + esc(info.dataDir) + '</code>' : '')) +
     admRow(T.admHubRowHost, esc((info.host || 'Win10') + ' · ' + location.host)) +
     admRow(T.admHubRowFile, '<code>' + esc(info.file || 'data/wengu-state.json') + '</code>') +
     admRow(T.admHubRowRev, esc('rev ' + hubRev + (info.backups ? ' · ' + info.backups + ' 份备份' : ''))) +
@@ -2148,6 +2218,15 @@ function renderAdmin() {
 }
 
 function initAdmin() {
+  // UAT / PROD 圆点：点一下就让后台换库（管理页里那一格是整页重画的，所以用委托）
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('.env-opt') : null;
+    if (!btn) return;
+    const env = btn.getAttribute('data-env');
+    if (!env || env === ((hubInfo && hubInfo.env) || hubEnv)) return;
+    envSwitch(env);
+  });
+
   const exp = document.getElementById('admExport');
   if (exp) exp.addEventListener('click', function () {
     const b = document.getElementById('exportBtn');
