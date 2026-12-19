@@ -589,6 +589,7 @@
   body.view-kid .sec-add,
   body.view-kid #exportBtn,
   body.view-kid #importBtn,
+  body.view-kid #dataDirBtn,
   body.view-kid #pinManageBtn,
   body.view-kid #calSetBtn,
   body.view-kid #reportBtn { display: none !important; }
@@ -3403,6 +3404,37 @@
   }
 
   /* ===== 确认弹窗：如厕结束前问一句「洗手了吗」 ===== */
+  /* 数据存在哪儿 */
+  .data-dir-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 6px 0 4px;
+    padding: 14px 16px;
+    background: #faf9fe;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .data-dir-state {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink);
+    word-break: break-all;
+  }
+
+  .data-dir-acts {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .data-dir-acts .btn-ok,
+  .data-dir-acts .btn-skip {
+    min-height: 40px;
+    padding: 0 18px;
+  }
+
   .dialog {
     position: fixed;
     inset: 0;
@@ -4201,7 +4233,7 @@
       <ul class="rec-list" id="dayMissList"></ul>
     </section>
 
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="mailBtn" type="button" data-s="text.mailBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="dataDirBtn" type="button" data-s="text.dataDirBtn"></button> · <button class="linkbtn" id="mailBtn" type="button" data-s="text.mailBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
   <!-- ===== 在校 tab：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
@@ -4495,6 +4527,24 @@
   </div>
 </div>
 
+<!-- ===== 数据存在哪儿：选一个本机文件夹，每次保存都往里写一份 json ===== -->
+<div class="dialog" id="dataDirDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.dataDirTitle">
+  <div class="dialog-card">
+    <span class="dialog-title" data-s="text.dataDirTitle"></span>
+    <span class="dialog-tip" data-s="text.dataDirTip"></span>
+    <div class="data-dir-box">
+      <span class="data-dir-state" id="dataDirState"></span>
+      <div class="data-dir-acts">
+        <button class="btn-ok" id="dataDirPick" type="button" data-s="text.dataDirPick"></button>
+        <button class="btn-skip" id="dataDirOff" type="button" data-s="text.dataDirOff" hidden></button>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn-ok" id="dataDirClose" type="button" data-s="text.noteCancel"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 日历设置：入学年份、学期模板、按学年自定义、手动放假/补课 ===== -->
 <div class="dialog" id="calDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.calSetTitle">
   <div class="dialog-card dialog-card-wide">
@@ -4779,8 +4829,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxtw69tr"></script>
-<script src="./wengu.knowledge.js?v=mxtw69uk"></script>
+<script src="./wengu.config.js?v=mxu5wioo"></script>
+<script src="./wengu.knowledge.js?v=mxu5wip7"></script>
 <script>
 /* ===================== 配置：全部静态值来自 wengu.config.js（加密） ===================== */
 const CFG = window.WG;
@@ -5193,6 +5243,221 @@ function saveState() {
   } catch (e) {
     console.warn(T.logSaveFailed, e);
   }
+  queueDataFileWrite();
+}
+
+/* ===================== 数据再存一份到本机文件夹 =====================
+ * 浏览器里那份（localStorage）照旧，多出来的这份是看得见、能拷走、能同步的文件。
+ * 用 File System Access API，Chrome / Edge 支持；手机浏览器没有这能力就只用浏览器存储。
+ */
+const DATA_DB = 'wengu-fs';
+const DATA_DIR_KEY = 'dir';
+const DATA_FILE = 'wengu-data.json';
+const DATA_AT_KEY = 'wengu_saved_at';
+
+let dataDirHandle = null;
+let dataDirStatus = 'none';        // none | ready | need | unsupported
+let dataWriteTimer = 0;
+
+function fsDirSupported() {
+  return !!(window.showDirectoryPicker && window.indexedDB);
+}
+
+function fsDb() {
+  return new Promise(function (res, rej) {
+    const req = indexedDB.open(DATA_DB, 1);
+    req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+    req.onsuccess = function () { res(req.result); };
+    req.onerror = function () { rej(req.error); };
+  });
+}
+
+function fsKv(mode, fn) {
+  return fsDb().then(function (db) {
+    return new Promise(function (res, rej) {
+      const tx = db.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = function () { res(req ? req.result : null); };
+      tx.onerror = function () { rej(tx.error); };
+    });
+  });
+}
+
+function dataDirName() {
+  return dataDirHandle ? dataDirHandle.name : '';
+}
+
+/* 存盘后 0.7 秒写一次文件，连着操作不会反复写盘 */
+function queueDataFileWrite() {
+  if (!dataDirHandle || dataDirStatus === 'unsupported') return;
+  clearTimeout(dataWriteTimer);
+  dataWriteTimer = setTimeout(function () { writeDataFile(false); }, 700);
+}
+
+async function writeDataFile(force) {
+  if (!dataDirHandle) return false;
+  try {
+    if (dataDirHandle.queryPermission) {
+      const p = await dataDirHandle.queryPermission({ mode: 'readwrite' });
+      if (p !== 'granted' && !force) { dataDirStatus = 'need'; renderDataDirBox(); return false; }
+      if (p !== 'granted') {
+        const r = await dataDirHandle.requestPermission({ mode: 'readwrite' });
+        if (r !== 'granted') { dataDirStatus = 'need'; renderDataDirBox(); return false; }
+      }
+    }
+    const fh = await dataDirHandle.getFileHandle(DATA_FILE, { create: true });
+    const w = await fh.createWritable();
+    const savedAt = Date.now();
+    await w.write(new Blob([JSON.stringify({ app: 'WenGu', version: 1, savedAt: savedAt, data: state })], { type: 'application/json' }));
+    await w.close();
+    try { localStorage.setItem(DATA_AT_KEY, String(savedAt)); } catch (e) {}
+    dataDirStatus = 'ready';
+    renderDataDirBox();
+    return true;
+  } catch (e) {
+    dataDirStatus = 'need';
+    renderDataDirBox();
+    return false;
+  }
+}
+
+/* 文件夹里那份比浏览器里的新，就用它（换电脑、清缓存后都靠这个找回来） */
+async function loadFromDataFile() {
+  if (!dataDirHandle) return false;
+  try {
+    const fh = await dataDirHandle.getFileHandle(DATA_FILE);
+    const f = await fh.getFile();
+    const j = JSON.parse(await f.text());
+    if (!j || !j.data) return false;
+    const fileAt = Number(j.savedAt) || 0;
+    let localAt = 0;
+    try { localAt = Number(localStorage.getItem(DATA_AT_KEY)) || 0; } catch (e) {}
+    if (fileAt < localAt) return false;
+    state = normalizeState(j.data);
+    renderAll();
+    toast(tpl(T.dataDirLoaded, { n: (state.records || []).length }));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function pickDataDir() {
+  if (!fsDirSupported()) { toast(T.dataDirNoSupport); return; }
+  let h = null;
+  try {
+    h = await window.showDirectoryPicker({ id: 'wengu-data', mode: 'readwrite' });
+  } catch (e) {
+    return;                     // 用户自己取消的
+  }
+  dataDirHandle = h;
+  dataDirStatus = 'ready';
+  try { await fsKv('readwrite', function (st) { return st.put(h, DATA_DIR_KEY); }); } catch (e) {}
+  const ok = await writeDataFile(true);
+  if (ok) toast(tpl(T.dataDirSaved, { name: h.name }));
+  renderDataDirBox();
+}
+
+async function offDataDir() {
+  dataDirHandle = null;
+  dataDirStatus = 'none';
+  try { await fsKv('readwrite', function (st) { return st.delete(DATA_DIR_KEY); }); } catch (e) {}
+  renderDataDirBox();
+}
+
+/* 主按钮：没连过就选文件夹，连过但没授权就重新授权 */
+async function onDataDirMain() {
+  if (dataDirStatus === 'need' && dataDirHandle) {
+    try {
+      const r = await dataDirHandle.requestPermission({ mode: 'readwrite' });
+      if (r === 'granted') {
+        dataDirStatus = 'ready';
+        await loadFromDataFile();
+        await writeDataFile(true);
+      }
+    } catch (e) {}
+    renderDataDirBox();
+    return;
+  }
+  await pickDataDir();
+}
+
+function renderDataDirBox() {
+  const box = document.getElementById('dataDirState');
+  const main = document.getElementById('dataDirPick');
+  const off = document.getElementById('dataDirOff');
+  if (!box || !main || !off) return;
+
+  const name = dataDirName();
+  if (dataDirStatus === 'unsupported') {
+    box.textContent = T.dataDirNoSupport;
+    main.hidden = true;
+    off.hidden = true;
+    return;
+  }
+  if (dataDirStatus === 'ready' && name) {
+    box.textContent = tpl(T.dataDirReady, { name: name });
+    main.textContent = T.dataDirChange;
+    main.hidden = false;
+    off.hidden = false;
+    return;
+  }
+  if (dataDirStatus === 'need' && name) {
+    box.textContent = tpl(T.dataDirNeed, { name: name });
+    main.textContent = T.dataDirNeedBtn;
+    main.hidden = false;
+    off.hidden = false;
+    return;
+  }
+  box.textContent = T.dataDirNone;
+  main.textContent = T.dataDirPick;
+  main.hidden = false;
+  off.hidden = true;
+}
+
+/* 启动时把上次选的文件夹接回来；没授权就等家长点一下（浏览器要手势才给权限） */
+async function restoreDataDir() {
+  if (!fsDirSupported()) { dataDirStatus = 'unsupported'; renderDataDirBox(); return; }
+  try {
+    const h = await fsKv('readonly', function (st) { return st.get(DATA_DIR_KEY); });
+    if (!h) { dataDirStatus = 'none'; renderDataDirBox(); return; }
+    dataDirHandle = h;
+    let p = 'prompt';
+    if (h.queryPermission) p = await h.queryPermission({ mode: 'readwrite' });
+    if (p === 'granted') {
+      dataDirStatus = 'ready';
+      await loadFromDataFile();
+    } else {
+      dataDirStatus = 'need';
+    }
+  } catch (e) {
+    dataDirStatus = 'none';
+  }
+  renderDataDirBox();
+}
+
+function initDataDir() {
+  const btn = document.getElementById('dataDirBtn');
+  if (btn) btn.addEventListener('click', function () {
+    renderDataDirBox();
+    const dl = document.getElementById('dataDirDialog');
+    if (dl) dl.classList.add('open');
+    if (dataDirStatus === 'unsupported' && fsDirSupported()) restoreDataDir();
+  });
+  const main = document.getElementById('dataDirPick');
+  if (main) main.addEventListener('click', onDataDirMain);
+  const off = document.getElementById('dataDirOff');
+  if (off) off.addEventListener('click', offDataDir);
+  const close = document.getElementById('dataDirClose');
+  if (close) close.addEventListener('click', function () {
+    const dl = document.getElementById('dataDirDialog');
+    if (dl) dl.classList.remove('open');
+  });
+  const dl = document.getElementById('dataDirDialog');
+  if (dl) dl.addEventListener('click', function (e) {
+    if (e.target === dl) dl.classList.remove('open');
+  });
+  restoreDataDir();
 }
 
 /* ===================== 工具 ===================== */
@@ -13340,6 +13605,7 @@ function init() {
   initKp();
   initKpMiss();
   initKpSpeak();
+  initDataDir();
 }
 
 init();
