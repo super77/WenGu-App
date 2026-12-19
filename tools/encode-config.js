@@ -125,6 +125,17 @@ function dump(file) {
   console.log(JSON.stringify(JSON.parse(decrypt(b64).replace(MAGIC, '')), null, 2));
 }
 
+function bumpIndex(job, ver) {
+  const idx = path.join(__dirname, '..', 'index.html');
+  if (!fs.existsSync(idx)) return;
+  const name = path.basename(job.out).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const txt = fs.readFileSync(idx, 'utf8');
+  const re = new RegExp('(\\.\\/' + name + '\\?v=)[^"]*');
+  if (!re.test(txt)) return;
+  const next = txt.replace(re, '$1' + ver);
+  if (next !== txt) fs.writeFileSync(idx, next, 'utf8');
+}
+
 function encode(job) {
   if (!fs.existsSync(job.src)) {
     // 明文源是 gitignore 的，别人 clone 下来只有密文：跳过，不报错
@@ -144,6 +155,9 @@ function encode(job) {
   }
 
   fs.writeFileSync(job.out, template(job, b64), 'utf8');
+  // 换掉 index.html 里的 ?v=，否则浏览器会一直用缓存里的旧配置
+  const ver = Date.now().toString(36);
+  bumpIndex(job, ver);
   const extra = job.global === 'WGK'
     ? '，知识点 ' + (data.points || []).length + ' 条、母题 ' + (data.patterns || []).length + ' 个'
     : '，配置项 ' + Object.keys(data).length + ' 组';

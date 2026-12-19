@@ -4779,8 +4779,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=20261215x"></script>
-<script src="./wengu.knowledge.js?v=20261218a"></script>
+<script src="./wengu.config.js?v=mxtw69tr"></script>
+<script src="./wengu.knowledge.js?v=mxtw69uk"></script>
 <script>
 /* ===================== 配置：全部静态值来自 wengu.config.js（加密） ===================== */
 const CFG = window.WG;
@@ -8917,6 +8917,19 @@ function syncEstOpts() {
 /* 开始一次学习：名字和预计时长由卡面上选好的带进来 */
 function startFocus(name) {
   const nm = String(name || '').slice(0, CFG.ocr.nameMax);
+
+  // 正在吃午饭、上厕所这些：点作业就是要开始学了，先把那趟活动结算掉，
+  // 不然卡头还挂着「吃午饭」，一边跑吃饭一边跑学习，两套状态打架
+  let closedNote = '';
+  if (state.running) {
+    const ended = state.running;
+    const prev = ALL[ended.key] || null;
+    const dur = Math.max(0, Math.round((Date.now() - ended.start) / 1000));
+    pushRecord(ended.key, ended.start, Date.now(), '', ended.interrupt ? { interrupt: true } : null);
+    state.running = null;
+    if (prev) closedNote = tpl(T.toastActClosed, { act: prev.label, dur: fmtDur(dur) });
+  }
+
   const fresh = ensureHomework(nm);   // 学习区里新写的内容，直接记进「在校 · 今日作业」
   state.focus = {
     phase: 'work', start: Date.now(), name: nm,
@@ -8926,8 +8939,10 @@ function startFocus(name) {
   saveState();
   renderHomework();
   syncStudyBtns();                    // 卡头立刻变「完成」，同时亮出「一会再写」和「分次」
-  toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
   if (fresh) toast(tpl(T.toastHwAuto, { name: nm }));
+  const startNote = tpl(T.toastStudyStart, { round: studyTimesToday() });
+  toast(closedNote ? (closedNote + ' · ' + startNote) : startNote);
+  if (closedNote) renderAll();        // 刚才那趟活动已经结算，卡头和网格跟着换过来
 }
 
 /* 分次：这一项再切一段。上一段封存进记录，计时从 0 重新走，作业还是「在做」 */
