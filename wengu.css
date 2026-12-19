@@ -4540,24 +4540,28 @@
     .stat-value { font-size: 18px; }
   }
 
-  .cur-top { gap: 0.47em; }
-  .cur-lv1 { gap: 0.47em; }
-  .cur-ico { font-size: 1.18em; }
+  /* 老 iPad（Safari 14.0）不认 flex 的 gap：卡片里的横向间距一律换成 margin，
+     否则图标、标题、段数、时长、按钮会全贴在一起，右侧数字还被挤出卡片 */
+  .cur-top { gap: 0; }
+  .cur-lv1 { gap: 0; }
+  .cur-ico { font-size: 1.18em; margin-right: 0.47em; }
   .cur-name { font-size: 1em; }
   .cur-rest { font-size: 0.76em; }
   .cur-share { margin-top: 0.5em; padding-top: 0.5em; font-size: 0.82em; }
-  .cur-seg-no { font-size: 0.71em; }
+  .cur-seg-no { font-size: 0.71em; margin-right: 0.6em; }
   .cur-seg-name { font-size: 0.82em; }
-  .cur-seg-dur { font-size: 0.76em; }
-  .cur-seg-tag { font-size: 0.71em; }
+  .cur-seg-dur { font-size: 0.76em; margin-left: 0.6em; }
+  .cur-seg-tag { font-size: 0.71em; margin-left: 0.6em; }
   .cur-lv2 { margin-top: 0.6em; padding: 0.47em 0.7em; border-radius: 0.82em; }
-  .cur-task-row { gap: 0.6em; padding: 0.18em 0; }
+  .cur-task-row { gap: 0; padding: 0.18em 0; }
   .cur-task-row.on { margin: 0 -0.35em; padding: 0.18em 0.35em; border-radius: 0.53em; }
   .cur-task-name { font-size: 0.82em; }
-  .cur-task-parts { gap: 2px 0.6em; font-size: 0.74em; }
-  .cur-tag { font-size: 0.68em; }
-  .cur-acts { gap: 0.5em; margin-top: 0.6em; }
-  .cur-act { padding: 0.42em 0.9em; font-size: 0.74em; }
+  .cur-task-parts { gap: 0; font-size: 0.74em; }
+  .cur-part + .cur-part { margin-left: 0.6em; }
+  .cur-tag { font-size: 0.68em; margin-left: 0.5em; }
+  .cur-acts { gap: 0; margin-top: 0.6em; margin-bottom: -0.5em; }
+  .cur-act { margin: 0 0.5em 0.5em 0; padding: 0.42em 0.9em; font-size: 0.74em; }
+  .cur-stop { margin-left: 0.47em; }
 
 /* ===== 本轮学习时间：正常绿字，学满 25 分钟变红字 =====
    白底小药丸，压在紫粉渐变卡上也看得清；两种状态同尺寸，切换时不跳 */
