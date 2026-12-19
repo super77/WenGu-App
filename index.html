@@ -1297,6 +1297,12 @@
 
   .note-del:active { opacity: 0.6; }
 
+  /* 作业胶囊（今天要做的那些）：字大一点，好认也好点 */
+  .study-area .study-form .chips-line .chip {
+    padding: 10px 16px;
+    font-size: 14.5px;
+  }
+
   .note-empty {
     padding: 12px 0;
     font-size: 12.5px;
@@ -2237,15 +2243,15 @@
   .hw {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 0;
+    gap: 9px;
+    padding: 14px 0;
     border-top: 1px solid var(--line);
   }
 
   .hw-status {
     flex: 0 0 auto;
-    padding: 5px 9px;
-    font-size: 11.5px;
+    padding: 6px 11px;
+    font-size: 12.5px;
     font-weight: 600;
     font-family: inherit;
     color: var(--sub);
@@ -2259,9 +2265,9 @@
   /* 作业的科目标签：点一下轮换语文 → 数学 → 英语 → 其他 */
   .hw-cat {
     flex: 0 0 auto;
-    padding: 4px 8px;
+    padding: 5px 9px;
     font-family: inherit;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--sub);
     background: #f1f0f6;
@@ -2293,8 +2299,9 @@
 
   .hw-title {
     display: block;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
+    line-height: 1.5;
     color: var(--ink);
     overflow-wrap: anywhere;
   }
@@ -2307,8 +2314,8 @@
 
   .hw-sub {
     display: block;
-    margin-top: 2px;
-    font-size: 11.5px;
+    margin-top: 3px;
+    font-size: 12.5px;
     color: var(--sub);
   }
 
@@ -2319,8 +2326,8 @@
 
   .hw-miss {
     flex: 0 0 auto;
-    padding: 4px 8px;
-    font-size: 11px;
+    padding: 5px 9px;
+    font-size: 12px;
     font-family: inherit;
     color: var(--sub);
     background: none;
