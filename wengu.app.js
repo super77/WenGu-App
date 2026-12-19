@@ -794,6 +794,7 @@ function startGate() {
       hubAt = Number(info.savedAt) || 0;
       hubOn = true;
       hubSeen = true;
+      applyEnvTag(info);
       hubSync();
     })
     .catch(function () {
@@ -842,9 +843,20 @@ function hubDetect() {
       hubOn = true;
       hubSeen = true;
       hubErr = '';
+      applyEnvTag(info);
       return true;
     })
     .catch(function () { return false; });
+}
+
+/** 连的是测试环境（data\test 那个库）就在页顶挂条黄带：这里写的东西不进真实记录 */
+function applyEnvTag(info) {
+  const tag = document.getElementById('envTag');
+  const isTest = !!(info && info.env === 'test');
+  document.body.classList.toggle('env-test', isTest);
+  if (!tag) return;
+  tag.hidden = !isTest;
+  if (isTest) tag.textContent = T.envTest + (info.dataDir ? ' · ' + info.dataDir : '');
 }
 
 /** 启动时对一次账：服务器上更新就拉下来，本地更新（或者第一次）就推上去 */
@@ -962,6 +974,7 @@ function renderHubBox() {
   badge.textContent = T.admHubOn;
   badge.className = 'adm-badge on';
   rows.innerHTML =
+    admRow(T.admHubRowEnv, esc(info.envLabel || '正式环境') + (info.dataDir ? ' · <code>' + esc(info.dataDir) + '</code>' : '')) +
     admRow(T.admHubRowHost, esc((info.host || 'Win10') + ' · ' + location.host)) +
     admRow(T.admHubRowFile, '<code>' + esc(info.file || 'data/wengu-state.json') + '</code>') +
     admRow(T.admHubRowRev, esc('rev ' + hubRev + (info.backups ? ' · ' + info.backups + ' 份备份' : ''))) +
@@ -980,6 +993,7 @@ function refreshHubInfo() {
       hubInfo = info;
       hubRev = Number(info.rev) || hubRev;
       hubAt = Number(info.savedAt) || hubAt;
+      applyEnvTag(info);
       renderHubBox();
     })
     .catch(function () {});
