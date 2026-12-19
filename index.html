@@ -3881,6 +3881,32 @@
     border-radius: 999px;
   }
 
+  /* 语音抽背：四种背法，一眼一排，点哪个就换哪个 */
+  .kp-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    justify-content: center;
+  }
+
+  .kp-mode {
+    padding: 5px 11px;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--sub);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .kp-mode.on {
+    color: #fff;
+    background: var(--accent, #7a5cc6);
+    border-color: var(--accent, #7a5cc6);
+  }
+
   /* 语音抽背：一句题干占大半张卡，孩子其实不用看，家长瞟一眼就够 */
   .kp-speak-q {
     margin-top: 14px;
@@ -4534,6 +4560,12 @@
 <div class="dialog" id="kpSpeakDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.kpSpeakBtn">
   <div class="dialog-card">
     <span class="dialog-title" id="kpSpeakStep"></span>
+    <div class="kp-modes" id="kpSpeakModes">
+      <button class="kp-mode on" type="button" data-kpmode="pick" data-s="text.kpModePick"></button>
+      <button class="kp-mode" type="button" data-kpmode="whole" data-s="text.kpModeWhole"></button>
+      <button class="kp-mode" type="button" data-kpmode="bymean" data-s="text.kpModeByMean"></button>
+      <button class="kp-mode" type="button" data-kpmode="mean" data-s="text.kpModeMean"></button>
+    </div>
     <div class="kp-speak-q" id="kpSpeakQ"></div>
     <div class="kp-speak-a" id="kpSpeakA" hidden>
       <span class="kp-speak-a-k" data-s="text.kpSpeakAnswerTitle"></span>
@@ -6691,6 +6723,10 @@ let kpSpeakList = [];
 let kpSpeakAt = 0;
 let kpSpeakOk = 0;
 let kpSpeakT0 = 0;
+let kpSpeakMode = 'pick';                 // 抽背 / 背整首 / 根据释义背 / 背释义
+
+const KP_MODES = ['pick', 'whole', 'bymean', 'mean'];
+const KP_MODE_LABEL = { pick: 'kpModePick', whole: 'kpModeWhole', bymean: 'kpModeByMean', mean: 'kpModeMean' };
 
 function kpSpeakBare(p) {
   return String((p && p.name) || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/^背诵/, '').trim();
@@ -6722,12 +6758,46 @@ function kpSpeakAnswer(p) {
   return String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
 }
 
+/* 释义：知识点里带 meaning 才有；没有就退回抽背，别硬问 */
+function kpMean(p) {
+  return String((p && p.meaning) || '').trim();
+}
+
 function kpSpeakSay() {
   const p = kpSpeakList[kpSpeakAt];
   if (!p) return;
-  const seg = kpSegs(p)[0] || kpSpeakBare(p);
-  const tpl = kpSpeakIsPoem(p) ? T.kpSpeakPoem : T.kpSpeakLine;
-  speak(tpl.replace('{n}', kpSpeakAt + 1).replace('{name}', kpSpeakBare(p)).replace('{seg}', seg));
+
+  const n = kpSpeakAt + 1;
+  const name = kpSpeakBare(p);
+  const seg = kpSegs(p)[0] || name;
+  const mean = kpMean(p);
+
+  let line = '';
+  if (kpSpeakMode === 'whole') {
+    line = tpl(T.kpSpeakWhole, { n: n, name: name });
+  } else if (kpSpeakMode === 'bymean') {
+    if (!mean) { kpSpeakMode = 'pick'; syncKpModes(); toast(T.kpMeanNone); return; }
+    line = tpl(T.kpSpeakByMean, { n: n, mean: mean });
+  } else if (kpSpeakMode === 'mean') {
+    line = tpl(T.kpSpeakMean, { n: n, name: name, seg: seg });
+  } else {
+    // 名字本身就是全部内容（英语单词这种），别再把它念两遍
+    if (seg === name) line = tpl(T.kpSpeakWhole, { n: n, name: name });
+    else line = kpSpeakIsPoem(p)
+      ? tpl(T.kpSpeakPoem, { n: n, name: name, seg: seg })
+      : tpl(T.kpSpeakLine, { n: n, seg: seg });
+  }
+
+  speak(line);
+}
+
+function syncKpModes() {
+  const box = document.getElementById('kpSpeakModes');
+  if (!box) return;
+  KP_MODES.forEach(function (m) {
+    const b = box.querySelector('[data-kpmode=' + m + ']');
+    if (b) b.classList.toggle('on', m === kpSpeakMode);
+  });
 }
 
 function kpSpeakShow() {
@@ -6740,17 +6810,38 @@ function kpSpeakShow() {
 
   const p = kpSpeakList[kpSpeakAt];
   const seg = kpSegs(p)[0] || kpSpeakBare(p);
+  const name = kpSpeakBare(p);
+
+  // 这条没写释义：释义类背法退回抽背，别让家长对着空释义发愣
+  if ((kpSpeakMode === 'bymean' || kpSpeakMode === 'mean') && !kpMean(p)) {
+    kpSpeakMode = 'pick';
+    toast(T.kpMeanNone);
+  }
+
   step.textContent = (kpSpeakAt + 1) + ' / ' + kpSpeakList.length;
-  q.textContent = kpSpeakIsPoem(p) ? kpSpeakBare(p) + ' · ' + seg : seg;
+
+  if (kpSpeakMode === 'whole') {
+    q.textContent = name + ' · 从头背一遍';
+  } else if (kpSpeakMode === 'bymean') {
+    q.textContent = '释义：' + (kpMean(p) || '（这条还没写释义）');
+  } else if (kpSpeakMode === 'mean') {
+    q.textContent = name + ' · ' + seg + ' → 说说意思';
+  } else {
+    q.textContent = seg === name ? name : (kpSpeakIsPoem(p) ? name + ' · ' + seg : seg);
+  }
 
   // 答案对照：家长照着这段看孩子接得对不对
   const aBox = document.getElementById('kpSpeakA');
   const aVal = document.getElementById('kpSpeakAV');
+  const aKey = aBox ? aBox.querySelector('.kp-speak-a-k') : null;
   if (aBox && aVal) {
-    const ans = kpSpeakAnswer(p);
+    const ans = kpSpeakMode === 'mean' ? kpMean(p) : kpSpeakAnswer(p);
     aVal.textContent = ans;
+    if (aKey) aKey.textContent = kpSpeakMode === 'mean' ? T.kpMeanTitle : T.kpSpeakAnswerTitle;
     aBox.hidden = !ans;
   }
+
+  syncKpModes();
 
   dl.classList.add('open');
   kpSpeakSay();
@@ -6791,9 +6882,10 @@ function kpSpeakEnd() {
   kpSpeakT0 = 0;
   kpSpeakClose();
 
-  // 记一条学习记录：type 还是 study，标签写「语音抽背」，在记录页和日报里都看得见
+  // 记一条学习记录：type 还是 study，名字带上用的哪种背法，记录页一眼分得清
   if (t0 && all) {
-    pushRecord('study', t0, Date.now(), tpl(T.kpSpeakRecName, { ok: ok, all: all }));
+    const modeName = T[KP_MODE_LABEL[kpSpeakMode]] || '';
+    pushRecord('study', t0, Date.now(), tpl(T.kpReciteModeName, { mode: modeName, ok: ok, all: all }));
     saveState();
   }
 
@@ -6839,6 +6931,25 @@ function initKpSpeak() {
   if (fail) fail.addEventListener('click', function () { kpSpeakNext('fail'); });
   if (again) again.addEventListener('click', kpSpeakSay);
   if (dl) dl.addEventListener('click', function (e) { if (e.target === dl) kpSpeakClose(); });
+
+  // 四种背法：点了就换，当前这条重新念一遍
+  const modes = document.getElementById('kpSpeakModes');
+  if (modes) {
+    modes.addEventListener('click', function (e) {
+      const m = e.target.closest('[data-kpmode]');
+      if (!m) return;
+      const next = m.getAttribute('data-kpmode');
+      const p = kpSpeakList[kpSpeakAt];
+      // 条目没写释义，两种释义背法念不出来，切过去也白切：挡住并保持原样
+      if ((next === 'bymean' || next === 'mean') && p && !kpMean(p)) {
+        toast(T.kpMeanNone);
+        kpSpeakShow();          // 重刷一次，题干和当前模式保持一致
+        return;
+      }
+      kpSpeakMode = next;
+      kpSpeakShow();
+    });
+  }
 }
 
 /* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
