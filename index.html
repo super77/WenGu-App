@@ -847,12 +847,13 @@
 
   .cur-ico { font-size: 20px; line-height: 1; }
 
-  /* 标题行：上面是正在做的事，下面一行小字（第几轮 / 休息中） */
+  /* 标题行：左边「学习 · 作业名」，右边一句关键数字 */
   .cur-main {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .cur-name {
@@ -864,13 +865,6 @@
     white-space: nowrap;
   }
 
-  .cur-sub {
-    display: block;
-    line-height: 1.2;
-  }
-
-  .cur-sub[hidden] { display: none; }
-
   .cur-side {
     display: flex;
     flex-direction: column;
@@ -879,17 +873,60 @@
     margin-left: auto;
   }
 
-  .cur-clock {
-    font-size: 21px;
-    font-weight: 800;
-    color: #fff;
+  /* 第一行右侧：离休息眼睛还有几分 / 已经歇了多久 / 这项已用多久 */
+  .cur-rest {
+    font-size: 13px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.92);
     font-variant-numeric: tabular-nums;
-    line-height: 1.05;
+    white-space: nowrap;
   }
 
-  .cur-clock:empty { display: none; }
+  /* 清单下面一行：今天这项作业一共用了多久 */
+  .cur-share {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.94);
+    font-variant-numeric: tabular-nums;
+  }
 
-  .cur-sum { font-size: 11px; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+  .cur-share[hidden] { display: none; }
+
+  /* 每段一行：序号 + 作业名 + 用时 + 快慢标记 */
+  .cur-seg-no {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.72);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cur-seg-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cur-seg-dur {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cur-seg-tag { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
+  .cur-seg-tag.fast { color: #8bf3b6; }
+  .cur-seg-tag.slow { color: #ffd27a; }
+  .cur-seg-tag.now { color: #fff; }
 
   /* 二层：今天学过的各项，当前这项在最上面，其余按最近学的倒序 */
   .cur-lv2 {
@@ -4140,14 +4177,17 @@
         <span class="cur-ico" id="curIco"></span>
         <span class="cur-main">
           <span class="cur-name" id="curStudy"></span>
-          <span class="cur-sub"><span class="cur-round" id="curRoundAll"></span></span>
         </span>
         <span class="cur-side">
-          <span class="cur-clock" id="curClock"></span>
-          <span class="cur-sum" id="curSumAll"></span>
+          <span class="cur-rest" id="curRest"></span>
         </span>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
+      <!-- 这次坐下来做的各段：第几段、什么事、用了多久、比预计快还是慢 -->
+      <div class="cur-lv2" id="curLv2" hidden>
+        <div class="cur-task-list" id="curTasks"></div>
+      </div>
+      <div class="cur-share" id="curShare" hidden></div>
       <!-- 学习的动作排：完成 / 一会再写 / 分次 / 上厕所；休息时只剩「结束休息」 -->
       <div class="cur-acts" id="curActs" hidden>
         <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
@@ -4155,9 +4195,6 @@
         <button class="cur-act" id="curPart" type="button" hidden data-s="text.partBtn"></button>
         <button class="cur-act" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
         <button class="cur-act" id="curEndRest" type="button" hidden data-s="text.endRest"></button>
-      </div>
-      <div class="cur-lv2" id="curLv2" hidden>
-        <div class="cur-task-list" id="curTasks"></div>
       </div>
     </section>
 
@@ -4829,8 +4866,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxu5wioo"></script>
-<script src="./wengu.knowledge.js?v=mxu5wip7"></script>
+<script src="./wengu.config.js?v=mxu66mwu"></script>
+<script src="./wengu.knowledge.js?v=mxu66mxc"></script>
 <script>
 /* ===================== 配置：全部静态值来自 wengu.config.js（加密） ===================== */
 const CFG = window.WG;
@@ -7592,125 +7629,105 @@ function renderCurStatus(rounds, todaySec) {
   }
   box.hidden = false;
 
-  /* 第一层：现在在做的事 —— 学习中看学习整体，其他活动看那个活动 */
+  /* 第一层：现在在做的事 + 右边一句关键数字（离歇眼睛几分 / 已歇多久 / 已用多久） */
   const lv1 = document.getElementById('curLv1');
   const hasStudy = list.length > 0 || !!f;
   const runningAct = state.running ? (ALL[state.running.key] || null) : null;
 
   if (lv1) lv1.hidden = !hasStudy && !runningAct;
 
+  const icoEl = document.getElementById('curIco');
+  const nameEl = document.getElementById('curStudy');
+  const restEl = document.getElementById('curRest');
+
   if (runningAct) {
-    // 吃晚饭、上厕所这些：图标和名字换成活动的，钟跑这一趟，合计看今天这项
+    // 吃晚饭、上厕所这些：只写活动名 + 这一趟已经多久
     const elapsed = Math.max(0, Math.floor((Date.now() - state.running.start) / 1000));
-    const todayAct = sumBy(todayRecords(), state.running.key) + elapsed;
-
-    document.getElementById('curIco').textContent = runningAct.ico;
-    document.getElementById('curStudy').textContent = runningAct.label;
-    document.getElementById('curRoundAll').textContent = '';
-    document.getElementById('curClock').textContent = fmtClock(elapsed);
-    document.getElementById('curSumAll').textContent = todayAct > 0
-      ? tpl(T.curTotal, { dur: fmtDur(todayAct) })
-      : '';
+    icoEl.textContent = runningAct.ico;
+    nameEl.textContent = runningAct.label;
+    restEl.textContent = tpl(T.curActUsed, { clock: fmtClock(elapsed) });
   } else if (f && f.phase === 'break') {
-    // 停下学习就在休息：钟跑这一趟休息，右边给今天一共休息了多久
-    const restAct = ALL['rest'] || { ico: '🛋️' };
+    // 停下学习在休息：右边写已经歇了多久
     const elapsed = Math.max(0, Math.floor((Date.now() - f.start) / 1000));
-    const sum = restSecToday();
     const cap = safeNum(CFG.timing.restMaxMin, 30) * 60;
-
-    document.getElementById('curIco').textContent = restAct.ico;
-    document.getElementById('curStudy').textContent = T.restLabel;
-    document.getElementById('curRoundAll').textContent = elapsed >= cap ? T.curRestOver : T.curRest;
-    document.getElementById('curClock').textContent = fmtClock(Math.min(elapsed, cap));
-    document.getElementById('curSumAll').textContent = sum > 0
-      ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
-      : '';
+    icoEl.textContent = '🛋️';
+    nameEl.textContent = T.restLabel;
+    restEl.textContent = tpl(T.curRestGo, { clock: fmtClock(Math.min(elapsed, cap)) }) +
+      (elapsed >= cap ? ' · ' + T.curRestOver : '');
   } else if (!f && !state.running && hasStudy) {
-    // 手上没有任何在跑的事：也是在休息，钟从上一件事结束起一直走
-    const restAct = ALL['rest'] || { ico: '🛋️' };
+    // 手上没有任何在跑的事：也是在休息，从上一件事结束起算
     const from = lastRecordEnd() || Date.now();
     const elapsed = Math.max(0, Math.floor((Date.now() - from) / 1000));
-    const sum = restSecToday();
-
-    document.getElementById('curIco').textContent = restAct.ico;
-    document.getElementById('curStudy').textContent = T.restLabel;
-    document.getElementById('curRoundAll').textContent = T.curIdlePast;
-    document.getElementById('curClock').textContent = fmtClock(elapsed);
-    document.getElementById('curSumAll').textContent = sum > 0
-      ? tpl(T.curRestSum, { dur: fmtDur(Math.round(sum)) })
-      : '';
-  } else if (hasStudy && studyAct) {
-    // 标题放正在学的这一项，第几轮挪到下面小字里
-    document.getElementById('curIco').textContent = studyAct.ico;
-    document.getElementById('curStudy').textContent = (f && f.name) ? f.name : studyAct.label;
-    document.getElementById('curRoundAll').textContent = tpl(T.curRound, { n: Math.max(1, list.length) });
-
-    const lastRound = list.length ? list[list.length - 1] : null;
-    document.getElementById('curClock').textContent = f && lastRound ? fmtClock(lastRound.sec) : '';
-    document.getElementById('curSumAll').textContent = todaySec > 0
-      ? tpl(T.studyTodaySum, { dur: fmtDur(Math.round(todaySec)) })
-      : '';
+    icoEl.textContent = '🛋️';
+    nameEl.textContent = T.restLabel;
+    restEl.textContent = tpl(T.curRestGo, { clock: fmtClock(elapsed) });
+  } else if (studyAct) {
+    // 学习中：左边「学习 · 作业名」，右边「休息眼睛 N 分」
+    icoEl.textContent = studyAct.ico;
+    nameEl.textContent = (f && f.name) ? tpl(T.curLearnHead, { name: f.name }) : studyAct.label;
+    const left = sitLeftMin();
+    restEl.textContent = left > 0 ? tpl(T.curRestEye, { n: left }) : T.curRestEyeNow;
   }
 
-  /* 小字没内容（在做别的活动时）就整行收掉，别留一条空行把卡撑高 */
-  const subEl = box.querySelector('.cur-sub');
-  const roundEl = document.getElementById('curRoundAll');
-  if (subEl && roundEl) subEl.hidden = !roundEl.textContent;
-
-  /* 第二层：学的过程中只列这一轮在学什么；不学的时候按任务看今天各次 */
+  /* 第二层：这次坐下来做的各段（每段自己用时 + 比预计快还是慢），下面一行今天这项共用多久 */
   const lv2 = document.getElementById('curLv2');
   const tasksBox = document.getElementById('curTasks');
-  const liveRound = (f && f.phase === 'work' && list.length) ? list[list.length - 1] : null;
+  const shareEl = document.getElementById('curShare');
+  const studying = !!f && f.phase === 'work';
 
-  if (lv2 && tasksBox && liveRound) {
-    // 本轮：任务名 + 这一轮在这项上花了多久；正在学的那项给本段时钟（分次会从 0 重走），后面补今天这项的合计
-    const seg = (f && f.start) ? Math.max(0, Math.floor((Date.now() - f.start) / 1000)) : 0;
-    tasksBox.innerHTML = liveRound.items.map(function (p) {
-      const dur = p.running ? fmtClock(seg) : fmtDur(p.sec);
-      return '<div class="cur-task-row' + (p.running ? ' on' : '') + '">' +
-        '<span class="cur-task-name">' + esc(p.name || T.partNoName) + '</span>' +
-        '<span class="cur-task-parts">' +
-          '<span class="cur-part' + (p.running ? ' on' : '') + '">' + esc(dur) + '</span>' +
-          (p.running && p.sec > seg ? '<span class="cur-part-total">' + esc(tpl(T.curTaskTotal, { dur: fmtDur(p.sec) })) + '</span>' : '') +
-        '</span>' +
+  if (lv2 && tasksBox && shareEl && studying) {
+    const at = Date.now();
+    const sess = f.sess;
+
+    // 本次会话里已经记下的各段；正在学的这一段 recordsOfDay 已经接在末尾
+    const runs = recordsOfDay(todayKey())
+      .filter(function (r) { return r.key === 'study' && (r.live || !sess || r.sess === sess); })
+      .map(function (r) {
+        return {
+          name: r.name,
+          sec: r.seconds,
+          est: r.live ? safeNum(state.focus && state.focus.est, 0) : safeNum(r.est, 0),
+          live: !!r.live
+        };
+      });
+
+    const rows = runs.slice(-6);           // 段数太多只留最近 6 段，不滚动
+    const base = runs.length - rows.length;
+
+    lv2.hidden = false;
+    const html = rows.map(function (r, i) {
+      const n = base + i + 1;
+      const diff = r.est > 0 ? Math.round((r.est * 60 - r.sec) / 60) : 0;
+      let tag = '';
+      if (r.live) {
+        tag = '<span class="cur-seg-tag now">' + esc(T.curSegNow) + '</span>';
+      } else if (r.est > 0 && diff > 0) {
+        tag = '<span class="cur-seg-tag fast">' + esc(tpl(T.curSegFast, { n: diff })) + '</span>';
+      } else if (r.est > 0 && diff < 0) {
+        tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegSlow, { n: -diff })) + '</span>';
+      }
+      return '<div class="cur-task-row' + (r.live ? ' on' : '') + '">' +
+        '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: n })) + '</span>' +
+        '<span class="cur-seg-name">' + esc((r.name || '').trim() || T.partNoName) + '</span>' +
+        '<span class="cur-seg-dur">' + esc(fmtDur(r.sec)) + '</span>' +
+        tag +
       '</div>';
     }).join('');
-    lv2.hidden = !liveRound.items.length;
-  } else if (lv2 && tasksBox && !state.running) {
-    // 没在做事的时候：按任务看今天各次，学过的都在这儿
-    const groups = {};
-    const order = [];
 
-    recordsOfDay(todayKey()).forEach(function (r) {
-      if (r.key !== 'study') return;
-      const label = (r.name || '').trim() || T.partNoName;
-      if (!groups[label]) { groups[label] = { name: label, runs: [] }; order.push(label); }
-      groups[label].runs.push({ start: r.start, sec: r.seconds });
-    });
+    // 秒针每 0.5 秒跑一次，内容没变就别重排 DOM
+    if (tasksBox.__html !== html) {
+      tasksBox.innerHTML = html;
+      tasksBox.__html = html;
+    }
 
-    const tasks = order.map(function (k) {
-      const g = groups[k];
-      g.runs.sort(function (a, b) { return a.start - b.start; });
-      g.last = g.runs.length ? g.runs[g.runs.length - 1].start : 0;
-      return g;
-    }).sort(function (a, b) { return b.last - a.last; });   // 最近学的排前面
-
-    lv2.hidden = !tasks.length;
-    tasksBox.innerHTML = tasks.slice(0, 8).map(function (g) {
-      // 次数从 1 数，最近的这一次排最前
-      const parts = g.runs.slice().reverse().slice(0, 4).map(function (r, idx) {
-        const n = g.runs.length - idx;
-        return '<span class="cur-part">' +
-          esc(tpl(T.curRoundItem, { n: n, dur: fmtDur(r.sec) })) + '</span>';
-      }).join('');
-
-      return '<div class="cur-task-row">' +
-        '<span class="cur-task-name">' + esc(g.name) + '</span>' +
-        '<span class="cur-task-parts">' + parts + '</span>' +
-      '</div>';
-    }).join('');
-  } else if (lv2) {
-    lv2.hidden = true;                       // 在做别的活动，就只看这一件
+    // 第三行：今天这项作业一共用了多久（各段相加，含正在进行的这段）
+    const todayRuns = f.name ? taskRuns(f.name, at) : [];
+    const sum = todayRuns.reduce(function (a, r) { return a + r.sec; }, 0);
+    shareEl.hidden = !(sum > 0);
+    shareEl.textContent = sum > 0 ? tpl(T.curTaskToday, { name: f.name, dur: fmtDur(sum) }) : '';
+  } else if (lv2 && shareEl) {
+    lv2.hidden = true;
+    shareEl.hidden = true;
   }
 
   const stop = document.getElementById('curStop');
@@ -7729,15 +7746,27 @@ function taskRuns(name, now) {
   recordsOfDay(k).forEach(function (r) {
     if (r.key !== 'study') return;
     if ((r.name || '').trim() !== key) return;
-    out.push({ start: r.start, sec: r.seconds });
+    // recordsOfDay 已经把「正在学的那一段」接在最后了，这里不再自己补一段
+    out.push({ start: r.start, sec: r.seconds, est: safeNum(r.est, 0), live: !!r.live });
   });
   out.sort(function (a, b) { return a.start - b.start; });
-
-  const f = state.focus;
-  if (f && f.phase === 'work' && (f.name || '').trim() === key) {
-    out.push({ start: f.start, sec: Math.max(0, Math.floor((at - f.start) / 1000)), live: true });
-  }
   return out;}
+
+/* 离该歇眼睛还有几分钟：按连续坐着的时间往下跌，中间真休息过才重算 */
+function sitLeftMin(now) {
+  const at = now || Date.now();
+  const capMin = safeNum(CFG.timing.restMaxMin, 30);
+  let start = (state.focus && state.focus.phase === 'work') ? state.focus.start : at;
+
+  const today = recordsOfDay(todayKey()).slice().sort(function (a, b) { return a.start - b.start; });
+  for (let i = today.length - 1; i >= 0; i--) {
+    if (today[i].key !== 'study') break;   // 中间歇过（休息、吃饭），链子断在这儿
+    start = today[i].start;
+  }
+
+  const used = Math.max(0, Math.floor((at - start) / 1000));
+  return Math.max(0, Math.ceil((capMin * 60 - used) / 60));
+}
 
 /* 卡头下面那一条：今天到期该复习的几条，家长一眼看见，点一下直接去抽背 */
 function syncStudyReview() {
