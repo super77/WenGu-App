@@ -46,6 +46,14 @@ if (errors.length) {
 const html = read(HTML);
 const cfg = require(PLAIN);
 
+// 主程序和样式已经从 index.html 拆出去了（tools/split-assets.js），有就一起查
+const APP = path.join(ROOT, 'wengu.app.js');
+const CSS = path.join(ROOT, 'wengu.css');
+const hasApp = fs.existsSync(APP);
+if (hasApp && !fs.existsSync(CSS)) fail('有 wengu.app.js 但缺 wengu.css：拆文件要一起拆');
+if (hasApp && !/wengu\.app\.js/.test(html)) fail('index.html 没有引用 wengu.app.js');
+if (fs.existsSync(CSS) && !/wengu\.css/.test(html)) fail('index.html 没有引用 wengu.css');
+
 /* ---------- 2. 密文 ↔ 明文 同步 ---------- */
 const KEY = 'WenGu·2026·focus';
 function xorBuf(buf, seed) {
@@ -91,7 +99,7 @@ if (!kbDec) {
   fail('wengu.knowledge.js 与 tools/knowledge.plain.js 不一致：改完知识点要跑 node tools/encode-config.js');
 }
 
-/* ---------- 3. 内联脚本语法 ---------- */
+/* ---------- 3. 脚本语法（外链主程序 + 残留的内联脚本） ---------- */
 const scripts = [];
 const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
 let m;
@@ -101,15 +109,17 @@ while ((m = re.exec(html))) {
   if (/\btype=/.test(attrs) && !/type="(text\/javascript|module)"/.test(attrs)) continue;
   scripts.push(m[2]);
 }
-if (!scripts.length) fail('index.html 里没找到内联脚本');
+if (hasApp) scripts.push(read(APP));
+if (!scripts.length) fail('既没有 wengu.app.js，index.html 里也没有内联脚本');
 scripts.forEach(function (code, i) {
   try {
     new vm.Script(code, { filename: 'index-inline-' + i + '.js' });
   } catch (e) {
-    fail('第 ' + (i + 1) + ' 段内联脚本语法错误：' + e.message);
+    fail('第 ' + (i + 1) + ' 段脚本语法错误：' + e.message);
   }
 });
 const inlineJs = scripts.join('\n;\n');
+const scriptCount = hasApp ? (scripts.length - 1) : scripts.length;
 
 if (!/wg\.config\.js|wengu\.config\.js/.test(html)) fail('index.html 没有引用 wengu.config.js');
 if (!/window\.WG/.test(enc)) fail('wengu.config.js 没有挂 window.WG');
@@ -210,5 +220,6 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('冒烟通过：配置 ' + keys + ' 组、知识点 ' + points.length + ' 条 / 母题 ' + patterns.length + ' 个、' +
-  '内联脚本 ' + scripts.length + ' 段、文案 key ' + used.size + ' 个' +
+  (hasApp ? '外链脚本 1 段（wengu.app.js）' : '内联脚本 ' + scriptCount + ' 段') +
+  '、文案 key ' + used.size + ' 个' +
   (warns.length ? '、告警 ' + warns.length + ' 条' : ''));

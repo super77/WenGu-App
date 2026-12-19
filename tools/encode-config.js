@@ -137,6 +137,19 @@ function bumpIndex(job, ver) {
   if (next !== txt) fs.writeFileSync(idx, next, 'utf8');
 }
 
+/* 顺带把所有外链资源的版本号一起换新（wengu.app.js / wengu.css / …）
+ * 不然改了主程序或样式，浏览器还在用缓存的旧文件，页面上看不出改动 */
+function bumpAssets(ver) {
+  const idx = path.join(__dirname, '..', 'index.html');
+  if (!fs.existsSync(idx)) return 0;
+  const txt = fs.readFileSync(idx, 'utf8');
+  const re = /(\.\/[A-Za-z0-9_.-]+\.(?:js|css)\?v=)[^"\s]*/g;
+  let n = 0;
+  const next = txt.replace(re, function (all, head) { n += 1; return head + ver; });
+  if (n && next !== txt) fs.writeFileSync(idx, next, 'utf8');
+  return n;
+}
+
 function encode(job) {
   if (!fs.existsSync(job.src)) {
     // 明文源是 gitignore 的，别人 clone 下来只有密文：跳过，不报错
@@ -172,6 +185,10 @@ function main() {
   if (arg === '--dump-kb') return dump(JOBS[1].out);
 
   JOBS.forEach(encode);
+
+  // 所有外链资源（主程序、样式、配置）统一换一个新版本号：改哪份都只重下哪份，但都拿最新的
+  const n = bumpAssets(Date.now().toString(36));
+  if (n) console.log('已刷新 ' + n + ' 处资源版本号（?v=）');
 }
 
 main();
