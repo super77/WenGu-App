@@ -243,11 +243,16 @@ function normalizeNotes(list) {
 /* 上厕所打断学习时，把学习这一段先存这里，回来接着学 */
 function normalizePaused(p) {
   if (!p || typeof p !== 'object') return null;
-  return {
+  const out = {
     name: safeStr(p.name, ''),
     sess: safeNum(p.sess, 0),
-    est: safeNum(p.est, 0)
+    est: safeNum(p.est, 0),
+    endAt: safeNum(p.endAt, 0),        // 上一次学完的时刻，用来判断这回歇了多久
+    later: !!p.later                   // 是「一会再写」停下的：这段等待算休息
   };
+  // left 只在真算过的时候才带上：没有就沿用 est
+  if (isFinite(Number(p.left))) out.left = safeNum(p.left, 0);
+  return out;
 }
 
 /* 作业：老数据没有这条，缺省就是空列表；状态只认三个值 */
@@ -3273,7 +3278,8 @@ function initKpSpeak() {
   }
 }
 
-/* 今天的学习按「轮」分：休息过、或者从上一次学完到现在空过 5 分钟以上，都算新的一轮 */
+/* 今天的学习按「轮」分：两段学习之间空了 5 分钟以上（歇够了、去上厕所久了）才算新的一轮；
+   5 分钟以内的小歇、上个厕所、按「一会再写」很快回来，都还是同一轮 */
 const ROUND_GAP_MS = 5 * 60 * 1000;
 
 function studyRounds(k, now) {
@@ -3282,12 +3288,10 @@ function studyRounds(k, now) {
   const rounds = [];
   let cur = null;
   let lastStudyEnd = 0;
-  let restedSince = false;
 
   function pushRound() {
     cur = { items: [], sec: 0, byName: {} };
     rounds.push(cur);
-    restedSince = false;
   }
 
   function addPart(name, sec, running) {
@@ -3303,13 +3307,16 @@ function studyRounds(k, now) {
     cur.items.push(one);
   }
 
-  all.forEach(function (r) {
-    // 休息过就记住，下一次学就是新一轮；别的活动不单独断轮，靠时间间隔判断
-    if (r.key === 'break') { restedSince = true; return; }
-    if (r.key !== 'study') return;
+  function newRound(startAt) {
+    // 上一段学完之后空出来的时间：够 5 分钟就是新的一轮（歇得久，空出来的时间自然就长）
+    const gap = lastStudyEnd ? startAt - lastStudyEnd : 0;
+    return !cur || gap > ROUND_GAP_MS;
+  }
 
-    const gap = lastStudyEnd ? r.start - lastStudyEnd : 0;
-    if (!cur || restedSince || gap > ROUND_GAP_MS) pushRound();
+  all.forEach(function (r) {
+    if (r.key !== 'study') return;    // 休息、吃饭、上厕所都只有一件事：把时间空出来
+
+    if (newRound(r.start)) pushRound();
     addPart(r.name || '', r.seconds, false);
     lastStudyEnd = r.end;
   });
@@ -3317,8 +3324,7 @@ function studyRounds(k, now) {
   // 正在学的这一段并进去；休息中就不加，只留已经学完的
   const f = state.focus;
   if (f && f.phase === 'work') {
-    const gap = lastStudyEnd ? f.start - lastStudyEnd : 0;
-    if (!cur || restedSince || gap > ROUND_GAP_MS) pushRound();
+    if (newRound(f.start)) pushRound();
     addPart(f.name || '', Math.max(0, Math.floor((at - f.start) / 1000)), true);
   }
 
@@ -4142,7 +4148,8 @@ function pauseStudy(reason) {
   // 回来接着写，剩下的时间要把刚才用掉的扣掉，不能又从头算一遍
   const est = safeNum(f.est, 0);
   const left = est > 0 ? Math.max(0, est - (end - f.start) / 60000) : 0;
-  state.paused = { name: f.name, sess: f.sess, est: est, left: left };
+  // endAt 记下停下的时刻：「一会再写」是休息，歇多久决定回来算不算新的一轮
+  state.paused = { name: f.name, sess: f.sess, est: est, left: left, endAt: end, later: reason === 'later' };
   state.focus = null;
   saveState();
 }
@@ -4940,12 +4947,10 @@ function stopRunning(silent) {
   pushRecord(ended.key, ended.start, end, '', ended.interrupt ? { interrupt: true } : null);
   state.running = null;
 
-  // 刚才那趟是「上厕所打断学习」：回来自动接着学同一段
+  // 刚才那趟是「上厕所打断学习」：回来自动接着学同一项；去得久（超过 5 分钟）就算新的一轮
   if (ended.key === TOILET_KEY && state.paused) {
-    state.focus = { phase: 'work', start: end, name: state.paused.name, sess: state.paused.sess, habits: {}, est: typeof state.paused.left === 'number' ? state.paused.left : state.paused.est, estHit: false, part: 1 };
-    state.paused = null;
-    saveState();
-    toast(T.toastBackToStudy);
+    const fresh = backToWork(end);
+    toast(fresh ? tpl(T.toastRoundNew, { round: studyTimesToday() }) : T.toastBackToStudy);
     renderAll();
     return;
   }
@@ -5135,7 +5140,7 @@ function endFocus(silent) {
   setHwStatus(f.name, 'done');        // 这一轮收尾：这项作业标成已完成
 
   // 学完接着休息：这段休息从停下那一刻开始算，回来「继续」就能接着写同一项
-  if (f.name) state.paused = { name: f.name, sess: f.sess, est: f.est };
+  if (f.name) state.paused = { name: f.name, sess: f.sess, est: f.est, endAt: end, later: false };
   state.focus = { phase: 'break', start: end, name: '', sess: f.sess, habits: {}, rest: true };
 
   saveState();
@@ -5944,7 +5949,11 @@ function startByName(raw) {
         { sess: cur.sess, habits: cur.habits, part: safeNum(cur.part, 1) });
       state.focus = null;
     }
-    state.paused = { name: nm, sess: state.paused.sess, est: state.paused.est, left: state.paused.left };
+    // 刚才一直在学（只是换了项），不算歇过：衔接时刻按现在算，别误判成新的一轮
+    state.paused = {
+      name: nm, sess: state.paused.sess, est: state.paused.est,
+      left: state.paused.left, endAt: Date.now(), later: false
+    };
     resumeStudy();
     return;
   }
@@ -6039,21 +6048,45 @@ function pauseLater() {
   toast(T.toastLater);
 }
 
-/* 接着写上一轮：不换任务、不重新选，轮次沿用 */
-function resumeStudy() {
+/* 接着写上一轮：不换任务、不重新选。
+   歇够 5 分钟（「一会再写」、上厕所、去干别的都算）就是新的一轮：
+   段号从第 1 段重排、预计时长重新给整的；歇不到 5 分钟还算同一轮，接着剩下的时间走。
+   返回 true 表示这次回来开的是新的一轮 */
+function backToWork(now) {
   const p = state.paused;
-  if (!p || !p.name) { state.paused = null; saveState(); renderAll(); return; }
+  const at = now || Date.now();
+  const from = safeNum(p.endAt, 0) || at;
+  const gap = Math.max(0, at - from);
+  const fresh = gap > ROUND_GAP_MS;
+
+  // 「一会再写」就是休息：歇过一分钟就记一段休息，歇眼睛的计时也从这儿重新起算
+  if (p.later && gap >= 60 * 1000) {
+    pushRecord('break', from, at, '', { sess: safeNum(p.sess, 0) });
+  }
+
+  const sess = fresh ? sessionsToday() + 1 : (safeNum(p.sess, 0) || sessionsToday() + 1);
+  const est = fresh ? safeNum(p.est, 0) : (typeof p.left === 'number' ? p.left : safeNum(p.est, 0));
 
   state.focus = {
-    phase: 'work', start: Date.now(), name: p.name, sess: p.sess,
-    habits: {}, est: typeof p.left === 'number' ? p.left : (p.est || 0), estHit: false, part: 1
+    phase: 'work', start: at, name: p.name, sess: sess,
+    habits: {}, est: est, estHit: false, part: 1
   };
   state.paused = null;
   setHwStatus(p.name, 'doing');
   saveState();
+  return fresh;
+}
+
+function resumeStudy() {
+  const p = state.paused;
+  if (!p || !p.name) { state.paused = null; saveState(); renderAll(); return; }
+
+  const fresh = backToWork();
   renderAll();
   renderHomework();
-  toast(tpl(T.toastStudyStart, { round: studyTimesToday() }));
+  toast(fresh
+    ? tpl(T.toastRoundNew, { round: studyTimesToday() })
+    : tpl(T.toastStudyStart, { round: studyTimesToday() }));
 }
 
 function startRecog() {

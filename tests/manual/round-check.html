@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>轮次判定自检</title>
+<pre id="out" style="font:700 22px/1.6 'Microsoft YaHei',sans-serif;white-space:pre-wrap;padding:16px;color:#111">RUNNING</pre>
+<script>
+  var gapMin = Number(new URLSearchParams(location.search).get('gap') || 3);
+  var KEY = 'wengu_activity_v1', AT = 'wengu_local_at';
+  var now = Date.now();
+  var t0 = now - gapMin * 60000;          // 上次学完（暂停）的时刻
+  var recStart = t0 - 8 * 60000;          // 前面学了 8 分钟
+  var state = {
+    records: [{ id: t0, key: 'study', start: recStart, end: t0, seconds: 480, name: '语文·背诵', sess: 1, part: 1 }],
+    notes: [], homework: [], school: [], mistakes: [], items: [], knowledge: {}, calendar: {},
+    running: null, focus: null,
+    paused: { name: '数学·应用题', sess: 1, est: 15, left: 15, endAt: t0, later: true },
+    sound: false
+  };
+  localStorage.setItem(KEY, JSON.stringify(state));
+  localStorage.setItem(AT, String(now));
+</script>
+<iframe id="f" src="../../index.html?chk=1" style="width:1000px;height:900px;border:0"></iframe>
+<script>
+  document.getElementById('f').addEventListener('load', function () {
+    var fr = document.getElementById('f'), d = fr.contentDocument, w = fr.contentWindow;
+    setTimeout(function () {
+      var sp = d.getElementById('splash');
+      if (sp) { sp.classList.add('hide'); sp.style.display = 'none'; }
+      try { w.resumeStudy(); }
+      catch (e) { document.getElementById('out').textContent = 'ERR ' + e.message; return; }
+      setTimeout(function () {
+        var toast = (d.getElementById('toast') || {}).textContent || '';
+        var tasks = (d.getElementById('curTasks') || {}).textContent || '';
+        var sess = '?';
+        try { var st = JSON.parse(localStorage.getItem('wengu_activity_v1')); if (st && st.focus) sess = st.focus.sess; } catch (e) {}
+        document.getElementById('out').textContent =
+          'GAP=' + gapMin + '|SESS=' + sess + '|TOAST=' + toast + '|TASKS=' + tasks.replace(/\s+/g, ' ').trim();
+      }, 700);
+    }, 500);
+  });
+</script>
+
+
