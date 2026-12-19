@@ -4502,6 +4502,44 @@
     }
   }
 
+  /* ===== 平板/横屏把正文字号一起放大 =====
+     整页铺满 1120 宽之后，正文还是手机那套 px，看着就"字变小了"。
+     这里把页面上能读的字按比例提上去（约 +2px），手机上不生效。 */
+  @media (min-width: 700px) {
+    .sec-title { font-size: 17px; }
+    .records-title { font-size: 16px; }
+
+    .hw-title { font-size: 18.5px; }
+    .hw-sub { font-size: 14.5px; }
+    .hw-status { font-size: 14px; }
+    .hw-cat { font-size: 14px; }
+    .hw-miss { font-size: 14px; }
+    .hw-del { font-size: 17px; }
+    .hw-flag { font-size: 14px; }
+    .hw-missing { font-size: 14px; }
+
+    .note-name { font-size: 16.5px; }
+    .note-memo { font-size: 14px; }
+    .note-empty { font-size: 14px; }
+    .note-day { font-size: 13.5px; }
+    .note-link { font-size: 13px; }
+
+    .rec-name { font-size: 17.5px; }
+    .rec-time { font-size: 13.5px; }
+    .rec-total { font-size: 14px; }
+    .rec-dur { font-size: 16px; }
+
+    .tag-name { font-size: 14.5px; }
+    .tag-time { font-size: 14.5px; }
+    .tag-scope { font-size: 13.5px; }
+
+    .chip { font-size: 15px; }
+    .chip-cat { font-size: 12.5px; }
+
+    .stat-label { font-size: 13px; }
+    .stat-value { font-size: 18px; }
+  }
+
   .cur-top { gap: 0.47em; }
   .cur-lv1 { gap: 0.47em; }
   .cur-ico { font-size: 1.18em; }
