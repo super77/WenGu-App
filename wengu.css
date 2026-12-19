@@ -1043,7 +1043,6 @@
   .cur-seg-tag { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
   .cur-seg-tag.fast { color: #8bf3b6; }
   .cur-seg-tag.slow { color: #ffd27a; }
-  .cur-seg-tag.now { color: #fff; }
 
   /* 二层：今天学过的各项，当前这项在最上面，其余按最近学的倒序 */
   .cur-lv2 {

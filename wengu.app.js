@@ -3434,9 +3434,7 @@ function renderCurStatus(rounds, todaySec) {
       const n = total - i;
       const diff = r.est > 0 ? Math.round((r.est * 60 - r.sec) / 60) : 0;
       let tag = '';
-      if (r.live) {
-        tag = '<span class="cur-seg-tag now">' + esc(T.curSegNow) + '</span>';
-      } else if (r.est > 0 && diff > 0) {
+      if (r.est > 0 && diff > 0) {
         tag = '<span class="cur-seg-tag fast">' + esc(tpl(T.curSegFast, { n: diff })) + '</span>';
       } else if (r.est > 0 && diff < 0) {
         tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegSlow, { n: -diff })) + '</span>';
