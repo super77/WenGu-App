@@ -425,6 +425,7 @@ function saveState() {
   }
   queueDataFileWrite();
   if (hubOn) hubPush(false);     // 顺手往局域网数据仓写一份，别的设备就能看到
+  else maybeAskSync();           // 主机不在：攒着的这批存完问一句要不要现在同步
 }
 
 /* ===================== 数据再存一份到本机文件夹 =====================
@@ -802,9 +803,10 @@ function startGate() {
       // 令牌还认：直接进
       hubInfo = info;
       hubRev = Number(info.rev) || 0;
-      hubAt = Number(info.savedAt) || 0;
       hubOn = true;
-      hubSeen = true;
+      hubRememberSeen();
+      hubAt = Number(info.savedAt) || 0;
+      try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
       applyEnvTag(info);
       hubSync();
     })
@@ -832,6 +834,26 @@ let hubInfo = null;      // /api/info 的结果，管理页要显示文件在哪
 let hubTimer = 0;
 let hubErr = '';
 
+/* 「连上过」和「服务器那份存到什么时候」都记在本机：
+   不然主机没开的时候一刷新，就不知道哪些已经传上去了，会把老记录也当成没传的 */
+const HUB_AT_KEY = 'wengu_hub_at_v1';
+const HUB_SEEN_KEY = 'wengu_hub_seen_v1';
+
+function hubRememberSeen() {
+  hubSeen = true;
+  try { localStorage.setItem(HUB_SEEN_KEY, '1'); } catch (e) {}
+}
+
+function hubRememberAt(t) {
+  hubAt = Number(t) || 0;
+  try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
+}
+
+try {
+  hubAt = Number(localStorage.getItem(HUB_AT_KEY)) || 0;
+  hubSeen = localStorage.getItem(HUB_SEEN_KEY) === '1';
+} catch (e) {}
+
 function localSavedAt() {
   let t = 0;
   try { t = Number(localStorage.getItem(LOCAL_AT_KEY)) || 0; } catch (e) {}
@@ -850,9 +872,11 @@ function hubDetect() {
       if (!info || info.app !== 'WenGu') return false;
       hubInfo = info;
       hubRev = Number(info.rev) || 0;
-      hubAt = Number(info.savedAt) || 0;
       hubOn = true;
-      hubSeen = true;
+      hubRememberSeen();
+      // 空库的 savedAt 是 0：这时候本机记录都应该算「还没传」
+      hubAt = Number(info.savedAt) || 0;
+      try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
       hubErr = '';
       applyEnvTag(info);
       return true;
@@ -908,15 +932,17 @@ async function hubSync() {
 
     state = merged;
     hubRev = Number(remote.rev) || hubRev;
-    hubAt = rAt || Date.now();
+    hubRememberAt(rAt || Date.now());
     persistLocal(state);
     renderAll();
     toast(changed ? T.hubPulledMerged : T.hubPulled);
     if (changed) await hubPush(true);   // 把本机独有的那几条补回数据仓
+    maybeAskSync();
     return;
   }
 
   await hubPush(true);
+  maybeAskSync();                       // 对完账还剩下没上去的，问一句要不要现在同步
 }
 
 /* ===== 把本机缓存同步进数据仓 =====
@@ -1013,12 +1039,13 @@ async function uploadLocalToServer() {
     if (!r2.ok) throw new Error('HTTP ' + r2.status);
     const j = await r2.json();
     hubRev = Number(j.rev) || hubRev;
-    hubAt = Number(j.savedAt) || Date.now();
+    hubRememberAt(Number(j.savedAt) || Date.now());
     hubDirty = false;
     hubErr = '';
 
     state = normalizeState(merged);
     persistLocal(state);
+    hideSyncBar();
 
     renderAll();
     renderAdmin();
@@ -1043,6 +1070,84 @@ function onUploadBtn() {
   });
 }
 
+/* ===================== 存完顺手问一句：本机这些还没进数据仓，同步吗 =====================
+ * 离线记的、上次推送失败攒下的，只要攒着东西，存完就在底部摆一条问一句。
+ * 「先等等」之后 10 分钟内不再烦她；同步成功或推上去了就自己收掉。
+ */
+const SYNC_MUTE_MS = 10 * 60 * 1000;
+let syncMuteUntil = 0;
+
+/* 数据仓那份之后又记了几条（没有基准时间就当全部没传）；正在学的这一段也算 */
+function unsyncedCount() {
+  const at = safeNum(hubAt, 0);
+  const list = state.records || [];
+  if (!at) return list.length;
+  let n = list.filter(function (r) {
+    return safeNum(r.end, 0) > at || safeNum(r.start, 0) > at;
+  }).length;
+  const f = state.focus;
+  if (f && f.phase === 'work' && safeNum(f.start, 0) > at) n += 1;
+  return n;
+}
+
+/* 本机确实有东西没进数据仓：推送失败攒下的，或者数据仓那份之后又记了东西 */
+function hasUnsyncedLocal() {
+  if (!hubSeen) return false;                 // 这个地址后面没有数据仓，问了也没用
+  if (hubDirty) return true;                  // 有一次没推上去，手上这批就还没进数据仓
+  return unsyncedCount() > 0;
+}
+
+function hideSyncBar() {
+  const bar = document.getElementById('syncBar');
+  if (bar) bar.hidden = true;
+}
+
+/* saveState() 之后叫一下：有攒着的东西就问，已经摆着的不重复问 */
+function maybeAskSync() {
+  const bar = document.getElementById('syncBar');
+  if (!bar) return;
+  if (!hubSeen || !hubToken || !hasUnsyncedLocal()) { bar.hidden = true; return; }
+  if (!bar.hidden) return;
+  if (Date.now() < syncMuteUntil) return;
+
+  const n = unsyncedCount();
+  const txt = document.getElementById('syncBarTxt');
+  if (txt) txt.textContent = n > 0 ? tpl(T.syncAskCount, { n: n }) : T.syncAskNoCount;
+  bar.hidden = false;
+}
+
+/* 主机这会儿可能没开：先认一下地址，认到了再合并上传 */
+async function syncFromBar() {
+  if (!hubOn) {
+    const ok = await hubDetect();
+    if (!ok) return false;
+  }
+  return uploadLocalToServer();
+}
+
+function initSyncBar() {
+  const go = document.getElementById('syncBarGo');
+  const later = document.getElementById('syncBarLater');
+  if (!go || !later) return;
+
+  go.addEventListener('click', function () {
+    if (go.disabled) return;
+    go.disabled = true;
+    go.textContent = T.admUploadDoing;
+    Promise.resolve(syncFromBar()).then(function (ok) {
+      go.disabled = false;
+      go.textContent = T.syncAskBtn;
+      hideSyncBar();
+      if (!ok) syncMuteUntil = Date.now() + SYNC_MUTE_MS;   // 这一次没成，先别追着问
+    });
+  });
+
+  later.addEventListener('click', function () {
+    syncMuteUntil = Date.now() + SYNC_MUTE_MS;
+    hideSyncBar();
+  });
+}
+
 /** 往数据仓写一份；immediate=false 时按 0.8 秒合并 */
 async function hubPush(immediate) {
   if (!hubOn) return false;
@@ -1060,9 +1165,10 @@ async function hubPush(immediate) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     hubRev = Number(j.rev) || hubRev;
-    hubAt = Number(j.savedAt) || Date.now();
+    hubRememberAt(Number(j.savedAt) || Date.now());
     hubErr = '';
     hubDirty = false;
+    hideSyncBar();
     if (isAdminOpen()) renderAdmin();
     return true;
   } catch (e) {
@@ -1071,6 +1177,7 @@ async function hubPush(immediate) {
     hubOn = false;
     hubDirty = true;
     scheduleHubRetry();
+    maybeAskSync();               // 刚存的这批没上去，问一句要不要手动同步
     if (isAdminOpen()) renderAdmin();
     return false;
   }
@@ -9500,6 +9607,9 @@ function init() {
   buildFun();
   initTabs();
   initAdmin();
+  initSyncBar();
+  // 开机就对一次：本机还攒着没传上去的，问一句要不要现在同步（主机没开时也能问）
+  setTimeout(maybeAskSync, 1500);
   initToday();
   initWeatherPage();
   loadWeather();

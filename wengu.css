@@ -4473,3 +4473,49 @@
   white-space: nowrap;
 }
 .cur .cur-rest { flex: 0 0 auto; }
+
+/* ===== 底部那条「本机还有 N 条没进数据仓，同步吗」 =====
+   固定在标签栏上方，两条按钮都够大，iPad 上点得到 */
+.syncbar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 10px 30px rgba(80, 30, 110, 0.22);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.syncbar[hidden] { display: none !important; }
+.syncbar-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #3a2350;
+}
+.syncbar-btn {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #7a5cff, #b34cff);
+  cursor: pointer;
+}
+.syncbar-btn.ghost {
+  color: #5a3d7a;
+  background: rgba(122, 92, 255, 0.12);
+}
+.syncbar-btn:disabled { opacity: 0.6; }
