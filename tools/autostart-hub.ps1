@@ -7,7 +7,7 @@
 # 注册后每次登录这台 Win10 会在后台自动开数据仓（不弹黑窗口），
 # 想停掉就直接跑 -Remove。
 
-param([switch]$Remove, [int]$Port = 8766)
+param([switch]$Remove, [int]$Port = 8766, [ValidateSet('node', 'python')][string]$Backend = 'node')
 
 $ErrorActionPreference = 'Stop'
 $task = 'WenGuHub'
@@ -25,6 +25,21 @@ function Find-Node {
   throw '找不到 node.exe，请先装 Node.js（https://nodejs.org）'
 }
 
+# 同理找系统的 python.exe（商店那个占位符不算）
+function Find-Python {
+  $cands = New-Object System.Collections.ArrayList
+  foreach ($s in @('D:\Programs\python3.15.2\python.exe', 'C:\Program Files\Python313\python.exe')) { [void]$cands.Add($s) }
+  $regRoot = Get-ChildItem 'HKLM:\SOFTWARE\Python\PythonCore' -ErrorAction SilentlyContinue
+  foreach ($r in $regRoot) {
+    $ip = (Get-ItemProperty (Join-Path $r.PSPath 'InstallPath') -ErrorAction SilentlyContinue).'(default)'
+    if ($ip) { [void]$cands.Add((Join-Path $ip 'python.exe')) }
+  }
+  $which = @(where.exe python 2>$null)
+  foreach ($w in $which) { if ($w -and $w -notmatch 'sandbox_runtime|WindowsApps') { [void]$cands.Add($w) } }
+  foreach ($c in $cands) { if ($c -and (Test-Path -LiteralPath $c)) { return $c } }
+  throw '找不到 python.exe，请先装 Python 3（https://www.python.org）'
+}
+
 if ($Remove) {
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   $p = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess
@@ -34,15 +49,20 @@ if ($Remove) {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$node = Find-Node
-$script = Join-Path $root 'tools\wengu-hub.js'
+if ($Backend -eq 'python') {
+  $exe = Find-Python
+  $script = Join-Path $root 'tools\wengu-hub.py'
+} else {
+  $exe = Find-Node
+  $script = Join-Path $root 'tools\wengu-hub.js'
+}
 if (-not (Test-Path -LiteralPath $script)) { throw "找不到 $script" }
 
 # 已经有一个在跑就先收掉，避免端口占用
 $p = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess
 if ($p) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
 
-$action = New-ScheduledTaskAction -Execute $node -Argument ('"' + $script + '" ' + $Port)
+$action = New-ScheduledTaskAction -Execute $exe -Argument ('"' + $script + '" ' + $Port)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User ("$env:USERDOMAIN\$env:USERNAME")
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Description '温故 WenGu 局域网数据仓（关掉它就回到各设备各存各的）' -Force | Out-Null
@@ -52,7 +72,7 @@ Start-Sleep 3
 try {
   $info = Invoke-RestMethod "http://127.0.0.1:$Port/api/info" -TimeoutSec 5
   Write-Host "数据仓已在后台运行：" -ForegroundColor Green
-  Write-Host "  node   $node"
+  Write-Host "  后端   $Backend · $exe"
   Write-Host "  文件   $($info.file)"
   Write-Host "  版本   rev $($info.rev) · 备份 $($info.backups) 份 · $($info.bytes) 字节"
   $lan = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' } | Select-Object -First 1).IPAddress
