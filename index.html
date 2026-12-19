@@ -16,9 +16,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=mxueh5wk">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxueh5wk">
-<link rel="stylesheet" href="./wengu.css?v=mxueh5wk">
+<link rel="preload" as="script" href="./wengu.config.js?v=mxuengku">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxuengku">
+<link rel="stylesheet" href="./wengu.css?v=mxuengku">
 </head>
 <body>
 
@@ -165,7 +165,7 @@
       <ul class="rec-list" id="dayMissList"></ul>
     </section>
 
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="dataDirBtn" type="button" data-s="text.dataDirBtn"></button> · <button class="linkbtn" id="mailBtn" type="button" data-s="text.mailBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="mailBtn" type="button" data-s="text.mailBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   </div>
 
   <!-- ===== 在校 tab：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
@@ -361,22 +361,7 @@
         <span class="adm-tip" data-s="text.admLocalTip"></span>
       </div>
 
-      <!-- 2. 本机文件夹里的 json -->
-      <div class="adm-card">
-        <div class="adm-head">
-          <span class="adm-ico" aria-hidden="true">📁</span>
-          <span class="adm-name" data-s="text.admDirTitle"></span>
-          <span class="adm-badge" id="admDirBadge"></span>
-        </div>
-        <div class="adm-rows" id="admDirRows"></div>
-        <div class="adm-acts">
-          <button class="adm-btn" id="admDirPick" type="button"></button>
-          <button class="adm-btn" id="admDirOff" type="button" data-s="text.dataDirOff" hidden></button>
-        </div>
-        <span class="adm-tip" data-s="text.admDirTip"></span>
-      </div>
-
-      <!-- 3. 局域网数据仓：Win10 当主机，所有设备共用一份数据 -->
+      <!-- 2. 局域网数据仓：Win10 当主机，所有设备共用一份数据 -->
       <div class="adm-card">
         <div class="adm-head">
           <span class="adm-ico" aria-hidden="true">🖥️</span>
@@ -536,24 +521,6 @@
     <div class="dialog-actions">
       <button class="btn-skip" id="washNo" type="button" data-s="text.washNo"></button>
       <button class="btn-ok" id="washYes" type="button" data-s="text.washYes"></button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== 数据存在哪儿：选一个本机文件夹，每次保存都往里写一份 json ===== -->
-<div class="dialog" id="dataDirDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.dataDirTitle">
-  <div class="dialog-card">
-    <span class="dialog-title" data-s="text.dataDirTitle"></span>
-    <span class="dialog-tip" data-s="text.dataDirTip"></span>
-    <div class="data-dir-box">
-      <span class="data-dir-state" id="dataDirState"></span>
-      <div class="data-dir-acts">
-        <button class="btn-ok" id="dataDirPick" type="button" data-s="text.dataDirPick"></button>
-        <button class="btn-skip" id="dataDirOff" type="button" data-s="text.dataDirOff" hidden></button>
-      </div>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn-ok" id="dataDirClose" type="button" data-s="text.noteCancel"></button>
     </div>
   </div>
 </div>
@@ -842,8 +809,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxueh5wk"></script>
-<script src="./wengu.knowledge.js?v=mxueh5wk"></script>
-<script src="./wengu.app.js?v=mxueh5wk"></script>
+<script src="./wengu.config.js?v=mxuengku"></script>
+<script src="./wengu.knowledge.js?v=mxuengku"></script>
+<script src="./wengu.app.js?v=mxuengku"></script>
 </body>
 </html>

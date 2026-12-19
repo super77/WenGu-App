@@ -3563,36 +3563,6 @@
   }
 
   /* ===== 确认弹窗：如厕结束前问一句「洗手了吗」 ===== */
-  /* 数据存在哪儿 */
-  .data-dir-box {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin: 6px 0 4px;
-    padding: 14px 16px;
-    background: #faf9fe;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-  }
-
-  .data-dir-state {
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--ink);
-    word-break: break-all;
-  }
-
-  .data-dir-acts {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .data-dir-acts .btn-ok,
-  .data-dir-acts .btn-skip {
-    min-height: 40px;
-    padding: 0 18px;
-  }
 
   .dialog {
     position: fixed;
