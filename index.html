@@ -3947,9 +3947,69 @@
     cursor: pointer;
   }
 
-  /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
-  .kp-acts {
+  .kp-speak-voice {
+    display: block;
+    width: 100%;
+    margin-top: 2px;
+    padding: 6px 0;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--empty);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .voice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 52vh;
+    overflow: auto;
+    margin: 4px 0 2px;
+  }
+
+  .voice-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: left;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .voice-item .dot {
     flex: none;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #d5d2e2;
+    border-radius: 50%;
+  }
+
+  .voice-item.on {
+    border-color: #b39ddb;
+    background: #f8f4ff;
+  }
+
+  .voice-item.on .dot {
+    border-color: #7e57c2;
+    background: #7e57c2;
+    box-shadow: inset 0 0 0 3px #fff;
+  }
+
+  .voice-item .vn { flex: 1 1 auto; }
+  .voice-item .vk { flex: none; font-size: 11.5px; color: var(--empty); }
+
+  /* 家长的两个小按钮：记通过 / 记卡住，一眼能点，别做成大按钮抢视线 */
+  .kp-acts {    flex: none;
     display: flex;
     gap: 5px;
   }
@@ -4599,6 +4659,19 @@
       <button class="btn-ok" id="kpSpeakPass" type="button" data-s="text.kpSpeakPass"></button>
     </div>
     <button class="kp-speak-repeat" id="kpSpeakAgain" type="button" data-s="text.kpSpeakAgain"></button>
+    <button class="kp-speak-voice" id="kpSpeakVoice" type="button"></button>
+  </div>
+</div>
+
+<!-- ===== 念书的声音：点一下试听，选好就一直是它 ===== -->
+<div class="dialog" id="voiceDialog" role="dialog" aria-modal="true" aria-label="念书的声音">
+  <div class="dialog-card">
+    <span class="dialog-title">念书的声音</span>
+    <span class="dialog-tip">点一下就能试听，选好之后孩子听到的就是这个声音</span>
+    <div class="voice-list" id="voiceList"></div>
+    <div class="dialog-actions">
+      <button class="btn-ok" id="voiceClose" type="button">好了</button>
+    </div>
   </div>
 </div>
 
@@ -6925,6 +6998,7 @@ function kpSpeakShow() {
   }
 
   syncKpModes();
+  syncVoiceBtn();
 
   dl.classList.add('open');
   kpSpeakSay();
@@ -7014,6 +7088,33 @@ function initKpSpeak() {
   if (fail) fail.addEventListener('click', function () { kpSpeakNext('fail'); });
   if (again) again.addEventListener('click', kpSpeakSay);
   if (dl) dl.addEventListener('click', function (e) { if (e.target === dl) kpSpeakClose(); });
+
+  // 念书的声音：点开列表试听，选好存下来
+  const voiceBtn = document.getElementById('kpSpeakVoice');
+  if (voiceBtn) voiceBtn.addEventListener('click', openVoiceDialog);
+  const voiceBox = document.getElementById('voiceList');
+  if (voiceBox) {
+    voiceBox.addEventListener('click', function (e) {
+      const it = e.target.closest('[data-voice]');
+      if (!it) return;
+      const name = it.getAttribute('data-voice');
+      state.sound = soundPref();
+      state.sound.voice = name;
+      saveState();
+      tryVoice(name);
+      renderVoiceList();
+      syncVoiceBtn();
+    });
+  }
+  const voiceClose = document.getElementById('voiceClose');
+  if (voiceClose) voiceClose.addEventListener('click', closeVoiceDialog);
+
+  if (window.speechSynthesis) {
+    const reVoice = function () { syncVoiceList(); syncVoiceBtn(); };
+    if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', reVoice);
+    else speechSynthesis.onvoiceschanged = reVoice;
+    syncVoiceBtn();
+  }
 
   // 四种背法：点了就换，当前这条重新念一遍
   const modes = document.getElementById('kpSpeakModes');
@@ -9200,20 +9301,186 @@ function chime(kind) {
   });
 }
 
-/* 系统语音念一句：设备没有中文语音就安静跳过，铃声和提示条照旧 */
+/* ===== 念给孩子听：挑最像真人的中文语音，按标点断句慢慢念 =====
+ * 系统里通常只有 SAPI 的老语音（慧慧/康康/瑶瑶），听感差别很大，
+ * 能装到 Edge 的「晓晓 / 云希」这类自然音就优先用它们 */
+let voiceList = [];
+let voiceChosen = null;
+
+function voicePrefName() {
+  const s = state.sound || {};
+  return typeof s.voice === 'string' ? s.voice : '';
+}
+
+function syncVoiceList() {
+  if (!window.speechSynthesis) { voiceList = []; return; }
+  voiceList = speechSynthesis.getVoices() || [];
+  voiceChosen = null;
+}
+
+function voiceScore(v) {
+  const name = String(v.name || '').toLowerCase();
+  const lang = String(v.lang || '').toLowerCase();
+  if (lang.indexOf('zh') !== 0) return -1;
+  let s = 0;
+  if (lang.indexOf('zh-cn') === 0 || lang.indexOf('zh_cn') === 0) s += 8;
+  if (name.indexOf('natural') >= 0 || name.indexOf('online') >= 0) s += 12;
+  const nice = ['xiaoxiao', 'xiaoyi', 'yunxi', 'yunyang', 'yunxia', 'tingting', 'huihui', 'meijia', 'sinji', 'yaoyao'];
+  nice.forEach(function (k, i) { if (name.indexOf(k) >= 0) s += (6 - Math.min(5, i)); });
+  if (name.indexOf('kangkang') >= 0) s -= 4;   // 男声老引擎，最机械，排最后
+  if (v.localService) s += 1;
+  return s;
+}
+
+function zhVoices() {
+  if (!voiceList.length) syncVoiceList();
+  return voiceList.filter(function (v) { return voiceScore(v) >= 0; })
+    .sort(function (a, b) { return voiceScore(b) - voiceScore(a); });
+}
+
+function pickVoice() {
+  if (voiceChosen) return voiceChosen;
+  const list = zhVoices();
+  if (!list.length) return null;
+  const want = voicePrefName();
+  const byName = want ? list.filter(function (v) { return v.name === want; })[0] : null;
+  voiceChosen = byName || list[0];
+  return voiceChosen;
+}
+
+/* 书名号、括号这类符号念出来很怪，念之前抹掉；顺带把长句切成小段 */
+function speakParts(text) {
+  const clean = String(text || '')
+    .replace(/[《》「」『』“”"'’‘]/g, '')
+    .replace(/[（(）)]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return [];
+  const out = [];
+  let buf = '';
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    buf += ch;
+    if ('。！？；'.indexOf(ch) >= 0) { out.push(buf); buf = ''; }
+    else if ('，、'.indexOf(ch) >= 0 && buf.length >= 12) { out.push(buf); buf = ''; }
+  }
+  if (buf.trim()) out.push(buf);
+  return out.filter(function (s) { return s.trim().length; });
+}
+
+let speakToken = 0;
+
+function speakQueue(parts, voice, vol) {
+  const token = ++speakToken;
+  let i = 0;
+  const next = function () {
+    if (token !== speakToken || i >= parts.length) return;
+    const u = new SpeechSynthesisUtterance(parts[i]);
+    u.lang = 'zh-CN';
+    u.rate = 0.88;
+    u.pitch = 1;
+    u.volume = vol;
+    if (voice) u.voice = voice;
+    const step = function () {
+      if (token !== speakToken) return;
+      i += 1;
+      // 句间留一口气，一口气念完像背书机器
+      setTimeout(next, 230);
+    };
+    u.onend = step;
+    u.onerror = step;
+    try { window.speechSynthesis.speak(u); } catch (e) { step(); }
+  };
+  next();
+}
+
 function speak(text) {
   const pref = soundPref();
   if (!pref.on || !text) return;
   if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
 
+  const parts = speakParts(text);
+  if (!parts.length) return;
+  const voice = pickVoice();
+  const vol = Math.min(1, Math.max(0.05, pref.vol));
+
   try {
-    const u = new SpeechSynthesisUtterance(String(text));
-    u.lang = 'zh-CN';
-    u.rate = 0.95;
-    u.volume = Math.min(1, Math.max(0.05, pref.vol));
     window.speechSynthesis.cancel();
+    speakQueue(parts, voice, vol);
+  } catch (e) {}
+}
+
+/* 试听：设置里点语音名听一句，选定的存下来 */
+function tryVoice(name) {
+  if (!window.speechSynthesis) return;
+  syncVoiceList();
+  const list = zhVoices();
+  const v = name ? list.filter(function (x) { return x.name === name; })[0] : list[0];
+  if (!v) return;
+  voiceChosen = v;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance('床前明月光，疑是地上霜。');
+    u.lang = 'zh-CN';
+    u.rate = 0.88;
+    u.volume = Math.min(1, Math.max(0.05, soundPref().vol));
+    u.voice = v;
     window.speechSynthesis.speak(u);
   } catch (e) {}
+}
+
+function voiceShortName(v) {
+  return String((v && v.name) || '')
+    .replace(/^Microsoft\s+/i, '')
+    .replace(/\s*[-—]\s*Chinese.*$/i, '')
+    .trim();
+}
+
+function voiceKind(v) {
+  const n = String((v && v.name) || '').toLowerCase();
+  if (n.indexOf('natural') >= 0 || n.indexOf('online') >= 0) return '自然音·最像真人';
+  if (n.indexOf('kangkang') >= 0) return '男声·偏机械';
+  if (v && v.localService) return '系统语音';
+  return '在线';
+}
+
+function renderVoiceList() {
+  const box = document.getElementById('voiceList');
+  if (!box) return;
+  syncVoiceList();
+  const list = zhVoices();
+  if (!list.length) {
+    box.innerHTML = '<span class="dialog-tip">这台设备没装中文语音。Windows 里到「设置 → 时间和语言 → 语音」加一个中文语音包，或者换 Edge 打开就有更自然的声音。</span>';
+    return;
+  }
+  const pick = pickVoice();
+  box.innerHTML = list.map(function (v) {
+    const on = pick && v.name === pick.name;
+    return '<button class="voice-item' + (on ? ' on' : '') + '" type="button" data-voice="' + esc(v.name) + '">' +
+      '<span class="dot" aria-hidden="true"></span>' +
+      '<span class="vn">' + esc(voiceShortName(v)) + '</span>' +
+      '<span class="vk">' + esc(voiceKind(v)) + '</span>' +
+    '</button>';
+  }).join('');
+}
+
+function syncVoiceBtn() {
+  const btn = document.getElementById('kpSpeakVoice');
+  if (!btn) return;
+  const v = pickVoice();
+  btn.textContent = v ? ('声音：' + voiceShortName(v) + ' · 点这换') : '这台设备没有中文语音';
+}
+
+function openVoiceDialog() {
+  renderVoiceList();
+  const dl = document.getElementById('voiceDialog');
+  if (dl) dl.classList.add('open');
+}
+
+function closeVoiceDialog() {
+  const dl = document.getElementById('voiceDialog');
+  if (dl) dl.classList.remove('open');
+  syncVoiceBtn();
 }
 
 function toggleSound() {
