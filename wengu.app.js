@@ -5249,20 +5249,75 @@ function toast(msg) {
  * 之后到点、该歇眼睛都能直接响。手机锁屏时网页被冻结，声音不会响，这是浏览器的规矩。
  */
 let audioCtx = null;
+let audioUnlocked = false;    // 真的 running 了才算解锁成功
+let audioPrimed = false;      // 是否已经放过那一下静音
+
+/* iPhone / iPad 的 Safari 有三条硬规矩，少一条就全程静音：
+ * 1) 新建的 AudioContext 是 suspended，必须在「用户手势」里 resume，等定时器再 resume 它不理你；
+ * 2) 老 iOS 还要求真放过一次（静音也行）才把这个输出口打开；
+ * 3) 切到后台会被挂起，回来还得再点一下。
+ * 所以：每一次触摸/点击都试一次解锁，成功了才撤监听；页面回到前台重新挂上。 */
+const AUDIO_EVENTS = ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'keydown', 'click'];
 
 function soundPref() {
   const s = state.sound || {};
   return { on: s.on !== false, vol: typeof s.vol === 'number' ? s.vol : 0.6 };
 }
 
+function markAudioUnlocked() {
+  audioUnlocked = true;
+  disarmAudio();
+}
+
+function disarmAudio() {
+  AUDIO_EVENTS.forEach(function (ev) {
+    try { document.removeEventListener(ev, onAudioGesture, true); } catch (e) {}
+  });
+}
+
+function onAudioGesture() {
+  unlockAudio();
+}
+
+function armAudio() {
+  if (audioUnlocked) return;
+  AUDIO_EVENTS.forEach(function (ev) {
+    try { document.removeEventListener(ev, onAudioGesture, true); } catch (e) {}
+    try { document.addEventListener(ev, onAudioGesture, true); } catch (e) {}
+  });
+}
+
 function unlockAudio() {
-  if (audioCtx) {
-    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
-    return;
-  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  try { audioCtx = new AC(); } catch (e) { audioCtx = null; }
+
+  if (!audioCtx) {
+    try { audioCtx = new AC(); } catch (e) { audioCtx = null; return; }
+  }
+
+  if (audioCtx.state === 'running') { markAudioUnlocked(); }
+  else if (audioCtx.resume) {
+    try {
+      const p = audioCtx.resume();
+      if (p && p.then) p.then(markAudioUnlocked).catch(function () {});
+      else markAudioUnlocked();
+    } catch (e) {}
+  }
+
+  // 放一帧静音，把管道彻底捅开；只做一次
+  if (audioPrimed) return;
+  audioPrimed = true;
+  try {
+    const buf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate || 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    if (src.start) src.start(0);
+    else if (src.noteOn) src.noteOn(0);
+    else src.connect(audioCtx.destination);
+  } catch (e) {
+    audioPrimed = false;   // 这次没成，下次手势再试
+  }
 }
 
 /* 柔和的几声铃：clock 三声（到点），soft 两声（歇一下） */
@@ -5271,8 +5326,8 @@ function chime(kind) {
   if (!pref.on) return;
 
   unlockAudio();
-  if (!audioCtx) return;
-  if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+  // 还没解开（iPad 常见）：不排音，免得解锁那一刻憋着的音一起炸出来；顺手挂上监听等下一次点击
+  if (!audioCtx || audioCtx.state !== 'running') { armAudio(); return; }
 
   const seq = kind === 'clock' ? [880, 660, 880] : [660, 880];
   const peak = Math.max(0.02, pref.vol) * 0.22;
@@ -9230,7 +9285,6 @@ function initSplash() {
     sessionStorage.setItem(SPLASH_KEY, '1');
     unlockAudio();                     // 这一下点击是浏览器认的「用户手势」，声音从这里开闸
   };
-
   splash.addEventListener('click', dismiss);
   document.addEventListener('keydown', dismiss, { once: true });
 }
@@ -9271,14 +9325,16 @@ function init() {
   // 拍图识别（OCR）不再一进页面就预热：那要下十几 MB 的识别引擎和中文包，
   // 会把带宽占满、让打开页面变慢。改成第一次点「拍照识别」时才取，取过一次就一直复用。
 
-  // 提示音开关 + 首次点击解锁声音（浏览器要求必须有一次真实手势才肯出声）
+  // 提示音开关 + 随时准备解锁声音（iOS 只认手势里的 resume，所以要一直挂到真解开为止）
   syncSoundBtn();
   const soundBtn = document.getElementById('soundBtn');
   if (soundBtn) soundBtn.addEventListener('click', toggleSound);
-  document.addEventListener('pointerdown', function once() {
-    unlockAudio();
-    document.removeEventListener('pointerdown', once);
-  }, { once: true });
+  armAudio();
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    // 从后台回来，iOS 会把声音挂起，得重新用下一次点击解开
+    if (!audioCtx || audioCtx.state !== 'running') { audioUnlocked = false; armAudio(); }
+  });
 
   initExport();
   initImport();
