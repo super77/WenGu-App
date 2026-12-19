@@ -4000,6 +4000,34 @@
   .kp-act.fail { color: #d94a4a; border-color: #f7d9d9; background: #fff6f6; }
   .kp-act:active { transform: scale(0.94); }
 
+  /* 古诗四项练法：背诵 / 默写 / 注释 / 翻译，点一下轮换 灰→绿→橙→红 */
+  .kp-drill {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .kp-drill .dr {
+    flex: none;
+    min-width: 46px;
+    min-height: 30px;
+    padding: 4px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sub);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .kp-drill .dr.s1 { color: #fff; background: #22a06b; border-color: #22a06b; }
+  .kp-drill .dr.s2 { color: #fff; background: #e8912a; border-color: #e8912a; }
+  .kp-drill .dr.s3 { color: #fff; background: #dc4b52; border-color: #dc4b52; }
+  .kp-drill .dr:active { transform: scale(0.94); }
+
   .kp-empty {
     display: block;
     padding: 26px 0;
@@ -5065,6 +5093,8 @@ function normalizeItems(data) {
 }
 
 /* 知识点掌握度：{ kpId: { level, streak, lastAt, pass, fail, log[] } }，坏了就丢掉这一条 */
+const DRILLS_FOR_KEEP = ['recite', 'write', 'note', 'trans'];
+
 function normalizeKnowledge(data) {
   const out = {};
   if (!data || typeof data !== 'object') return out;
@@ -5072,7 +5102,7 @@ function normalizeKnowledge(data) {
     const raw = data[id];
     if (!raw || typeof raw !== 'object') return;
     const level = Number(raw.level);
-    out[id] = {
+    const one = {
       level: isFinite(level) ? Math.max(0, Math.min(3, Math.round(level))) : 0,
       streak: Math.max(0, Number(raw.streak) || 0),
       lastAt: Number(raw.lastAt) || 0,
@@ -5080,6 +5110,20 @@ function normalizeKnowledge(data) {
       fail: Math.max(0, Number(raw.fail) || 0),
       log: Array.isArray(raw.log) ? raw.log.slice(-50) : []
     };
+    // 这几项以前没被保留，一刷新就丢：下次复习时间、常错字句、古诗四项练法
+    if (raw.nextAt) one.nextAt = Number(raw.nextAt) || 0;
+    if (raw.chars && typeof raw.chars === 'object') one.chars = raw.chars;
+    if (raw.segs && typeof raw.segs === 'object') one.segs = raw.segs;
+    if (raw.drill && typeof raw.drill === 'object') {
+      const d = {};
+      DRILLS_FOR_KEEP.forEach(function (k) {
+        const n = Number(raw.drill[k]) || 0;
+        if (n > 0) d[k] = Math.max(0, Math.min(3, Math.round(n)));
+      });
+      one.drill = d;
+      if (raw.drillAt) one.drillAt = Number(raw.drillAt) || 0;
+    }
+    out[id] = one;
   });
   return out;
 }
@@ -6485,6 +6529,46 @@ function kpActsHtml(id) {
   '</span>';
 }
 
+/* 古诗的四项练法：背诵 / 默写 / 注释 / 翻译，点一下换颜色
+ * 0 没评过（灰）、1 通过（绿）、2 有错误（橙）、3 不会（红） */
+const DRILLS = [
+  { k: 'recite', key: 'drillRecite' },
+  { k: 'write', key: 'drillWrite' },
+  { k: 'note', key: 'drillNote' },
+  { k: 'trans', key: 'drillTrans' }
+];
+
+function isPoem(p) {
+  if (!p) return false;
+  if (String(p.subject || '') !== '语文') return false;
+  return /《[^》]+》/.test(String(p.name || ''));
+}
+
+function kpDrillHtml(p, m) {
+  if (isKid()) return '';
+  if (!isPoem(p)) return '';
+  const d = (m && m.drill && typeof m.drill === 'object') ? m.drill : {};
+  const items = DRILLS.map(function (it) {
+    const s = Number(d[it.k]) || 0;
+    return '<button class="dr s' + s + '" type="button" data-drill="' + esc(p.id) + ':' + it.k + '"' +
+      ' aria-label="' + esc(T[it.key]) + '" title="' + esc(T[it.key]) + '">' + esc(T[it.key]) + '</button>';
+  }).join('');
+  return '<span class="kp-drill">' + items + '</span>';
+}
+
+function kpDrillNext(p, kind) {
+  const m = state.knowledge[p.id] && typeof state.knowledge[p.id] === 'object' ? state.knowledge[p.id] : (state.knowledge[p.id] = {});
+  if (!m.drill || typeof m.drill !== 'object') m.drill = {};
+  m.drill[kind] = (Number(m.drill[kind]) || 0) >= 3 ? 0 : (Number(m.drill[kind]) || 0) + 1;
+  m.drillAt = Date.now();
+  saveState();
+  renderKp();
+  const map = ['', 'drillTipOk', 'drillTipWarn', 'drillTipMiss'];
+  const one = DRILLS.filter(function (x) { return x.k === kind; })[0] || { key: '' };
+  toast(T[map[m.drill[kind]]].replace('{k}', one.key ? T[one.key] : kind));
+}
+
+
 function kpRowHtml(p) {
   const m = kpMastery(p.id);
   const lv = m ? m.level : 0;
@@ -6498,6 +6582,7 @@ function kpRowHtml(p) {
     '<span class="kp-main">' +
       '<span class="kp-name">' + esc(p.name) + '</span>' +
       '<span class="kp-meta">' + esc(meta) + '</span>' +
+      kpDrillHtml(p, m) +
     '</span>' +
     tag +
     kpActsHtml(p.id) +
@@ -6655,6 +6740,14 @@ function initKp() {
 
   // 记一次通过 / 卡住：只改掌握度，不写学习记录
   const actsClick = function (e) {
+    const dr = e.target.closest('[data-drill]');
+    if (dr) {
+      if (isKid()) { toast(T.modeLocked); return; }
+      const parts = String(dr.dataset.drill || '').split(':');
+      const p = kpById(parts[0]);
+      if (p) kpDrillNext(p, parts[1]);
+      return;
+    }
     const pass = e.target.closest('[data-kp-pass]');
     const fail = e.target.closest('[data-kp-fail]');
     if (!pass && !fail) return;
