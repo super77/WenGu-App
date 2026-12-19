@@ -106,6 +106,9 @@ const CAT_KEYS = ['chn', 'math', 'eng', 'other'];
 const ITEM_MAX = 60;
 /* 在校的四个时段，同样要在 loadState 之前声明好 */
 const SCHOOL_SLOTS = ['morning', 'class', 'self', 'nap', 'tutor'];
+/* 古诗四项练法的键，normalizeKnowledge 要用 —— 同样必须在 loadState 之前声明。
+   放晚了 const 还在 TDZ 里，读存档会抛 ReferenceError，整份本地数据会被当成坏数据丢掉。 */
+const DRILLS_FOR_KEEP = ['recite', 'write', 'note', 'trans'];
 
 let state = loadState();
 let ticker = null;
@@ -355,8 +358,8 @@ function normalizeItems(data) {
   return out.length > ITEM_MAX ? out.slice(out.length - ITEM_MAX) : out;
 }
 
-/* 知识点掌握度：{ kpId: { level, streak, lastAt, pass, fail, log[] } }，坏了就丢掉这一条 */
-const DRILLS_FOR_KEEP = ['recite', 'write', 'note', 'trans'];
+/* 知识点掌握度：{ kpId: { level, streak, lastAt, pass, fail, log[] } }，坏了就丢掉这一条
+   （DRILLS_FOR_KEEP 在文件开头声明，见 loadState 之前） */
 
 function normalizeKnowledge(data) {
   const out = {};
