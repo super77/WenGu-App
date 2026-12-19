@@ -15,6 +15,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
+<!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
+<link rel="preload" as="script" href="./wengu.config.js?v=mxu6d1rx">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxu6d1sf">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -4866,8 +4869,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxu66mwu"></script>
-<script src="./wengu.knowledge.js?v=mxu66mxc"></script>
+<script src="./wengu.config.js?v=mxu6d1rx"></script>
+<script src="./wengu.knowledge.js?v=mxu6d1sf"></script>
 <script>
 /* ===================== 配置：全部静态值来自 wengu.config.js（加密） ===================== */
 const CFG = window.WG;
@@ -10361,18 +10364,8 @@ function touchOcrIdle() {
   }, safeNum(CFG.ocr.idleMs, 600000));
 }
 
-/* 页面加载后异步预热拍图引擎：脚本和中文语言包先下好，拍照时直接识别 */
-function warmUpOcr() {
-  const run = function () {
-    ensureOcrWorker().catch(function () {});   // 预热失败就静默，真拍照时再试
-  };
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(run, { timeout: 3000 });
-  } else {
-    setTimeout(run, 800);
-  }
-}
-
+/* 页面加载后不再预热拍图引擎：十几 MB 的识别引擎和中文包会把带宽占满，
+ * 打开页面就变慢。改成第一次点「拍照识别」时才取一次，之后一直复用。 */
 function loadScriptOnce(src) {
   return new Promise(function (resolve, reject) {
     const s = document.createElement('script');
@@ -13585,7 +13578,8 @@ function init() {
   initMail();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
-  warmUpOcr();   // 首屏渲染完再预热拍图引擎，语音识别仍等用到时再建
+  // 拍图识别（OCR）不再一进页面就预热：那要下十几 MB 的识别引擎和中文包，
+  // 会把带宽占满、让打开页面变慢。改成第一次点「拍照识别」时才取，取过一次就一直复用。
 
   // 提示音开关 + 首次点击解锁声音（浏览器要求必须有一次真实手势才肯出声）
   syncSoundBtn();

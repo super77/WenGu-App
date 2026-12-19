@@ -130,7 +130,8 @@ function bumpIndex(job, ver) {
   if (!fs.existsSync(idx)) return;
   const name = path.basename(job.out).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const txt = fs.readFileSync(idx, 'utf8');
-  const re = new RegExp('(\\.\\/' + name + '\\?v=)[^"]*');
+  // g：head 里的 <link rel=preload> 和页面中段的 <script src> 要一起换，否则会重复下载
+  const re = new RegExp('(\\.\\/' + name + '\\?v=)[^"\\s]*', 'g');
   if (!re.test(txt)) return;
   const next = txt.replace(re, '$1' + ver);
   if (next !== txt) fs.writeFileSync(idx, next, 'utf8');
