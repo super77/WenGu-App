@@ -653,6 +653,155 @@ function initDataDir() {
   restoreDataDir();
 }
 
+/* ===================== 登录闸门 =====================
+ * 数据仓会验证：没登录就调 /api/info、/api/state 一律 401。
+ * 所以页面先问一句，要令牌就要令牌 —— 输了密码、后台认了，才放页面去同步。
+ * 从 GitHub Pages 打开（后面没有数据仓）时问不到 401，就照旧纯本机用，不打扰。
+ */
+const TOKEN_KEY = 'wengu_token_v1';
+let hubToken = '';
+try { hubToken = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+let gateOpen = false;
+
+function tokenSave(t) {
+  hubToken = t || '';
+  try {
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch (e) {}
+}
+
+/** 所有要进后台的请求都走这里：自动带上令牌，401 就清令牌并弹登录框 */
+async function hubFetch(path, opts) {
+  const o = Object.assign({ cache: 'no-store' }, opts || {});
+  o.headers = Object.assign({}, o.headers || {});
+  if (hubToken) o.headers.Authorization = 'Bearer ' + hubToken;
+  const r = await fetch(path, o);
+  if (r.status === 401) {
+    tokenSave('');
+    hubOn = false;
+    if (!gateOpen) openGate(T.gateExpired);
+  }
+  return r;
+}
+
+function gateEl() { return document.getElementById('gate'); }
+
+function gateErr(text) {
+  const el = document.getElementById('gateErr');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+function openGate(tip) {
+  const g = gateEl();
+  if (!g) return;
+  gateOpen = true;
+  const tipEl = document.getElementById('gateTip');
+  if (tipEl && tip) tipEl.textContent = tip;
+  gateErr('');
+  g.hidden = false;
+  const inp = document.getElementById('gateInput');
+  const btn = document.getElementById('gateBtn');
+  if (btn) btn.disabled = false;
+  if (inp) {
+    inp.value = '';
+    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
+  }
+}
+
+function closeGate() {
+  const g = gateEl();
+  if (g) g.hidden = true;
+  gateOpen = false;
+  gateErr('');
+}
+
+/** 验过了：关掉闸门，接着对账 */
+function gateDone() {
+  closeGate();
+  hubDetect().then(function (ok) { if (ok) hubSync(); });
+}
+
+async function gateSubmit() {
+  const inp = document.getElementById('gateInput');
+  const btn = document.getElementById('gateBtn');
+  const pin = (inp && inp.value ? inp.value : '').replace(/\D/g, '');
+  if (pin.length < 4) { gateErr(T.gateErrLen); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin, label: 'web' }),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      tokenSave(j.token);
+      gateDone();
+      return;
+    }
+    if (inp) inp.value = '';
+    gateErr(r.status === 401 ? T.gateWrong : T.gateBad);
+    if (inp) { try { inp.focus(); } catch (e) {} }
+  } catch (e) {
+    gateErr(T.gateNet);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function initGate() {
+  const form = document.getElementById('gateForm');
+  if (!form) return;
+  form.addEventListener('submit', function (e) { e.preventDefault(); gateSubmit(); });
+  const inp = document.getElementById('gateInput');
+  if (inp) {
+    inp.addEventListener('input', function () {
+      inp.value = inp.value.replace(/\D/g, '').slice(0, 8);
+      if (!gateErrElHidden()) gateErr('');
+    });
+  }
+}
+
+function gateErrElHidden() {
+  const el = document.getElementById('gateErr');
+  return !el || el.hidden;
+}
+
+/** 启动时先探一下：要登录就拦下来，不要就照旧连数据仓 */
+function startGate() {
+  return fetch('/api/info', {
+    cache: 'no-store',
+    headers: hubToken ? { Authorization: 'Bearer ' + hubToken } : {},
+  })
+    .then(function (r) {
+      if (r.status === 401) { openGate(''); return null; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (info) {
+      if (info === null) return;                  // 等用户输密码，验过之后 gateDone 再继续
+      if (!info || info.app !== 'WenGu') {
+        hubDetect().then(function (ok) { if (ok) hubSync(); });
+        return;
+      }
+      // 令牌还认：直接进
+      hubInfo = info;
+      hubRev = Number(info.rev) || 0;
+      hubAt = Number(info.savedAt) || 0;
+      hubOn = true;
+      hubSeen = true;
+      hubSync();
+    })
+    .catch(function () {
+      // 后面没有数据仓（GitHub Pages，或者主机没开）：纯本机用
+      hubDetect().then(function (ok) { if (ok) hubSync(); });
+    });
+}
+
 /* ===================== 局域网数据仓（Win10 当主机） =====================
  * 浏览器碰不到 \\主机\共享 这种网络路径，所以由 Win10 上的 tools/wengu-hub.js 读写文件，
  * 页面只管跟它要数据、往里存。手机、iPad、另一台电脑打开 http://<主机IP>:8766 就是同一份。
@@ -683,7 +832,7 @@ function hasLocalData() {
 
 /** 认一下这个地址后面是不是温故的数据仓 */
 function hubDetect() {
-  return fetch('/api/info', { cache: 'no-store' })
+  return hubFetch('/api/info')
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (info) {
       if (!info || info.app !== 'WenGu') return false;
@@ -711,7 +860,7 @@ async function hubSync() {
 
   let remote = null;
   try {
-    const r = await fetch('/api/state', { cache: 'no-store' });
+    const r = await hubFetch('/api/state');
     if (r.ok) remote = await r.json();
   } catch (e) {
     return;
@@ -741,7 +890,7 @@ async function hubPush(immediate) {
     return true;
   }
   try {
-    const r = await fetch('/api/state', {
+    const r = await hubFetch('/api/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rev: hubRev, savedAt: Date.now(), data: state }),
@@ -824,7 +973,7 @@ function renderHubBox() {
 /** 重新问一次服务器：备份数、体积这些会变，管理页每打开一次就刷新一遍 */
 function refreshHubInfo() {
   if (!hubOn) return;
-  fetch('/api/info', { cache: 'no-store' })
+  hubFetch('/api/info')
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (info) {
       if (!info || info.app !== 'WenGu') return;
@@ -9156,9 +9305,10 @@ function init() {
   initKpMiss();
   initKpSpeak();
   initDataDir();
+  initGate();
 
-  // 从局域网数据仓打开的话，先把服务器上那份对一下账（拉最新，或把本机这份推上去）
-  hubDetect().then(function (ok) { if (ok) hubSync(); });
+  // 先过登录闸门：数据仓认了这个设备，才去拉数据、往里写
+  startGate();
 }
 
 init();
