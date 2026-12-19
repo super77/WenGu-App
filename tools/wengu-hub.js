@@ -12,6 +12,10 @@
  *   1. 把项目目录当静态站发出去 —— 手机 / iPad / 另一台电脑直接开 http://这台机IP:8766/index.html
  *   2. 提供 /api/state 读写 data/wengu-state.json —— 所有设备看到的是同一份数据
  *
+ * 注意：SQLite 主存储目前只在 Python 版（tools/wengu-hub.py）里有。
+ * 这一版仍然直接写 JSON，两版读的是同一份快照，数据不会对不上，
+ * 只是若要「能用 SQL 查」，请用 Python 版（-Backend python）。
+ *
  * 零依赖，只用 Node 自带模块。启动：
  *   node tools/wengu-hub.js            （默认端口 8766）
  *   node tools/wengu-hub.js 9000       （换端口）
