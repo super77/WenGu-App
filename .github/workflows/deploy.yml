@@ -18,9 +18,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ===== 阶段零：先跑测试和自检，红了就别发 =====
+  test:
+    name: 测试与自检
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 装测试依赖
+        run: npm ci
+
+      - name: 单元测试 + 集成测试
+        run: npm test
+
+      # 明文源（tools/*.plain.js）故意不进仓库，所以这里用不依赖明文的 check-deploy.js
+      - name: 部署前自检
+        run: node tools/check-deploy.js
+
   # ===== 阶段一：校验并打包站点产物 =====
   build:
     name: 校验与打包
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
