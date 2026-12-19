@@ -3352,8 +3352,11 @@ function renderCurStatus(rounds, todaySec) {
   const icoEl = document.getElementById('curIco');
   const nameEl = document.getElementById('curStudy');
   const restEl = document.getElementById('curRest');
+  const segNowEl = document.getElementById('curSegNow');
   // 右边这块平时是白字，只有「本轮学习时间」会带颜色（正常绿、超 25 分红），先清掉
   restEl.classList.remove('ok', 'over');
+  // 本段计时只在真在学的时候出现，其余状态先收起来
+  if (segNowEl) { segNowEl.hidden = true; segNowEl.textContent = ''; }
 
   if (runningAct) {
     // 吃晚饭、上厕所这些：只写活动名 + 这一趟已经多久
@@ -3434,6 +3437,15 @@ function renderCurStatus(rounds, todaySec) {
     if (tasksBox.__html !== html) {
       tasksBox.innerHTML = html;
       tasksBox.__html = html;
+    }
+
+    // 右上角：这一段正在走的钟（「本轮已学」是整轮加起来，两个一起看才对得上）
+    if (segNowEl) {
+      const liveRow = runs.filter(function (r) { return r.live; })[0];
+      const liveSec = liveRow ? liveRow.sec : 0;
+      segNowEl.hidden = !(liveSec > 0);
+      const txt = liveSec > 0 ? fmtClock(liveSec) : '';
+      if (segNowEl.textContent !== txt) segNowEl.textContent = txt;
     }
 
     // 第三行：今天这项作业一共用了多久（各段相加，含正在进行的这段）

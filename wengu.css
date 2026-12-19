@@ -4580,6 +4580,28 @@
   .cur-act { margin: 0 0.5em 0.5em 0; padding: 0.42em 0.9em; font-size: 0.74em; }
   .cur-stop { margin-left: 0.47em; }
 
+  /* 右上角两颗药丸：本段计时 + 本轮已学。并排放不下就换行（老 iPad 没有 gap，用 margin） */
+  .cur-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0;
+  }
+  .cur-side > * + * { margin-left: 0.4em; }
+  .cur-seg-now {
+    flex: 0 0 auto;
+    padding: 0.16em 0.66em;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 2px 8px rgba(90, 20, 120, 0.18);
+    font-size: 0.86em;
+    font-weight: 800;
+    color: #0b8f5a;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
 /* ===== 本轮学习时间：白底小药丸，正常绿字，学满 25 分钟变红字 =====
    休息时也挂在同一个位置，只是换成紫色，切换状态时不跳 */
 .cur .cur-rest {
