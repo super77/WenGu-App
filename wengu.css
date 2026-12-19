@@ -4410,13 +4410,21 @@
     .cur { font-size: clamp(16px, 2.8vmin + 6px, 32px); }
   }
 
-  /* 平板及以上：脱开 520px 的正文宽度，左右各留一点点边横向铺满 */
+  /* 平板及以上：整页一起横向铺满，不只状态卡一个人变宽 */
   @media (min-width: 700px) {
+    .app {
+      max-width: min(94vw, 1120px);
+      padding-left: 0;
+      padding-right: 0;
+    }
+    .tabs {
+      max-width: min(94vw, 1120px);
+    }
     .cur {
       position: relative;
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(94vw, 1120px);
+      left: 0;
+      transform: none;
+      width: 100%;
     }
   }
 
