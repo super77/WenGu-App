@@ -1304,6 +1304,34 @@
     border-top: 1px solid var(--line);
   }
 
+  .note-list > .note-quick { border-top: 1px solid var(--line); }
+
+  .slot-quick {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px;
+    font-family: inherit;
+    text-align: left;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .slot-quick:active { transform: scale(0.99); }
+
+  .slot-quick-t {
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+
+  .slot-quick-k {
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+
   .note-link {
     padding: 0 2px;
     font-size: 11.5px;
@@ -4732,7 +4760,7 @@ const CAT_KEYS = ['chn', 'math', 'eng', 'other'];
 /* 学习项目库最多留这么多条，超了先扔最久没用的 */
 const ITEM_MAX = 60;
 /* 在校的四个时段，同样要在 loadState 之前声明好 */
-const SCHOOL_SLOTS = ['class', 'self', 'nap', 'tutor'];
+const SCHOOL_SLOTS = ['morning', 'class', 'self', 'nap', 'tutor'];
 
 let state = loadState();
 let ticker = null;
@@ -10610,8 +10638,7 @@ function renderSchool() {
   const kid = isKid();
 
   box.innerHTML = SCHOOL_SLOTS.map(function (slot) {
-    const rows = list.filter(function (s) { return s.slot === slot; }).map(function (s) {
-      // 存的是结构化字段，显示时拼回来：科目 · 第几单元 · 课时 · 教材/练习册 P32 · 补充说明
+    const rows = list.filter(function (s) { return s.slot === slot; }).map(function (s) {      // 存的是结构化字段，显示时拼回来：科目 · 第几单元 · 课时 · 教材/练习册 P32 · 补充说明
       const resText = [SLOT_RES_LABEL[s.res] || '', s.resPos || ''].filter(Boolean).join(' ');
       const main = [
         s.subject,
@@ -10627,13 +10654,21 @@ function renderSchool() {
         '</div></li>';
     }).join('');
 
+    // 早自习天天都是同一件事：空着的时候直接给一颗「回顾」，点一下就记上
+    const empty = (slot === 'morning' && !kid)
+      ? '<li class="note note-quick"><button class="slot-quick" type="button" data-slotquick="morning">' +
+          '<span class="slot-quick-t">' + esc(T.morningReview) + '</span>' +
+          '<span class="slot-quick-k">' + esc(T.morningReviewTip) + '</span>' +
+        '</button></li>'
+      : '<li class="note-empty">' + esc(T.schoolEmpty) + '</li>';
+
     return '<div class="slot" data-slot="' + slot + '">' +
       '<div class="sec-head">' +
         '<span class="sec-title">' + esc(slotLabel(slot)) + '</span>' +
         (kid ? '' : '<button class="sec-add" type="button" data-slotadd="' + slot +
           '" aria-label="' + esc(T.noteAdd) + '">＋</button>') +
       '</div>' +
-      '<ul class="note-list">' + (rows || '<li class="note-empty">' + esc(T.schoolEmpty) + '</li>') + '</ul>' +
+      '<ul class="note-list">' + (rows || empty) + '</ul>' +
       '</div>';
   }).join('');
 
@@ -10890,6 +10925,29 @@ function initSchool() {
     if (add) {
       if (isKid()) { toast(T.modeLocked); return; }
       openSlotForm(add.getAttribute('data-slotadd'));
+      return;
+    }
+
+    // 早自习那颗「回顾」：点一下就记一条，不用再填表
+    const quick = e.target.closest('[data-slotquick]');
+    if (quick) {
+      if (isKid()) { toast(T.modeLocked); return; }
+      state.school.push({
+        id: Date.now(),
+        at: Date.now(),
+        slot: quick.getAttribute('data-slotquick'),
+        subject: '',
+        what: T.morningReview,
+        unitNo: 0,
+        unitName: '',
+        lesson: '',
+        res: '',
+        resPos: '',
+        recite: ''
+      });
+      saveState();
+      renderToday();
+      toast(T.noteSaved);
       return;
     }
 
