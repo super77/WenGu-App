@@ -3443,7 +3443,7 @@ function renderCurStatus(rounds, todaySec) {
       return '<div class="cur-task-row' + (r.live ? ' on' : '') + '">' +
         '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: n })) + '</span>' +
         '<span class="cur-seg-name">' + esc((r.name || '').trim() || T.partNoName) + '</span>' +
-        '<span class="cur-seg-dur">' + esc(fmtDur(r.sec)) + '</span>' +
+        '<span class="cur-seg-dur">' + esc(fmtClock(r.sec)) + '</span>' +
         tag +
       '</div>';
     }).join('');
