@@ -16,9 +16,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=mxu7epw0">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxu7epw0">
-<link rel="stylesheet" href="./wengu.css?v=mxu7epw0">
+<link rel="preload" as="script" href="./wengu.config.js?v=mxu846gv">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxu846gv">
+<link rel="stylesheet" href="./wengu.css?v=mxu846gv">
 </head>
 <body>
 
@@ -358,6 +358,23 @@
           <button class="adm-btn" id="admDirOff" type="button" data-s="text.dataDirOff" hidden></button>
         </div>
         <span class="adm-tip" data-s="text.admDirTip"></span>
+      </div>
+
+      <!-- 3. 存到网盘：把上面那个文件夹指到网盘同步目录，文件自己上云 -->
+      <div class="adm-card">
+        <div class="adm-head">
+          <span class="adm-ico" aria-hidden="true">☁️</span>
+          <span class="adm-name" data-s="text.admCloudTitle"></span>
+        </div>
+        <span class="adm-tip" data-s="text.admCloudTip"></span>
+        <ul class="adm-list">
+          <li data-s="text.admCloudNut"></li>
+          <li data-s="text.admCloudBaidu"></li>
+          <li data-s="text.admCloudCare"></li>
+        </ul>
+        <div class="adm-acts">
+          <button class="adm-btn" id="admCloudPick" type="button" data-s="text.admCloudPick"></button>
+        </div>
       </div>
 
       <!-- 3. 备份带走 -->
@@ -804,8 +821,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxu7epw0"></script>
-<script src="./wengu.knowledge.js?v=mxu7epw0"></script>
-<script src="./wengu.app.js?v=mxu7epw0"></script>
+<script src="./wengu.config.js?v=mxu846gv"></script>
+<script src="./wengu.knowledge.js?v=mxu846gv"></script>
+<script src="./wengu.app.js?v=mxu846gv"></script>
 </body>
 </html>

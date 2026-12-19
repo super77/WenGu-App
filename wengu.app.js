@@ -425,7 +425,8 @@ const DATA_FILE = 'wengu-data.json';
 const DATA_AT_KEY = 'wengu_saved_at';
 
 let dataDirHandle = null;
-let dataDirStatus = 'none';        // none | ready | need | unsupported
+let dataDirStatus = 'none';        // none | ready | need | error | unsupported
+let dataDirError = '';             // 上次写盘失败的原因，管理页要如实显示
 let dataWriteTimer = 0;
 
 function fsDirSupported() {
@@ -480,11 +481,14 @@ async function writeDataFile(force) {
     await w.write(new Blob([JSON.stringify({ app: 'WenGu', version: 1, savedAt: savedAt, data: state })], { type: 'application/json' }));
     await w.close();
     try { localStorage.setItem(DATA_AT_KEY, String(savedAt)); } catch (e) {}
+    dataDirError = '';
     dataDirStatus = 'ready';
     renderDataDirBox();
     return true;
   } catch (e) {
-    dataDirStatus = 'need';
+    // 网盘同步目录被客户端占用是常事，记下原因让家长看得见，别只说一句“要授权”
+    dataDirError = (e && e.message) ? e.message : String(e);
+    dataDirStatus = 'error';
     renderDataDirBox();
     return false;
   }
@@ -534,8 +538,14 @@ async function offDataDir() {
   renderDataDirBox();
 }
 
-/* 主按钮：没连过就选文件夹，连过但没授权就重新授权 */
+/* 主按钮：没连过就选文件夹，连过但没授权就重新授权，写失败过就重试 */
 async function onDataDirMain() {
+  if (dataDirStatus === 'error' && dataDirHandle) {
+    const ok = await writeDataFile(true);
+    if (ok) toast(tpl(T.dataDirSaved, { name: dataDirName() }));
+    renderDataDirBox();
+    return;
+  }
   if (dataDirStatus === 'need' && dataDirHandle) {
     try {
       const r = await dataDirHandle.requestPermission({ mode: 'readwrite' });
@@ -580,6 +590,13 @@ function renderDataDirBoxInner() {
   if (dataDirStatus === 'need' && name) {
     box.textContent = tpl(T.dataDirNeed, { name: name });
     main.textContent = T.dataDirNeedBtn;
+    main.hidden = false;
+    off.hidden = false;
+    return;
+  }
+  if (dataDirStatus === 'error' && name) {
+    box.textContent = tpl(T.dataDirFail, { name: name });
+    main.textContent = T.dataDirRetry;
     main.hidden = false;
     off.hidden = false;
     return;
@@ -1796,6 +1813,19 @@ function renderAdmin() {
     return;
   }
 
+  if (dataDirStatus === 'error' && name) {
+    dBadge.textContent = T.admBadgeErr;
+    dBadge.className = 'adm-badge need';
+    dRows.innerHTML =
+      admRow(T.admRowKey, esc(name) + ' / <code>' + esc(DATA_FILE) + '</code>') +
+      admRow(T.admRowFile, esc(tpl(T.dataDirFail, { name: name }))) +
+      (dataDirError ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: dataDirError })) + '</span>' : '');
+    pick.textContent = T.dataDirRetry;
+    pick.hidden = false;
+    offBtn.hidden = false;
+    return;
+  }
+
   dBadge.textContent = T.admBadgeOff;
   dBadge.className = 'adm-badge no';
   dRows.innerHTML = admRow(T.admRowFile, esc(T.admNoDir));
@@ -1829,6 +1859,12 @@ function initAdmin() {
   const offBtn = document.getElementById('admDirOff');
   if (offBtn) offBtn.addEventListener('click', function () {
     Promise.resolve(offDataDir()).then(function () { renderAdmin(); });
+  });
+
+  // 网盘那一张卡走的是同一个动作：选文件夹，只是把它选到网盘的同步目录里
+  const cloud = document.getElementById('admCloudPick');
+  if (cloud) cloud.addEventListener('click', function () {
+    Promise.resolve(onDataDirMain()).then(function () { renderAdmin(); });
   });
 
   const exp = document.getElementById('admExport');
