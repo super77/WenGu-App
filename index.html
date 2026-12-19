@@ -3980,13 +3980,12 @@
         </span>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
-      <!-- 学习的动作排：完成 / 一会再写 / 分次 / 上厕所；休息时换成继续 / 结束休息 -->
+      <!-- 学习的动作排：完成 / 一会再写 / 分次 / 上厕所；休息时只剩「结束休息」 -->
       <div class="cur-acts" id="curActs" hidden>
         <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
         <button class="cur-act" id="curLater" type="button" hidden data-s="text.later"></button>
         <button class="cur-act" id="curPart" type="button" hidden data-s="text.partBtn"></button>
         <button class="cur-act" id="curToilet" type="button" hidden data-s="text.curToilet"></button>
-        <button class="cur-act" id="curGoOn" type="button" hidden data-s="text.goOn"></button>
         <button class="cur-act" id="curEndRest" type="button" hidden data-s="text.endRest"></button>
       </div>
       <div class="cur-lv2" id="curLv2" hidden>
@@ -5149,7 +5148,6 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
-      '<button class="study-act" id="nameOk" type="button"></button>' +
     '</div>' +
     '<button class="study-review" id="studyReview" type="button" hidden></button>' +
     '<div class="study-form" id="studyForm">' +
@@ -9049,26 +9047,28 @@ function submittedNames() {
   return set;
 }
 
-/* 任务备选：一次只选一个。点一下只选中，不开始 —— 开始交给「确定」 */
+/* 任务备选：点哪项就开始哪项，不用再点一次「开始」 */
 function onChipClick(t) {
-  draftName = draftName === t ? '' : t;
+  const name = String(t || '').trim();
+  if (!name) return;
 
+  draftName = name;
   const input = document.getElementById('nameInput');
-  if (input) { input.value = ''; autoGrow(input); }   // 选预设就把家长手写的清掉，避免两个名字打架
+  if (input && input.value) { input.value = ''; autoGrow(input); }   // 点了预设就把手写的清掉，避免两个名字打架
   stopRecog();
   syncChips();
-
-  const hint = document.getElementById('nameHint');
-  if (hint) hint.textContent = draftName ? T.chosen : T.nameHintIdle;
-  syncStudyBtns();                     // 按钮上那句「开始 · 背诵古诗」跟着变
+  startByName(name);
 }
 
-/* 选中的那一个高亮，其余都不亮 */
+/* 高亮当前这一项：正在学的优先，其次是上一轮收住的，最后才是刚点的 */
 function syncChips() {
   const box = document.getElementById('chips');
   if (!box) return;
+  const f = state.focus;
+  const on = (f && f.phase === 'work' ? f.name : '') ||
+    (state.paused ? state.paused.name : '') || draftName;
   Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (b) {
-    b.classList.toggle('on', b.textContent.trim() === draftName);
+    b.classList.toggle('on', b.textContent.trim() === on);
   });
 }
 
@@ -9150,6 +9150,10 @@ function renderChips() {
     g.items.push(t);
   });
 
+  const f = state.focus;
+  const onName = (f && f.phase === 'work' ? f.name : '') ||
+    (state.paused ? state.paused.name : '') || draftName;
+
   box.innerHTML = '';
   order.forEach(function (key) {
     const g = groups[key];
@@ -9172,7 +9176,7 @@ function renderChips() {
     g.items.forEach(function (t) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (t === draftName ? ' on' : '') + ((done[t] || doneHw[t]) ? ' chip-done' : '');
+      b.className = 'chip' + (t === onName ? ' on' : '') + ((done[t] || doneHw[t]) ? ' chip-done' : '');
       b.dataset.cat = g.cat.key;
       b.textContent = t;
       b.addEventListener('click', function () { onChipClick(t); });
@@ -9200,7 +9204,7 @@ function openStudyForm() {
   renderChips();                       // 作业改了、任务交卷了，备选跟着变
   syncStudyBtns();
   syncMicBtn();
-  document.getElementById('nameHint').textContent = T.nameHintIdle;
+  syncNameHint();
 }
 
 /* 只收掉麦克风和识别候选，表单本身不收起 */
@@ -9211,68 +9215,67 @@ function closeStudyForm() {
 
 let studyBtnSig = '';
 
-/* 按钮上要接的那一项：暂停中就是「继续」的那一项，否则是已经选好/写好的那一项 */
-function studyNextName(working) {
-  if (!working && state.paused) return state.paused.name || '';
-  return draftName || nameValue() || '';
+/* 输入框下面那句提示跟着状态走：空闲教一遍怎么开始，学中说明正在学哪项 */
+let nameHintSig = '';
+
+function syncNameHint() {
+  const el = document.getElementById('nameHint');
+  if (!el) return;
+
+  const f = state.focus;
+  const sig = f
+    ? f.phase + '|' + (f.name || '')
+    : (state.paused ? 'paused|' + state.paused.name : 'idle');
+  if (sig === nameHintSig) return;      // 状态没变就别抢识别、拍照自己的提示
+  nameHintSig = sig;
+
+  let text = T.nameHintIdle;
+  if (f && f.phase === 'work') text = tpl(T.nameHintRunning, { name: f.name });
+  else if (f && f.phase === 'break') text = T.nameHintResting;
+  else if (state.paused) text = tpl(T.nameHintPaused, { name: state.paused.name });
+  el.textContent = text;
 }
 
-/* 按钮上那口时间：正在学的按已经跑掉的扣成「剩 X 分」；
-   已经选好下一项就显示那一项的预计；还没开头就是预计本身 */
-function studyChip(working) {
-  const pick = draftName || nameValue();
+/* 点哪项就开始哪项：已经在学这一项就不动；上一轮收住的同名项接着写（剩余时间照扣）；
+   换别的项就把手上这项收成「一会再写」，再开新的 */
+function startByName(raw) {
+  const nm = String(raw || '').replace(/\s*\n+\s*/g, '、').trim().slice(0, CFG.ocr.nameMax);
+  if (!nm) { toast(T.nameHintPick); return; }
 
-  // 正在学 A，又选了 B：按钮要开的是 B，时间就该按 B 的预计走
-  if (working && pick) {
-    const d = safeNum(estDraft, 0);
-    return d > 0 ? { n: d, left: false } : null;
+  const f = state.focus;
+
+  if (f && f.phase === 'break') endRest();          // 正歇着：点了项目就先收掉休息
+
+  // 点的正是上一轮收住的那一项：手上这项先封存，再回到它，轮次和剩余时间都接上
+  if (state.paused && state.paused.name === nm) {
+    if (state.focus && state.focus.phase === 'work') {
+      const cur = state.focus;
+      pushRecord('study', cur.start, Date.now(), cur.name,
+        { sess: cur.sess, habits: cur.habits, part: safeNum(cur.part, 1) });
+      state.focus = null;
+    }
+    state.paused = { name: nm, sess: state.paused.sess, est: state.paused.est, left: state.paused.left };
+    resumeStudy();
+    return;
   }
 
-  if (working) {
-    const est = safeNum(state.focus.est, 0);
-    if (!est) return null;
-    const used = (Date.now() - state.focus.start) / 60000;
-    const n = Math.max(0, Math.ceil(est - used));
-    return n > 0 ? { n: n, left: true } : null;
+  if (f && f.phase === 'work') {
+    if (f.name === nm) { toast(T.toastAlready); return; }
+    pauseStudy('later');                            // 换项：手上这项先留着，等会儿还能接着写
+    startFocus(nm);
+    return;
   }
 
-  if (state.paused) {
-    const p = state.paused;
-    const left = typeof p.left === 'number' ? Math.ceil(p.left) : safeNum(p.est, 0);
-    return left > 0 ? { n: left, left: true } : null;
-  }
-
-  const d = safeNum(estDraft, 0);
-  return d > 0 ? { n: d, left: false } : null;
+  state.paused = null;                              // 开全新的一项，旧的暂停项作废
+  startFocus(nm);
 }
 
-/* 动作按钮：卡头这颗随时可用——开始新任务 / 学习中把当前这项先收住再开新的 / 休息和其他活动时当停止用 */
+/* 学习中的四个动作 / 休息中的「结束休息」：卡头不再有开始、继续这两颗按钮，
+   学什么一律由「点项目」或「输入后回车」决定 */
 function syncStudyBtns() {
-  const ok = document.getElementById('nameOk');
-  if (!ok) return;
-
   const f = state.focus;
   const working = !!(f && f.phase === 'work');
   const resting = !!(f && f.phase === 'break');
-
-  ok.hidden = false;
-  const label = resting
-    ? T.curStop                                     // 休息中：这颗就是停止
-    : (working ? T.confirm : (state.paused ? T.goOn : T.confirm));
-
-  // 顺带把「要学的是哪一项」和「还剩多久」接到按钮上：开始 · 背诵古诗 · 12 分
-  const next = resting ? '' : studyNextName(working);
-  const chip = resting ? null : studyChip(working);
-
-  const sig = label + '|' + next + '|' + (chip ? chip.n + (chip.left ? 'L' : 'E') : '');
-  if (sig !== studyBtnSig) {          // 每秒都会调一次，只有数字变了才重写
-    studyBtnSig = sig;
-    ok.innerHTML = esc(label) +
-      (next ? '<span class="act-name">' + esc(tpl(T.studyBtnName, { name: next })) + '</span>' : '') +
-      (chip
-        ? '<span class="act-left">' + esc(tpl(chip.left ? T.studyBtnLeft : T.studyBtnEst, { n: chip.n })) + '</span>'
-        : '');
-  }
 
   const show = function (id, on) {
     const el = document.getElementById(id);
@@ -9285,11 +9288,13 @@ function syncStudyBtns() {
   show('curPart', working);                  // 分次
   show('curToilet', working);                // 上厕所
   // 休息中
-  show('curGoOn', resting);                  // 继续
   show('curEndRest', resting);               // 结束休息
 
   const box = document.getElementById('curActs');
   if (box) box.hidden = !(working || resting);
+
+  syncChips();        // 正在学哪一项，那一颗就亮着
+  syncNameHint();
 }
 
 /* 输入框跟着内容长高，一行起步，最多到两行多 */
@@ -9323,30 +9328,17 @@ function idleStudyPanel() {
   openStudyForm();
 }
 
-/* 卡头这颗「开始」：开一项新的学习。正在学的先当「一会再写」收住，休息或其他活动时就当停止 */
-function onStudyOk() {
-  const f = state.focus;
+/* 回车就是开始：输入框里写了什么就开什么，不再需要第二下确认 */
+function submitTyped() {
+  const name = nameValue().slice(0, CFG.ocr.nameMax);
+  if (!name) { toast(T.nameHintPick); return; }
 
-  if (f && f.phase === 'break') { endFocus(); return; }   // 休息中：停止
-  if (!f && state.running) { stopRunning(); renderAll(); return; }   // 在做别的：停掉
-
-  const typed = nameValue().slice(0, CFG.ocr.nameMax);
-  const name = typed || draftName;
-
-  if (f && f.phase === 'work') {
-    // 手头这项先收成「一会再写」，再开新的一项；没选新任务就别打断
-    if (!name || name === f.name) { toast(T.nameHintPick); return; }
-    pauseStudy('later');
-    startFocus(name);
-    return;
-  }
-
-  if (name) { state.paused = null; startFocus(name); return; }
-  if (state.paused) { resumeStudy(); return; }            // 上次收住的，接着写
-  toast(T.nameHintPick);
+  const input = document.getElementById('nameInput');
+  if (input) { input.value = ''; autoGrow(input); }
+  startByName(name);
 }
 
-/* 「一会再写」：这一轮先收住，任务留着，回来点「继续」就接着写 */
+/* 「一会再写」：这一轮先收住，任务留着，回来点同一项就接着写 */
 function pauseLater() {
   const f = state.focus;
   if (!f || f.phase !== 'work') return;
@@ -9697,8 +9689,6 @@ function initStudyForm() {
 
   renderChips();
 
-  document.getElementById('nameOk').addEventListener('click', onStudyOk);
-
   // 该复习了：点一下切到进度页，直接落在「今日抽背」那张卡上
   document.getElementById('studyReview').addEventListener('click', function () {
     setTab('kp');
@@ -9710,18 +9700,17 @@ function initStudyForm() {
   document.getElementById('curLater').addEventListener('click', pauseLater);
   document.getElementById('curPart').addEventListener('click', splitStudy);
   document.getElementById('curDone').addEventListener('click', function () { endFocus(); });
-  document.getElementById('curGoOn').addEventListener('click', function () { endRest(); resumeStudy(); });
   document.getElementById('curEndRest').addEventListener('click', function () { endFocus(); });
 
-  // 一行写完：Enter 直接确定，Shift+Enter 才换行；输入法组字时的回车要放过
+  // 一行写完：Enter 就开始计时，Shift+Enter 才换行；输入法组字时的回车要放过
   input.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (e.shiftKey) return;
     e.preventDefault();
-    onStudyOk();
+    submitTyped();
   });
 
-  input.addEventListener('input', function () { autoGrow(input); syncStudyBtns(); });
+  input.addEventListener('input', function () { autoGrow(input); });
   autoGrow(input);
 
   // 拍作业识别
