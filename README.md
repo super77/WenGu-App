@@ -32,6 +32,15 @@ WenGu-App/
 └── README.md
 ```
 
+## 后端已独立：`G:\workspace\WebGu-API`
+
+数据仓（Python/Node 服务、SQLite 数据库、登录鉴权、开机自启脚本）**不在本仓库**了，搬到了并排的 `G:\workspace\WebGu-API`：
+
+- 启动：双击 `WebGu-API\start-hub-py.bat`，或跑 `WebGu-API\autostart-hub.ps1 -Backend python` 注册开机自启
+- 数据：`WebGu-API\data\wengu.db`（SQLite 主存储）+ `wengu-state.json` 快照 + `backups\` + `pin.txt`
+- 静态页仍从本目录发：后端默认读 `..\WenGu-App`，可用环境变量 `WENGU_APP_DIR` 指定别的目录
+- 本仓库只留构建与校验工具（`encode-config.js` / `smoke-test.js` / `split-assets.js` / `check-deploy.js`）和单元测试
+
 ## 配置与文案：单一来源 + 加密
 
 页面里**不允许出现写死的文案、时长、颜色、版式数字**，这些全部集中在 `tools/config.plain.js`：
