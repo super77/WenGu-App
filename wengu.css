@@ -1027,6 +1027,19 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 段时长后面那颗小胶囊：这一项今天一共花了多久 */
+  .cur-seg-today {
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.9);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   .cur-seg-tag { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
   .cur-seg-tag.fast { color: #8bf3b6; }
   .cur-seg-tag.slow { color: #ffd27a; }
@@ -4539,6 +4552,7 @@
   .cur-seg-no { flex: 0 0 auto; width: 3.9em; font-size: 0.71em; margin-right: 0.6em; color: rgba(255, 255, 255, 0.72); }
   .cur-seg-name { font-size: 0.82em; font-weight: 800; }
   .cur-seg-dur { font-size: 0.76em; margin-left: 0.6em; font-weight: 800; }
+  .cur-seg-today { padding: 0.08em 0.5em; margin-left: 0.45em; font-size: 0.66em; }
   .cur-seg-tag { font-size: 0.71em; margin-left: 0.6em; }
   /* 段列表：半透明白底 + 行间一条发丝线，进行中的那段左侧一条金条 */
   .cur-lv2 {

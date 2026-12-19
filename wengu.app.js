@@ -3427,6 +3427,7 @@ function renderCurStatus(rounds, todaySec) {
     const runs = roundSegments(at);
     const rows = runs.slice(0, 6);         // 段数太多只留最近 6 段，不滚动
     const total = runs.length;             // 段号按本轮算，第 1 段是最早那段
+    const todaySec = todaySecByName(at);   // 每项今天一共多久，跟在段时长后面那颗胶囊里
 
     lv2.hidden = false;
     const html = rows.map(function (r, i) {
@@ -3440,10 +3441,13 @@ function renderCurStatus(rounds, todaySec) {
       } else if (r.est > 0 && diff < 0) {
         tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegSlow, { n: -diff })) + '</span>';
       }
+      const nameKey = (r.name || '').trim();
+      const daySec = todaySec[nameKey] || r.sec;
       return '<div class="cur-task-row' + (r.live ? ' on' : '') + '">' +
         '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: n })) + '</span>' +
-        '<span class="cur-seg-name">' + esc((r.name || '').trim() || T.partNoName) + '</span>' +
+        '<span class="cur-seg-name">' + esc(nameKey || T.partNoName) + '</span>' +
         '<span class="cur-seg-dur">' + esc(fmtClock(r.sec)) + '</span>' +
+        '<span class="cur-seg-today">' + esc(tpl(T.curSegToday, { dur: fmtClock(daySec) })) + '</span>' +
         tag +
       '</div>';
     }).join('');
@@ -3470,6 +3474,20 @@ function renderCurStatus(rounds, todaySec) {
   const stop = document.getElementById('curStop');
   // 学习用「完成」，休息用「结束休息」，这颗只留给别的活动
   if (stop) stop.hidden = !state.running;
+}
+
+/* 今天每一项各花了多久（各轮都算，正在学的这段也算进去） */
+function todaySecByName(now) {
+  const at = now || Date.now();
+  const out = {};
+  recordsOfDay(todayKey()).forEach(function (r) {
+    if (r.key !== 'study') return;
+    const k = (r.name || '').trim();
+    if (!k) return;
+    // recordsOfDay 把正在学的那段接在末尾，秒数是现算的
+    out[k] = (out[k] || 0) + Math.max(0, r.seconds || 0);
+  });
+  return out;
 }
 
 /* 这一轮已经学了多久（秒，含正在学的这一段）；轮次和明细里的段号是同一套规则，歇够 5 分钟才归零 */
