@@ -5189,8 +5189,6 @@ function buildGrid() {
 
   ordered.forEach(function (a) {
     const el = a.wide ? buildStudyArea(a) : makeActBtn(a);
-    // 上厕所挪到「当前状态」里，只在学习中出现，网格里不再占一格
-    if (a.key === TOILET_KEY) el.hidden = true;
     grid.appendChild(el);
   });
   syncWindows(Date.now());
@@ -5296,8 +5294,6 @@ function syncWindows(now) {
   BTNS.forEach(function (a) {
     const btn = document.querySelector('.act[data-key="' + a.key + '"]');
     if (!btn) return;
-    // 上厕所只在「当前状态」区里出现，网格里永远留着空位不显示
-    if (a.key === TOILET_KEY) { btn.hidden = true; return; }
     btn.hidden = on.indexOf(a.key) < 0;
   });
 }
