@@ -16,9 +16,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=mxu6iv0j">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxu6iv0j">
-<link rel="stylesheet" href="./wengu.css?v=mxu6iv0j">
+<link rel="preload" as="script" href="./wengu.config.js?v=mxu7epw0">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxu7epw0">
+<link rel="stylesheet" href="./wengu.css?v=mxu7epw0">
 </head>
 <body>
 
@@ -323,6 +323,60 @@
     </section>
   </div>
 
+  <!-- ===== 管理页：数据存在哪、有多少、怎么带走（只有家长能看） ===== -->
+  <div class="page" id="pageAdmin" hidden>
+    <section class="adm">
+      <div class="records-head">
+        <div class="records-title-box">
+          <span class="records-title" data-s="text.admTitle"></span>
+          <span class="records-total" id="admUpdated"></span>
+        </div>
+        <button class="rec-btn" id="admRefresh" type="button" data-s="text.wxRefresh"></button>
+      </div>
+
+      <!-- 1. 浏览器本地存储 -->
+      <div class="adm-card">
+        <div class="adm-head">
+          <span class="adm-ico" aria-hidden="true">💾</span>
+          <span class="adm-name" data-s="text.admLocalTitle"></span>
+          <span class="adm-badge on" id="admLocalBadge"></span>
+        </div>
+        <div class="adm-rows" id="admLocalRows"></div>
+        <span class="adm-tip" data-s="text.admLocalTip"></span>
+      </div>
+
+      <!-- 2. 本机文件夹里的 json -->
+      <div class="adm-card">
+        <div class="adm-head">
+          <span class="adm-ico" aria-hidden="true">📁</span>
+          <span class="adm-name" data-s="text.admDirTitle"></span>
+          <span class="adm-badge" id="admDirBadge"></span>
+        </div>
+        <div class="adm-rows" id="admDirRows"></div>
+        <div class="adm-acts">
+          <button class="adm-btn" id="admDirPick" type="button"></button>
+          <button class="adm-btn" id="admDirOff" type="button" data-s="text.dataDirOff" hidden></button>
+        </div>
+        <span class="adm-tip" data-s="text.admDirTip"></span>
+      </div>
+
+      <!-- 3. 备份带走 -->
+      <div class="adm-card">
+        <div class="adm-head">
+          <span class="adm-ico" aria-hidden="true">📦</span>
+          <span class="adm-name" data-s="text.admBackupTitle"></span>
+        </div>
+        <div class="adm-acts">
+          <button class="adm-btn" id="admExport" type="button" data-s="text.exportBtn"></button>
+          <button class="adm-btn" id="admImport" type="button" data-s="text.importBtn"></button>
+        </div>
+        <span class="adm-tip" data-s="text.admBackupTip"></span>
+      </div>
+
+      <span class="adm-foot" data-s="text.admFoot"></span>
+    </section>
+  </div>
+
   <!-- ===== 学习进度 tab：按知识点看掌握度，家长看，孩子不碰屏 ===== -->
   <div class="page" id="pageKp" hidden>
     <section class="records">
@@ -418,6 +472,11 @@
     <button class="tab" data-tab="wx" type="button" role="tab" aria-selected="false" aria-controls="pageWx">
       <span class="tab-ico" aria-hidden="true">🌡️</span>
       <span class="tab-label" data-s="text.tabWx"></span>
+    </button>
+    <!-- 管理页只有家长能看：孩子视图里整颗藏掉 -->
+    <button class="tab tab-admin" data-tab="admin" type="button" role="tab" aria-selected="false" aria-controls="pageAdmin">
+      <span class="tab-ico" aria-hidden="true">⚙️</span>
+      <span class="tab-label" data-s="text.tabAdmin"></span>
     </button>
   </nav>
 </main>
@@ -745,8 +804,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxu6iv0j"></script>
-<script src="./wengu.knowledge.js?v=mxu6iv0j"></script>
-<script src="./wengu.app.js?v=mxu6iv0j"></script>
+<script src="./wengu.config.js?v=mxu7epw0"></script>
+<script src="./wengu.knowledge.js?v=mxu7epw0"></script>
+<script src="./wengu.app.js?v=mxu7epw0"></script>
 </body>
 </html>

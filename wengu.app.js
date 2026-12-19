@@ -12,6 +12,7 @@ const ACTS = CFG.activities;
 const FUN = CFG.fun || [];
 const BTNS = ACTS.concat(FUN);
 const STORE_KEY = CFG.storage.activity;
+const LOCAL_AT_KEY = 'wengu_local_at';   // 浏览器那份最后一次保存的时刻，管理页要显示
 const SPLASH_KEY = CFG.storage.splash;
 const FUN_KEY = CFG.storage.funOpen;
 const TAB_KEY = CFG.storage.tab;
@@ -407,6 +408,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    localStorage.setItem(LOCAL_AT_KEY, String(Date.now()));
   } catch (e) {
     console.warn(T.logSaveFailed, e);
   }
@@ -550,6 +552,12 @@ async function onDataDirMain() {
 }
 
 function renderDataDirBox() {
+  renderDataDirBoxInner();
+  // 管理页开着的时候一并重画，免得两处显示不一样
+  if (isAdminOpen()) renderAdmin();
+}
+
+function renderDataDirBoxInner() {
   const box = document.getElementById('dataDirState');
   const main = document.getElementById('dataDirPick');
   const off = document.getElementById('dataDirOff');
@@ -1641,7 +1649,7 @@ function initWeatherPage() {
 }
 
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', kp: 'pageKp', wx: 'pageWx' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', kp: 'pageKp', wx: 'pageWx', admin: 'pageAdmin' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -1663,6 +1671,7 @@ function setTab(name) {
   if (name === 'today') renderToday();
   if (name === 'kp') renderKp();
   if (name === 'wx') { renderWxPlaces(); loadWeather(false); }
+  if (name === 'admin') renderAdmin();
 }
 
 function initTabs() {
@@ -1671,6 +1680,173 @@ function initTabs() {
   });
   const saved = localStorage.getItem(TAB_KEY);
   setTab(PAGES[saved] ? saved : 'home');
+}
+
+/* ===================== 管理页：数据到底存在哪 =====================
+ * 一共三处，页面里如实列出来：
+ *   1) 这个浏览器自己的存储（localStorage 的 wengu_activity_v1）——关了页面也在，清缓存就没
+ *   2) 本机文件夹里的 wengu-data.json——看得见、能拷走（File System Access，PC 上有）
+ *   3) 导出的备份 json——手动带走、导入别的设备
+ * 文件夹的完整路径浏览器出于安全不告诉网页，只能显示文件夹名，所以提示家长去搜文件名。
+ */
+function admLen(v) {
+  if (Array.isArray(v)) return v.length;
+  if (v && typeof v === 'object') return Object.keys(v).length;
+  return 0;
+}
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+function fmtStamp(ms) {
+  ms = Number(ms) || 0;
+  if (!ms) return '—';
+  const d = new Date(ms);
+  const now = new Date();
+  const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  if (d.toDateString() === now.toDateString()) return hm;
+  return (d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + hm;
+}
+
+function admRow(k, v) {
+  return '<div class="adm-row"><span class="adm-row-k">' + esc(k) + '</span>' +
+    '<span class="adm-row-v">' + v + '</span></div>';
+}
+
+function isAdminOpen() {
+  const p = document.getElementById('pageAdmin');
+  return !!p && !p.hidden;
+}
+
+function renderAdmin() {
+  const rows = document.getElementById('admLocalRows');
+  if (!rows) return;
+
+  /* ---- 1. 浏览器那份 ---- */
+  let raw = '';
+  let localAt = 0;
+  try {
+    raw = localStorage.getItem(STORE_KEY) || '';
+    localAt = Number(localStorage.getItem(LOCAL_AT_KEY)) || 0;
+  } catch (e) {}
+  const bytes = raw ? new Blob([raw]).size : 0;
+
+  const lc = document.getElementById('admLocalBadge');
+  if (lc) { lc.textContent = T.admBadgeOn; lc.className = 'adm-badge on'; }
+
+  rows.innerHTML =
+    admRow(T.admRowKey, '<code>' + esc(STORE_KEY) + '</code>') +
+    admRow(T.admRowRecords, esc(tpl(T.admCount, { n: admLen(state.records) }))) +
+    admRow(T.admRowHomework, esc(tpl(T.admCount, { n: admLen(state.homework) }))) +
+    admRow(T.admRowSchool, esc(tpl(T.admCount, { n: admLen(state.school) }))) +
+    admRow(T.admRowKp, esc(tpl(T.admCount, { n: admLen(state.knowledge) }))) +
+    admRow(T.admRowSize, esc(fmtBytes(bytes))) +
+    admRow(T.admRowSaved, esc(fmtStamp(localAt))) +
+    admRow(T.admRowPage, esc(location.origin + location.pathname));
+
+  const up = document.getElementById('admUpdated');
+  if (up) up.textContent = fmtStamp(localAt);
+
+  /* ---- 2. 本机文件夹那份 ---- */
+  const dRows = document.getElementById('admDirRows');
+  const dBadge = document.getElementById('admDirBadge');
+  const pick = document.getElementById('admDirPick');
+  const offBtn = document.getElementById('admDirOff');
+  if (!dRows || !dBadge || !pick || !offBtn) return;
+
+  const name = dataDirName();
+
+  if (dataDirStatus === 'unsupported') {
+    dBadge.textContent = T.admBadgeNo;
+    dBadge.className = 'adm-badge no';
+    dRows.innerHTML = admRow(T.admRowFile, esc(T.admNoSupport));
+    pick.hidden = true;
+    offBtn.hidden = true;
+    return;
+  }
+
+  if (dataDirStatus === 'ready' && name) {
+    dBadge.textContent = T.admBadgeOn;
+    dBadge.className = 'adm-badge on';
+    dRows.innerHTML =
+      admRow(T.admRowKey, esc(name) + ' / <code>' + esc(DATA_FILE) + '</code>') +
+      admRow(T.admRowSize, '<span id="admFileSize">…</span>') +
+      admRow(T.admRowSaved, '<span id="admFileAt">…</span>');
+    pick.textContent = T.dataDirChange;
+    pick.hidden = false;
+    offBtn.hidden = false;
+    // 文件大小和时间要真读一下文件才准；读不到就说明还没写过
+    readDataFileInfo();
+    return;
+  }
+
+  if (dataDirStatus === 'need' && name) {
+    dBadge.textContent = T.admBadgeNeed;
+    dBadge.className = 'adm-badge need';
+    dRows.innerHTML =
+      admRow(T.admRowKey, esc(name) + ' / <code>' + esc(DATA_FILE) + '</code>') +
+      admRow(T.admRowFile, esc(T.admNeedPerm));
+    pick.textContent = T.dataDirNeedBtn;
+    pick.hidden = false;
+    offBtn.hidden = false;
+    return;
+  }
+
+  dBadge.textContent = T.admBadgeOff;
+  dBadge.className = 'adm-badge no';
+  dRows.innerHTML = admRow(T.admRowFile, esc(T.admNoDir));
+  pick.textContent = T.dataDirPick;
+  pick.hidden = false;
+  offBtn.hidden = true;
+}
+
+/* 读一下文件夹里那个 json 的大小和写入时间（拿不到权限就写不让读） */
+async function readDataFileInfo() {
+  const sizeEl = document.getElementById('admFileSize');
+  const atEl = document.getElementById('admFileAt');
+  if (!sizeEl || !atEl || !dataDirHandle) return;
+  try {
+    const fh = await dataDirHandle.getFileHandle(DATA_FILE);
+    const f = await fh.getFile();
+    sizeEl.textContent = fmtBytes(f.size);
+    atEl.textContent = fmtStamp(f.lastModified);
+  } catch (e) {
+    sizeEl.textContent = T.admNoFile;
+    atEl.textContent = '—';
+  }
+}
+
+function initAdmin() {
+  const pick = document.getElementById('admDirPick');
+  if (pick) pick.addEventListener('click', function () {
+    Promise.resolve(onDataDirMain()).then(function () { renderAdmin(); });
+  });
+
+  const offBtn = document.getElementById('admDirOff');
+  if (offBtn) offBtn.addEventListener('click', function () {
+    Promise.resolve(offDataDir()).then(function () { renderAdmin(); });
+  });
+
+  const exp = document.getElementById('admExport');
+  if (exp) exp.addEventListener('click', function () {
+    const b = document.getElementById('exportBtn');
+    if (b) b.click();
+  });
+
+  const imp = document.getElementById('admImport');
+  if (imp) imp.addEventListener('click', function () {
+    const b = document.getElementById('importBtn');
+    if (b) b.click();
+  });
+
+  const rf = document.getElementById('admRefresh');
+  if (rf) rf.addEventListener('click', renderAdmin);
+
+  if (isAdminOpen()) renderAdmin();
 }
 
 /* ===================== 学习进度：知识点清单 =====================
@@ -5899,6 +6075,12 @@ function applyView() {
   renderHwTip();
   applyFunShow();          // 娱乐区要不要出现，跟着视图与家长开关走
 
+  // 管理页只有家长能看：切回孩子视图时如果正停在管理页，退回首页
+  if (kid) {
+    const on = document.querySelector('.tab.on');
+    if (on && on.dataset.tab === 'admin') setTab('home');
+  }
+
   const btn = document.getElementById('viewSwitch');
   if (!btn) return;
   btn.textContent = kid ? T.viewKid : T.viewParent;
@@ -8685,6 +8867,7 @@ function init() {
   buildGrid();
   buildFun();
   initTabs();
+  initAdmin();
   initToday();
   initWeatherPage();
   loadWeather();

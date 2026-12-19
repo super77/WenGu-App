@@ -4122,3 +4122,121 @@
 
   /* hidden 必须压过上面的 display: block，否则空态会跟清单一起显示 */
   .kp-empty[hidden] { display: none; }
+
+  /* ===================== 管理页：数据在哪 ===================== */
+  .adm { padding: 0 0 12px; }
+
+  .adm-card {
+    margin: 0 0 12px;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 6px 18px var(--card-shadow);
+  }
+
+  .adm-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .adm-ico { font-size: 17px; line-height: 1; }
+
+  .adm-name {
+    flex: 1;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .adm-badge {
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--sub);
+    background: var(--line);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .adm-badge.on { color: #fff; background: #22a06b; }
+  .adm-badge.need { color: #7a4a00; background: #ffe2b8; }
+  .adm-badge.no { color: #8a86a6; background: #efeaf5; }
+
+  .adm-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .adm-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .adm-row-k {
+    flex: none;
+    width: 74px;
+    color: var(--sub);
+  }
+
+  .adm-row-v {
+    flex: 1;
+    color: var(--ink);
+    word-break: break-all;
+  }
+
+  .adm-row-v code {
+    padding: 1px 5px;
+    font-size: 12px;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border-radius: 6px;
+  }
+
+  .adm-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .adm-btn {
+    padding: 8px 14px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .adm-btn:active { transform: scale(0.96); }
+  .adm-btn[hidden] { display: none; }
+
+  .adm-tip {
+    display: block;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--sub);
+  }
+
+  .adm-foot {
+    display: block;
+    padding: 4px 2px 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--sub);
+    text-align: center;
+  }
+
+  /* 孩子视图看不到管理 tab，也看不到整页 */
+  body.view-kid .tab-admin { display: none !important; }
