@@ -4475,8 +4475,8 @@
      放在文件最后，是给上面那一堆 px 尺寸做覆盖，别在上面再写死 px。 */
   .cur {
     font-size: clamp(16px, 2.1vmin + 6px, 26px);
-    padding: 0.94em 1.06em;
-    border-radius: 1.3em;
+    padding: 0.9em 1.15em;
+    border-radius: 1.15em;
   }
 
   /* 横屏：屏幕矮但宽，字再大一号 */
@@ -4545,16 +4545,33 @@
   .cur-top { gap: 0; }
   .cur-lv1 { gap: 0; }
   .cur-ico { font-size: 1.18em; margin-right: 0.47em; }
-  .cur-name { font-size: 1em; }
+  .cur-name { font-size: 1.32em; font-weight: 800; }
   .cur-rest { font-size: 0.76em; }
-  .cur-share { margin-top: 0.5em; padding-top: 0.5em; font-size: 0.82em; }
-  .cur-seg-no { font-size: 0.71em; margin-right: 0.6em; }
-  .cur-seg-name { font-size: 0.82em; }
-  .cur-seg-dur { font-size: 0.76em; margin-left: 0.6em; }
+  .cur-share {
+    margin-top: 0.55em;
+    padding-top: 0.5em;
+    font-size: 0.78em;
+    border-top-color: rgba(255, 255, 255, 0.22);
+  }
+  .cur-seg-no { flex: 0 0 auto; width: 3.9em; font-size: 0.71em; margin-right: 0.6em; color: rgba(255, 255, 255, 0.72); }
+  .cur-seg-name { font-size: 0.82em; font-weight: 800; }
+  .cur-seg-dur { font-size: 0.76em; margin-left: 0.6em; font-weight: 800; }
   .cur-seg-tag { font-size: 0.71em; margin-left: 0.6em; }
-  .cur-lv2 { margin-top: 0.6em; padding: 0.47em 0.7em; border-radius: 0.82em; }
-  .cur-task-row { gap: 0; padding: 0.18em 0; }
-  .cur-task-row.on { margin: 0 -0.35em; padding: 0.18em 0.35em; border-radius: 0.53em; }
+  /* 段列表：半透明白底 + 行间一条发丝线，进行中的那段左侧一条金条 */
+  .cur-lv2 {
+    margin-top: 0.55em;
+    padding: 0.3em 0.5em;
+    border-radius: 0.85em;
+    background: rgba(255, 255, 255, 0.14);
+  }
+  .cur-task-row { gap: 0; padding: 0.3em 0.4em; border-radius: 0.5em; }
+  .cur-task-row + .cur-task-row { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.16); }
+  .cur-task-row.on {
+    margin: 0;
+    padding: 0.3em 0.4em;
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: inset 3px 0 0 #ffd76a;
+  }
   .cur-task-name { font-size: 0.82em; }
   .cur-task-parts { gap: 0; font-size: 0.74em; }
   .cur-part + .cur-part { margin-left: 0.6em; }
@@ -4563,14 +4580,21 @@
   .cur-act { margin: 0 0.5em 0.5em 0; padding: 0.42em 0.9em; font-size: 0.74em; }
   .cur-stop { margin-left: 0.47em; }
 
-/* ===== 本轮学习时间：正常绿字，学满 25 分钟变红字 =====
-   白底小药丸，压在紫粉渐变卡上也看得清；两种状态同尺寸，切换时不跳 */
+/* ===== 本轮学习时间：白底小药丸，正常绿字，学满 25 分钟变红字 =====
+   休息时也挂在同一个位置，只是换成紫色，切换状态时不跳 */
+.cur .cur-rest {
+  padding: 0.16em 0.66em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 8px rgba(90, 20, 120, 0.18);
+  color: #6b3df0;
+}
 .cur .cur-rest.ok,
 .cur .cur-rest.over {
-  padding: 0.1em 0.55em;
+  padding: 0.16em 0.66em;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 1px 6px rgba(90, 20, 120, 0.16);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 8px rgba(90, 20, 120, 0.18);
 }
 .cur .cur-rest.ok { color: #0b8f5a; }
 .cur .cur-rest.over { color: #e01b2b; }
