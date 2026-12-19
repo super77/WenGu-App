@@ -3203,31 +3203,49 @@ function studyRounds(k, now) {
   return rounds;
 }
 
-/* 这一轮已经做过的各段（两段之间空了 5 分钟以上才算新的一轮），从近到远排：
-   正在学的这段永远排第一，后面按时间倒序。段行只看本轮，不摊整天的账 */
-function roundSegments(now) {
+/* 本轮都发生了什么：各段学习 + 中间那些短暂的休息，按时间从近到远排。
+   两段学习之间空了 5 分钟以上就算上一轮，所以能进来的休息一定是短歇 */
+function roundRows(now) {
   const at = now || Date.now();
-  const list = recordsOfDay(todayKey())
-    .filter(function (r) { return r.key === 'study'; })
-    .map(function (r) {
-      return {
-        name: r.name || '',
-        start: r.start,
-        end: r.live ? at : r.end,
-        sec: r.seconds,
-        est: r.live ? safeNum(state.focus && state.focus.est, 0) : safeNum(r.est, 0),
-        live: !!r.live
-      };
-    })
-    .sort(function (a, b) { return a.start - b.start; });
+  const all = recordsOfDay(todayKey());
+  const study = all.filter(function (r) { return r.key === 'study'; });
+  if (!study.length) return [];
 
-  const out = [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    // 这一段和前一段之间空得太久，就是上一轮的事了，到这儿为止
-    if (out.length && list[i + 1].start - list[i].end > ROUND_GAP_MS) break;
-    out.push(list[i]);
+  // 从最近一段往回走，碰上 5 分钟以上的空档就停：那就是本轮的起点
+  let first = study.length - 1;
+  for (let i = study.length - 1; i > 0; i--) {
+    if (study[i].start - study[i - 1].end > ROUND_GAP_MS) break;
+    first = i - 1;
   }
-  return out;
+  const from = study[first].start;
+
+  const rows = [];
+  study.slice(first).forEach(function (r) {
+    rows.push({
+      kind: 'study',
+      start: r.start,
+      name: r.name || '',
+      sec: r.seconds,
+      est: r.live ? safeNum(state.focus && state.focus.est, 0) : safeNum(r.est, 0),
+      live: !!r.live
+    });
+  });
+
+  all.forEach(function (r) {
+    if (r.key !== 'break' && r.key !== TOILET_KEY) return;
+    if (r.start < from || r.start > at) return;
+    const act = r.key === 'break' ? null : ALL[r.key];
+    rows.push({
+      kind: 'rest',
+      start: r.start,
+      sec: r.seconds,
+      ico: r.key === 'break' ? '🛋️' : ((act && act.ico) || '🚻'),
+      label: r.key === 'break' ? T.restLabel : ((act && act.label) || T.curToilet)
+    });
+  });
+
+  rows.sort(function (a, b) { return b.start - a.start; });
+  return rows;
 }
 
 /* 今天学了几轮（正在学的这轮也算） */
@@ -3415,7 +3433,7 @@ function renderCurStatus(rounds, todaySec) {
     restEl.classList.add(roundSec > EYE_RED_SEC ? 'over' : 'ok');
   }
 
-  /* 第二层：本轮做的各段（每段自己用时 + 比预计快还是慢），正在进行的排最前 */
+  /* 第二层：本轮做的各段 + 中间的短歇（每段自己用时 + 比预计快还是慢），正在进行的排最前 */
   const lv2 = document.getElementById('curLv2');
   const tasksBox = document.getElementById('curTasks');
   const studying = !!f && f.phase === 'work';
@@ -3423,15 +3441,28 @@ function renderCurStatus(rounds, todaySec) {
   if (lv2 && tasksBox && studying) {
     const at = Date.now();
 
-    // 只列「本轮」学过的段：正在学的排最前，其余按时间从近到远（昨天上午学的不混进来）
-    const runs = roundSegments(at);
-    const rows = runs.slice(0, 6);         // 段数太多只留最近 6 段，不滚动
-    const total = runs.length;             // 段号按本轮算，第 1 段是最早那段
+    // 只列「本轮」发生过的事：正在学的排最前，其余按时间从近到远（昨天上午学的不混进来）
+    const runs = roundRows(at);
+    const rows = runs.slice(0, 6);         // 行数太多只留最近 6 行，不滚动
     const todaySec = todaySecByName(at);   // 每项今天一共多久，跟在段时长后面那颗胶囊里
 
+    // 段号只给学习行：本轮最早的算第 1 段，休息行不编号
+    const noOf = new Map();
+    runs.filter(function (r) { return r.kind === 'study'; })
+      .slice().reverse()
+      .forEach(function (r, i) { noOf.set(r, i + 1); });
+
     lv2.hidden = false;
-    const html = rows.map(function (r, i) {
-      const n = total - i;
+    const html = rows.map(function (r) {
+      // 短歇那几行：一个图标 + 休息/上厕所 + 歇了多久，不带段号和今天胶囊
+      if (r.kind === 'rest') {
+        return '<div class="cur-task-row rest">' +
+          '<span class="cur-seg-no">' + esc(r.ico) + '</span>' +
+          '<span class="cur-seg-name">' + esc(r.label) + '</span>' +
+          '<span class="cur-seg-dur">' + esc(fmtClock(r.sec)) + '</span>' +
+        '</div>';
+      }
+
       const diff = r.est > 0 ? Math.round((r.est * 60 - r.sec) / 60) : 0;
       let tag = '';
       if (r.est > 0 && diff > 0) {
@@ -3442,7 +3473,7 @@ function renderCurStatus(rounds, todaySec) {
       const nameKey = (r.name || '').trim();
       const daySec = todaySec[nameKey] || r.sec;
       return '<div class="cur-task-row' + (r.live ? ' on' : '') + '">' +
-        '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: n })) + '</span>' +
+        '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: noOf.get(r) || 1 })) + '</span>' +
         '<span class="cur-seg-name">' + esc(nameKey || T.partNoName) + '</span>' +
         '<span class="cur-seg-dur">' + esc(fmtClock(r.sec)) + '</span>' +
         '<span class="cur-seg-today">' + esc(tpl(T.curSegToday, { dur: fmtClock(daySec) })) + '</span>' +
