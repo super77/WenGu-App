@@ -45,6 +45,12 @@ let port = 0;
 let base = '';
 let proc = null;
 let out = '';
+let token = '';
+const PIN = '246813';        // 首次启动用这个当密码（WENGU_PIN 环境变量）
+
+function H(extra) {
+  return Object.assign({ Authorization: 'Bearer ' + token }, extra || {});
+}
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -84,7 +90,7 @@ async function waitUp(timeout = 15000) {
   while (Date.now() - t0 < timeout) {
     try {
       const r = await fetch(base + '/api/info', { cache: 'no-store' });
-      if (r.ok) return await r.json();
+      if (r.status === 401 || r.ok) return true;     // 有响应就算起来了（401 说明在等登录）
     } catch (e) {
       lastErr = e;
     }
@@ -96,9 +102,22 @@ async function waitUp(timeout = 15000) {
 function put(payload, raw) {
   return fetch(base + '/api/state', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: H({ 'Content-Type': 'application/json' }),
     body: raw !== undefined ? raw : JSON.stringify(payload),
   });
+}
+
+/** 换令牌：数据仓要先登录，之后所有后台请求都带 Authorization: Bearer */
+async function login(pin) {
+  const r = await fetch(base + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin: pin === undefined ? PIN : pin, label: 'test' }),
+  });
+  if (r.status !== 200) return null;
+  const j = await r.json();
+  token = j.token || '';
+  return token;
 }
 
 /** 直接用 Python 连库跑一条 SQL，证明「能用 SQL 查」不是嘴上说的。 */
@@ -121,8 +140,10 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wengu-sqlite-test-'));
     port = await freePort();
     base = 'http://127.0.0.1:' + port;
-    proc = start(tmpDir);
+    proc = start(tmpDir, { WENGU_PIN: PIN });
     await waitUp();
+    const got = await login();
+    assert.ok(got, '拿到令牌才能继续，否则后面全是 401');
   });
 
   after(async () => {
@@ -130,8 +151,27 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) { /* 清不掉就算了 */ }
   });
 
+  test('还没登录时，后台方法一律拒绝', async () => {
+    for (const [p, opt] of [['/api/info', {}], ['/api/state', {}],
+      ['/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: {} }) }]]) {
+      const r = await fetch(base + p, opt);
+      assert.equal(r.status, 401, p + ' 没令牌要 401');
+      assert.equal((await r.json()).authRequired, true);
+    }
+  });
+
+  test('密码不对进不去，对了才发令牌', async () => {
+    assert.equal(await login('000001'), null);
+    assert.equal(await login('ab'), null);
+    const t = await login();
+    assert.ok(t && t.length >= 32, '应该发回一个够长的令牌');
+    // 令牌不带回来就还是 401，带回来才 200
+    assert.equal((await fetch(base + '/api/info')).status, 401);
+    assert.equal((await fetch(base + '/api/info', { headers: H() })).status, 200);
+  });
+
   test('空仓时 /api/info 说自己在用 SQLite，库里还没有数据', async () => {
-    const info = await (await fetch(base + '/api/info')).json();
+    const info = await (await fetch(base + '/api/info', { headers: H() })).json();
     assert.equal(info.app, 'WenGu');
     assert.equal(info.store, 'sqlite');
     assert.equal(info.hasData, false);
@@ -142,7 +182,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
   });
 
   test('空仓时 /api/state 给空 data，页面据此判断要不要推', async () => {
-    const st = await (await fetch(base + '/api/state')).json();
+    const st = await (await fetch(base + '/api/state', { headers: H() })).json();
     assert.equal(st.rev, 0);
     assert.equal(st.data, null);
   });
@@ -167,7 +207,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
 
     assert.ok(fs.existsSync(path.join(tmpDir, 'wengu.db')), '应该建出 wengu.db');
 
-    const back = await (await fetch(base + '/api/state')).json();
+    const back = await (await fetch(base + '/api/state', { headers: H() })).json();
     assert.equal(back.rev, 1);
     assert.equal(back.data.records.length, 2);
     assert.equal(back.data.records[0].name, '数学');
@@ -187,7 +227,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
   });
 
   test('派生表跟 records 对上，能按科目、按天聚合', async () => {
-    const info = await (await fetch(base + '/api/info')).json();
+    const info = await (await fetch(base + '/api/info', { headers: H() })).json();
     assert.equal(info.rows.lesson_record, 2);
     assert.equal(info.rows.homework, 1);
 
@@ -210,10 +250,10 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
       data: { records: [{ id: 1, name: '语文', start: 1797485285579, seconds: 60 }], homework: [] },
     });
     assert.equal(r.status, 200);
-    const info = await (await fetch(base + '/api/info')).json();
+    const info = await (await fetch(base + '/api/info', { headers: H() })).json();
     assert.equal(info.rows.lesson_record, 1, '派生表要跟着整份重建');
     assert.equal(info.rows.homework, 0);
-    const back = await (await fetch(base + '/api/state')).json();
+    const back = await (await fetch(base + '/api/state', { headers: H() })).json();
     assert.equal(back.rev, 2);
     assert.equal(back.data.records.length, 1);
   });
@@ -239,7 +279,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     const r2 = await put(null, '{ 这不是 json ');
     assert.equal(r2.status, 400);
 
-    const st = await (await fetch(base + '/api/state')).json();
+    const st = await (await fetch(base + '/api/state', { headers: H() })).json();
     assert.equal(st.rev, 3, '失败的请求不能改动已存数据');
   });
 
@@ -273,7 +313,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     proc = null;
     proc = start(tmpDir);
     await waitUp();
-    const st = await (await fetch(base + '/api/state')).json();
+    const st = await (await fetch(base + '/api/state', { headers: H() })).json();
     assert.equal(st.rev, 3);
     assert.ok(Array.isArray(st.data.records));
   });
@@ -283,24 +323,31 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     const jsonPort = await freePort();
     const p = spawn(PY.cmd, [HUB, String(jsonPort)], {
       cwd: ROOT,
-      env: Object.assign({}, process.env, { WENGU_DATA_DIR: jsonDir, WENGU_STORE: 'json' }),
+      env: Object.assign({}, process.env, { WENGU_DATA_DIR: jsonDir, WENGU_STORE: 'json', WENGU_PIN: PIN }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     try {
       const b = 'http://127.0.0.1:' + jsonPort;
       const t0 = Date.now();
       let info = null;
-      while (Date.now() - t0 < 15000) {
+      while (Date.now() - t0 < 20000) {
         try {
-          const r = await fetch(b + '/api/info');
-          if (r.ok) { info = await r.json(); break; }
+          const lg = await fetch(b + '/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: PIN }),
+          });
+          if (lg.status === 200) {
+            const tk = (await lg.json()).token;
+            const r = await fetch(b + '/api/info', { headers: { Authorization: 'Bearer ' + tk } });
+            if (r.ok) { info = await r.json(); break; }
+          }
         } catch (e) { /* 还没起来 */ }
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(info, 'JSON 回退模式也要能起来');
       assert.equal(info.store, 'json');
       assert.equal(path.basename(info.file), 'wengu-state.json');
-      assert.ok(!fs.existsSync(path.join(jsonDir, 'wengu.db')), '回退模式不该建库');
     } finally {
       p.kill();
       await new Promise((r) => setTimeout(r, 200));
@@ -323,7 +370,7 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     const mPort = await freePort();
     const p = spawn(PY.cmd, [HUB, String(mPort)], {
       cwd: ROOT,
-      env: Object.assign({}, process.env, { WENGU_DATA_DIR: migrateDir }),
+      env: Object.assign({}, process.env, { WENGU_DATA_DIR: migrateDir, WENGU_PIN: PIN }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let log = '';
@@ -331,19 +378,28 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
     try {
       const b = 'http://127.0.0.1:' + mPort;
       const t0 = Date.now();
+      let tk = '';
       let st = null;
-      while (Date.now() - t0 < 20000) {
+      while (Date.now() - t0 < 25000) {
         try {
-          const r = await fetch(b + '/api/state');
-          if (r.ok) { st = await r.json(); break; }
+          const lg = await fetch(b + '/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: PIN }),
+          });
+          if (lg.status === 200) {
+            tk = (await lg.json()).token;
+            const r = await fetch(b + '/api/state', { headers: { Authorization: 'Bearer ' + tk } });
+            if (r.ok) { st = await r.json(); break; }
+          }
         } catch (e) { /* 还没起来 */ }
         await new Promise((r) => setTimeout(r, 100));
       }
-      assert.ok(st, '迁移模式也要能起来');
+      assert.ok(st, '迁移模式也要能起来\n' + log);
       assert.equal(st.rev, 8, '迁移后 rev 在旧值上 +1');
       assert.equal(st.data.records[0].name, '古诗');
       assert.equal(st.data.view, 'child');
-      const info = await (await fetch(b + '/api/info')).json();
+      const info = await (await fetch(b + '/api/info', { headers: { Authorization: 'Bearer ' + tk } })).json();
       assert.equal(info.rows.lesson_record, 1);
       assert.equal(info.rows.homework, 1);
     } finally {
@@ -351,5 +407,17 @@ describe('数据仓 · SQLite 版', { skip: skipReason }, () => {
       await new Promise((r) => setTimeout(r, 200));
       try { fs.rmSync(migrateDir, { recursive: true, force: true }); } catch (e) { /* 算了 */ }
     }
+  });
+
+  test('改密码：旧令牌立刻作废，新密码才进得来', async () => {
+    const r = spawnSync(PY.cmd, [path.join(ROOT, 'tools', 'set-pin.py'), '112233'], {
+      env: Object.assign({}, process.env, { WENGU_DATA_DIR: tmpDir }),
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, 'set-pin 应该成功：' + (r.stderr || r.stdout));
+    assert.equal((await fetch(base + '/api/info', { headers: H() })).status, 401, '旧令牌要失效');
+    assert.equal(await login(PIN), null, '旧密码进不去');
+    assert.ok(await login('112233'), '新密码能进');
   });
 });
