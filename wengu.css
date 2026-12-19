@@ -2638,6 +2638,16 @@
     white-space: nowrap;
   }
 
+  /* 进行中那一行：本段计时后面跟今天这一项的累计，字号压小、颜色淡，一眼分得清哪个是正在走的 */
+  .rec-total {
+    flex: 0 0 auto;
+    font-size: 12px;
+    line-height: 1.2;
+    color: var(--ink-soft, #7a7a8c);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   /* 学习汇总：所有学习记录合成一块，标签各自累计 */
   .grp {
     padding: 13px 0;

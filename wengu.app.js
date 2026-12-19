@@ -3302,7 +3302,7 @@ function renderCurStatus(rounds, todaySec) {
     icoEl.textContent = studyAct.ico;
     nameEl.textContent = (f && f.name) ? tpl(T.curLearnHead, { name: f.name }) : studyAct.label;
     const roundSec = roundStudySec();
-    restEl.textContent = tpl(T.curRoundTime, { dur: fmtDur(roundSec) });
+    restEl.textContent = tpl(T.curRoundTime, { dur: fmtClock(roundSec) });
     restEl.classList.add(roundSec > EYE_RED_SEC ? 'over' : 'ok');
   }
 
@@ -3562,6 +3562,22 @@ function buildRecRow(r) {
 }
 
 /* 正在跑的那一段：单独一行，秒数每秒往上走，不用等收尾才出现在记录里 */
+/* 今天这一项累计多久（含正在学的这一段）：练字这种一天要练好几回的，光看本段看不出总量 */
+function liveTotalSec(r) {
+  if (!r) return 0;
+  const k = todayKey();
+  const name = r.name || '';
+  let t = Number(r.seconds) || 0;
+  state.records.forEach(function (rec) {
+    if (rec.live) return;
+    if (rec.key !== r.key) return;
+    if ((rec.name || '') !== name) return;
+    if (dayKey(rec.start) !== k) return;
+    t += safeNum(rec.seconds, 0);
+  });
+  return t;
+}
+
 function buildLiveRow(r) {
   const a = r.key === 'break'
     ? {
@@ -3586,7 +3602,11 @@ function buildLiveRow(r) {
       '<span class="rec-time">' + esc(tpl(T.timeRange, { start: fmtHM(r.start), end: '' })) + '</span>' +
     '</span>' +
     '<span class="rec-dur" data-live-dur style="color:' + a.main + ';background:' + (a.tint || CFG.palette.track) + '">' +
-      esc(fmtDur(r.seconds)) +
+      esc(fmtClock(r.seconds)) +
+    '</span>' +
+    // 当前这段的计时后面跟上今天这一项的累计，别把两个数混成一个
+    '<span class="rec-total" data-live-total title="' + esc(T.liveTotalTip) + '">' +
+      esc(tpl(T.liveTotal, { clock: fmtClock(liveTotalSec(r)) })) +
     '</span>';
   return li;
 }
@@ -3831,10 +3851,12 @@ function renderLive() {
 /* 记录页那条「进行中」：每秒只改一个数字，不重排整页 */
 function tickLiveRow() {
   const box = document.querySelector('#studyList [data-live-dur]');
+  const tot = document.querySelector('#studyList [data-live-total]');
   if (!box) return;
   const live = liveRecord();
-  if (!live) { box.textContent = ''; return; }
-  box.textContent = fmtDur(live.seconds);
+  if (!live) { box.textContent = ''; if (tot) tot.textContent = ''; return; }
+  box.textContent = fmtClock(live.seconds);
+  if (tot) tot.textContent = tpl(T.liveTotal, { clock: fmtClock(liveTotalSec(live)) });
 }
 
 /* ===================== 交互 ===================== */
