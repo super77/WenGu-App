@@ -997,17 +997,6 @@
     white-space: nowrap;
   }
 
-  /* 清单下面一行：今天这项作业一共用了多久 */
-  .cur-share {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.2);
-    font-size: 14px;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.94);
-    font-variant-numeric: tabular-nums;
-  }
-
   .cur-share[hidden] { display: none; }
 
   /* 每段一行：序号 + 作业名 + 用时 + 快慢标记 */
@@ -4547,12 +4536,6 @@
   .cur-ico { font-size: 1.18em; margin-right: 0.47em; }
   .cur-name { font-size: 1.32em; font-weight: 800; }
   .cur-rest { font-size: 0.76em; }
-  .cur-share {
-    margin-top: 0.55em;
-    padding-top: 0.5em;
-    font-size: 0.78em;
-    border-top-color: rgba(255, 255, 255, 0.22);
-  }
   .cur-seg-no { flex: 0 0 auto; width: 3.9em; font-size: 0.71em; margin-right: 0.6em; color: rgba(255, 255, 255, 0.72); }
   .cur-seg-name { font-size: 0.82em; font-weight: 800; }
   .cur-seg-dur { font-size: 0.76em; margin-left: 0.6em; font-weight: 800; }

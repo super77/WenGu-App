@@ -16,9 +16,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=mxui63qx">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxui63qx">
-<link rel="stylesheet" href="./wengu.css?v=mxui63qx">
+<link rel="preload" as="script" href="./wengu.config.js?v=mxui8dkq">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=mxui8dkq">
+<link rel="stylesheet" href="./wengu.css?v=mxui8dkq">
 </head>
 <body>
 
@@ -79,11 +79,10 @@
         </span>
         <button class="cur-stop" id="curStop" type="button" hidden data-s="text.curStop"></button>
       </div>
-      <!-- 这次坐下来做的各段：第几段、什么事、用了多久、比预计快还是慢 -->
+      <!-- 本轮坐下来做的各段：第几段、什么事、用了多久、比预计快还是慢 -->
       <div class="cur-lv2" id="curLv2" hidden>
         <div class="cur-task-list" id="curTasks"></div>
       </div>
-      <div class="cur-share" id="curShare" hidden></div>
       <!-- 学习的动作排：完成 / 一会再写 / 分次 / 上厕所；休息时只剩「结束休息」 -->
       <div class="cur-acts" id="curActs" hidden>
         <button class="cur-act primary" id="curDone" type="button" hidden data-s="text.nameDone"></button>
@@ -811,8 +810,8 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=mxui63qx"></script>
-<script src="./wengu.knowledge.js?v=mxui63qx"></script>
-<script src="./wengu.app.js?v=mxui63qx"></script>
+<script src="./wengu.config.js?v=mxui8dkq"></script>
+<script src="./wengu.knowledge.js?v=mxui8dkq"></script>
+<script src="./wengu.app.js?v=mxui8dkq"></script>
 </body>
 </html>

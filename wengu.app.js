@@ -3415,13 +3415,12 @@ function renderCurStatus(rounds, todaySec) {
     restEl.classList.add(roundSec > EYE_RED_SEC ? 'over' : 'ok');
   }
 
-  /* 第二层：这次坐下来做的各段（每段自己用时 + 比预计快还是慢），下面一行今天这项共用多久 */
+  /* 第二层：本轮做的各段（每段自己用时 + 比预计快还是慢），正在进行的排最前 */
   const lv2 = document.getElementById('curLv2');
   const tasksBox = document.getElementById('curTasks');
-  const shareEl = document.getElementById('curShare');
   const studying = !!f && f.phase === 'work';
 
-  if (lv2 && tasksBox && shareEl && studying) {
+  if (lv2 && tasksBox && studying) {
     const at = Date.now();
 
     // 只列「本轮」学过的段：正在学的排最前，其余按时间从近到远（昨天上午学的不混进来）
@@ -3464,14 +3463,8 @@ function renderCurStatus(rounds, todaySec) {
       if (segNowEl.textContent !== txt) segNowEl.textContent = txt;
     }
 
-    // 第三行：今天这项作业一共用了多久（各段相加，含正在进行的这段）
-    const todayRuns = f.name ? taskRuns(f.name, at) : [];
-    const sum = todayRuns.reduce(function (a, r) { return a + r.sec; }, 0);
-    shareEl.hidden = !(sum > 0);
-    shareEl.textContent = sum > 0 ? tpl(T.curTaskToday, { name: f.name, dur: fmtDur(sum) }) : '';
-  } else if (lv2 && shareEl) {
+  } else if (lv2) {
     lv2.hidden = true;
-    shareEl.hidden = true;
   }
 
   const stop = document.getElementById('curStop');
@@ -3479,24 +3472,7 @@ function renderCurStatus(rounds, todaySec) {
   if (stop) stop.hidden = !state.running;
 }
 
-/* 今天同一项学习的各段（正在学的那段也算一段） */
-function taskRuns(name, now) {
-  const at = now || Date.now();
-  const k = todayKey();
-  const key = (name || '').trim();
-  if (!key) return [];
-
-  const out = [];
-  recordsOfDay(k).forEach(function (r) {
-    if (r.key !== 'study') return;
-    if ((r.name || '').trim() !== key) return;
-    // recordsOfDay 已经把「正在学的那一段」接在最后了，这里不再自己补一段
-    out.push({ start: r.start, sec: r.seconds, est: safeNum(r.est, 0), live: !!r.live });
-  });
-  out.sort(function (a, b) { return a.start - b.start; });
-  return out;}
-
-/* 本轮已经学了多久（秒，含正在学的这一段）；轮次和明细里的段号是同一套规则，歇够 5 分钟才归零 */
+/* 这一轮已经学了多久（秒，含正在学的这一段）；轮次和明细里的段号是同一套规则，歇够 5 分钟才归零 */
 function roundStudySec(now) {
   const list = studyRounds(todayKey(), now);
   const last = list.length ? list[list.length - 1] : null;
