@@ -266,6 +266,8 @@ function normalizeHomework(h) {
   if (!title || at <= 0) return null;
   const status = HW_STATUS.indexOf(safeStr(h.status, 'todo')) >= 0 ? h.status : 'todo';
   const cat = safeStr(h.cat, '');
+  // 从历史里补上来的作业记着原来那天（2026-12-18），渲染时靠它出括号；白名单不能漏
+  const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.fromDay, '')) ? h.fromDay : '';
   return {
     id: safeNum(h.id, at),
     title: title,
@@ -274,7 +276,8 @@ function normalizeHomework(h) {
     missing: !!h.missing,
     cat: CAT_KEYS.indexOf(cat) >= 0 ? cat : '',   // 家长手动改过的科目分类，空 = 按关键词猜
     at: at,
-    updated: safeNum(h.updated, at)
+    updated: safeNum(h.updated, at),
+    fromDay: fromDay
   };
 }
 
