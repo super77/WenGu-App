@@ -131,7 +131,7 @@ test('promoteHomework：点一下就把这条历史作业变成今天的作业',
   assert.match(hwList.textContent, /语文生字抄写第 9 课/, '在校页的今日作业也能看到它');
   const fromTag = hwList.querySelector('.hw-from');
   assert.ok(fromTag, '补上来的作业要带一个原来那天的标记');
-  assert.match(fromTag.textContent, /^\d{1,2}\/\d{1,2}$/, '标记只写数字日期');
+  assert.match(fromTag.textContent, /^（\d{1,2}\/\d{1,2}）$/, '标记是括号包着的数字日期');
   assert.strictEqual(
     page.document.querySelectorAll('#histHw .hist-hw-item').length,
     1,

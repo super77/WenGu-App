@@ -7129,9 +7129,9 @@ function renderHomework() {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
     const cat = h.cat || chipCatOf(h.title);
     const dk = dayKey(h.at);
-    // 从历史里补上来的，标一下原来是哪天的，免得和今天的同名作业混一起
+    // 从历史里补上来的，标题后面用括号标出原来那天，免得和今天的同名作业混一起
     const fromTag = (h.fromDay && h.fromDay !== dk)
-      ? '<span class="hw-from">' + esc(shortDayKey(h.fromDay)) + '</span>' : '';
+      ? '<span class="hw-from">（' + esc(shortDayKey(h.fromDay)) + '）</span>' : '';
     // 周末带出来的周五作业单独标一下，免得以为记到今天了
     const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
       ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';

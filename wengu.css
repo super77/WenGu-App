@@ -2545,17 +2545,12 @@
     font-weight: 600;
   }
 
-  /* 从历史里补上来的作业：标题后面挂个小方块，写着原来是哪天（11/21） */
+  /* 从历史里补上来的作业：标题后面跟一句括号，写着原来是哪天，例如（12/18） */
   .hw-from {
-    display: inline-block;
-    margin-left: 6px;
-    padding: 1px 5px;
-    font-size: 10.5px;
-    font-weight: 700;
+    margin-left: 4px;
+    font-size: 0.82em;
+    font-weight: 600;
     color: var(--sub);
-    background: var(--line);
-    border-radius: 6px;
-    vertical-align: 2px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -4588,7 +4583,6 @@
     .hw-miss { font-size: 14px; }
     .hw-del { font-size: 17px; }
     .hw-flag { font-size: 14px; }
-    .hw-from { font-size: 12px; }
     .hw-missing { font-size: 14px; }
 
     .note-name { font-size: 16.5px; }
