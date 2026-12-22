@@ -3444,7 +3444,7 @@ function renderCurStatus(rounds, todaySec) {
     // 只列「本轮」发生过的事：正在学的排最前，其余按时间从近到远（昨天上午学的不混进来）
     const runs = roundRows(at);
     const rows = runs.slice(0, 6);         // 行数太多只留最近 6 行，不滚动
-    const todaySec = todaySecByName(at);   // 每项今天一共多久，跟在段时长后面那颗胶囊里
+    const todayStat = todayStatByName(at); // 每项今天几次、一共多久，都塞在时长后面那颗胶囊里
 
     // 段号只给学习行：本轮最早的算第 1 段，休息行不编号
     const noOf = new Map();
@@ -3471,12 +3471,12 @@ function renderCurStatus(rounds, todaySec) {
         tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegSlow, { n: -diff })) + '</span>';
       }
       const nameKey = (r.name || '').trim();
-      const daySec = todaySec[nameKey] || r.sec;
+      const stat = todayStat[nameKey] || { sec: r.sec, times: 1 };
       return '<div class="cur-task-row' + (r.live ? ' on' : '') + '">' +
         '<span class="cur-seg-no">' + esc(tpl(T.curSegNo, { n: noOf.get(r) || 1 })) + '</span>' +
         '<span class="cur-seg-name">' + esc(nameKey || T.partNoName) + '</span>' +
         '<span class="cur-seg-dur">' + esc(fmtClock(r.sec)) + '</span>' +
-        '<span class="cur-seg-today">' + esc(tpl(T.curSegToday, { dur: fmtClock(daySec) })) + '</span>' +
+        '<span class="cur-seg-today">' + esc(tpl(T.curSegToday, { n: stat.times, dur: fmtClock(stat.sec) })) + '</span>' +
         tag +
       '</div>';
     }).join('');
@@ -3505,16 +3505,17 @@ function renderCurStatus(rounds, todaySec) {
   if (stop) stop.hidden = !state.running;
 }
 
-/* 今天每一项各花了多久（各轮都算，正在学的这段也算进去） */
-function todaySecByName(now) {
-  const at = now || Date.now();
+/* 今天每一项花了多久、学了几次（各轮都算，正在学的这段也算一次） */
+function todayStatByName(now) {
   const out = {};
   recordsOfDay(todayKey()).forEach(function (r) {
     if (r.key !== 'study') return;
     const k = (r.name || '').trim();
     if (!k) return;
+    const one = out[k] || (out[k] = { sec: 0, times: 0 });
     // recordsOfDay 把正在学的那段接在末尾，秒数是现算的
-    out[k] = (out[k] || 0) + Math.max(0, r.seconds || 0);
+    one.sec += Math.max(0, r.seconds || 0);
+    one.times += 1;
   });
   return out;
 }
