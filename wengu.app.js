@@ -268,6 +268,8 @@ function normalizeHomework(h) {
   const cat = safeStr(h.cat, '');
   // 从历史里补上来的作业记着原来那天（2026-12-18），渲染时靠它出括号；白名单不能漏
   const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.fromDay, '')) ? h.fromDay : '';
+  // 每天自动塞的那条「回顾」带 auto 标记，靠它判断今天到底加过没有
+  const auto = safeStr(h.auto, '') === 'review' ? 'review' : '';
   return {
     id: safeNum(h.id, at),
     title: title,
@@ -277,7 +279,8 @@ function normalizeHomework(h) {
     cat: CAT_KEYS.indexOf(cat) >= 0 ? cat : '',   // 家长手动改过的科目分类，空 = 按关键词猜
     at: at,
     updated: safeNum(h.updated, at),
-    fromDay: fromDay
+    fromDay: fromDay,
+    auto: auto
   };
 }
 
@@ -4909,6 +4912,7 @@ function rolloverIfNewDay() {
 
   settleCrossDayRuns();
   mistakeFilter = '';
+  ensureReviewHomework();                // 新的一天先摆上那条默认的「回顾」
   saveState();
 
   const dateEl = document.getElementById('dateText');
@@ -7155,6 +7159,42 @@ function renderHomework() {
       '<button class="hw-del" type="button" data-hw-del="' + h.id + '" aria-label="' + esc(T.hwDel) + '">×</button>' +
     '</li>';
   }).join('');
+}
+
+/* 每天一条默认作业「回顾」：一天只加一次，家长自己删了当天也不再补 */
+const HW_REVIEW_KEY = 'wengu_review_day_v1';
+let hwReviewDay = '';
+
+function ensureReviewHomework(now) {
+  const ts = now || Date.now();
+  const k = dayKey(ts);
+  if (k === hwReviewDay) return false;
+  hwReviewDay = k;
+
+  // 别的设备可能已经加过：今天已经有「回顾」就不再添第二条
+  const has = state.homework.some(function (h) {
+    return h.auto === 'review' && dayKey(h.at) === k;
+  });
+  let marked = '';
+  try { marked = localStorage.getItem(HW_REVIEW_KEY) || ''; } catch (e) {}
+  if (has || marked === k) {
+    try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
+    return false;
+  }
+
+  state.homework.push({
+    id: ts,
+    title: T.hwReview,
+    subject: '',
+    status: 'todo',
+    missing: false,
+    cat: '',
+    at: ts,
+    updated: ts,
+    auto: 'review'
+  });
+  try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
+  return true;
 }
 
 /* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */
@@ -9608,6 +9648,7 @@ function init() {
   loadWeather();
   setInterval(loadWeather, CFG.weather.pollMs);
   if (settleCrossDayRuns()) saveState();   // 上次关页面时还挂着计时：先按昨天收尾
+  if (ensureReviewHomework()) saveState();  // 每天一条默认作业「回顾」
   renderAll();
   initStudyForm();
   initHomework();
