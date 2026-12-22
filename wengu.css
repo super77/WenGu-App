@@ -1468,10 +1468,9 @@
     border-top: 1px solid var(--line);
   }
 
-  /* 作业上方的「看历史作业」小胶囊：默认只看当天，点一下摊开整本 */
-  .sec-more {
+  /* 学习卡头上的「看历史作业」小胶囊：默认只看今天，点一下翻出没做完的老作业 */
+  .study-hist {
     flex: 0 0 auto;
-    margin-right: 8px;
     padding: 5px 11px;
     font-size: 12px;
     font-weight: 600;
@@ -1483,24 +1482,9 @@
     white-space: nowrap;
   }
 
-  .sec-more[data-on="1"] {
+  .study-hist[data-on="1"] {
     color: #fff;
     background: var(--accent);
-  }
-
-  /* 历史模式里一天一隔 */
-  .note-day {
-    margin-top: 14px;
-    padding-top: 10px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--sub);
-    border-top: 1px solid var(--line);
-  }
-
-  .note-day + .hw,
-  .note-day + .note {
-    margin-top: 6px;
   }
 
   .note-link {

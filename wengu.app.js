@@ -1221,10 +1221,12 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
+      '<button class="study-hist" id="studyHist" type="button" aria-pressed="false"></button>' +
     '</div>' +
     '<button class="study-review" id="studyReview" type="button" hidden></button>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="chip-groups" id="chips"></div>' +
+      '<div class="hist-hw" id="histHw" hidden></div>' +
       '<div class="chips chips-line" id="ocrChips"></div>' +
       '<div class="est-row">' +
         '<span class="est-label" data-s="text.estLabel"></span>' +
@@ -5795,6 +5797,8 @@ function renderChips() {
   const box = document.getElementById('chips');
   if (!box) return;
 
+  syncHwHistBtn();                       // 卡头上的历史开关跟着状态走
+
   const done = submittedNames();
   const doneHw = {};
   state.homework.forEach(function (h) {
@@ -6376,6 +6380,14 @@ function initStudyForm() {
   const input = document.getElementById('nameInput');
 
   renderChips();
+
+  // 学习卡头上的「看历史作业」：开着才把没做完的老作业翻出来
+  const histBtn = document.getElementById('studyHist');
+  if (histBtn) histBtn.addEventListener('click', function () {
+    hwHistOn = !hwHistOn;
+    hwHistSave();
+    renderChips();                       // 按钮状态和清单一起刷
+  });
 
   // 该复习了：点一下切到进度页，直接落在「今日抽背」那张卡上
   document.getElementById('studyReview').addEventListener('click', function () {
@@ -7025,7 +7037,7 @@ function todayHomework() {
   }).sort(function (a, b) { return a.at - b.at; });
 }
 
-/* 历史作业开着就把整本都摊出来，一天一隔；默认只看当天 */
+/* 历史作业开关就挂在学习卡头上：开着才把没做完的老作业翻出来 */
 const HW_HIST_KEY = 'wengu_hw_hist_v1';
 let hwHistOn = false;
 try { hwHistOn = localStorage.getItem(HW_HIST_KEY) === '1'; } catch (e) {}
@@ -7035,11 +7047,13 @@ function hwHistSave() {
 }
 
 function syncHwHistBtn() {
-  const btn = document.getElementById('hwHist');
+  const btn = document.getElementById('studyHist');
   if (!btn) return;
   btn.textContent = hwHistOn ? T.hwHistHide : T.hwHistShow;
   btn.dataset.on = hwHistOn ? '1' : '0';
   btn.setAttribute('aria-pressed', hwHistOn ? 'true' : 'false');
+  const box = document.getElementById('histHw');
+  if (box) box.hidden = !hwHistOn;
 }
 
 const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -7059,13 +7073,9 @@ function renderHomework() {
   const tip = document.getElementById('hwMissing');
   if (!ul) return;
 
-  syncHwHistBtn();
-
   const todayKeys = hwTodayKeys();
-  const items = hwHistOn
-    ? state.homework.slice().sort(function (a, b) { return b.at - a.at; })
-    : todayHomework();
-  const missing = todayHomework().filter(function (h) { return h.missing && h.status !== 'done'; });
+  const items = todayHomework();
+  const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
 
   if (tip) {
     tip.hidden = missing.length === 0;
@@ -7073,23 +7083,19 @@ function renderHomework() {
   }
 
   if (!items.length) {
-    ul.innerHTML = '<li class="note-empty">' + esc(hwHistOn ? T.hwHistEmpty : T.hwEmpty) + '</li>';
+    ul.innerHTML = '<li class="note-empty">' + esc(T.hwEmpty) + '</li>';
     return;
   }
 
-  let lastDay = '';
   ul.innerHTML = items.map(function (h) {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
     const cat = h.cat || chipCatOf(h.title);
     const dk = dayKey(h.at);
-    // 历史模式一天一隔；周末带出来的周五作业单独标一下，免得以为记到今天了
-    const head = (hwHistOn && dk !== lastDay)
-      ? '<li class="note-day">' + esc(hwDayLabel(h.at)) + '</li>' : '';
-    lastDay = dk;
+    // 周末带出来的周五作业单独标一下，免得以为记到今天了
     const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
       ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';
 
-    return head + '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
+    return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
       '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
         esc(hwStatusText(h.status)) +
       '</button>' +
@@ -7283,13 +7289,7 @@ function initHomework() {
 
   add.addEventListener('click', openHwForm);
 
-  // 作业上方的「看历史作业 / 只看今天」：默认只看当天，点一下把整本摊开
-  const hist = document.getElementById('hwHist');
-  if (hist) hist.addEventListener('click', function () {
-    hwHistOn = !hwHistOn;
-    hwHistSave();
-    renderHomework();
-  });
+  // 作业上方的历史开关已经搬去学习卡头，这里只管今天的清单
   syncHwHistBtn();
   document.getElementById('hwCancel').addEventListener('click', closeHwForm);
   form.addEventListener('submit', function (e) {
