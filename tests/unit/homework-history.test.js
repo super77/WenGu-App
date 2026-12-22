@@ -88,7 +88,7 @@ test('renderHistHw：开关关着不渲染，点开卡头才排清单并带日�
   rows.forEach((el) => {
     assert.ok(el.querySelector('.hist-hw-name').textContent.trim(), '每行都有作业名');
     assert.ok(el.querySelector('.hist-hw-dot'), '每行都有日期圆点');
-    assert.match(el.querySelector('.hist-hw-day').textContent, /^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
+    assert.match(el.querySelector('.hist-hw-day').textContent, /^\d{1,2}\/\d{1,2}$/, '日期只写数字');
   });
   assert.notStrictEqual(
     rows[0].querySelector('.hist-hw-day').textContent,
@@ -129,6 +129,9 @@ test('promoteHomework：点一下就把这条历史作业变成今天的作业',
 
   const hwList = page.document.getElementById('hwList');
   assert.match(hwList.textContent, /语文生字抄写第 9 课/, '在校页的今日作业也能看到它');
+  const fromTag = hwList.querySelector('.hw-from');
+  assert.ok(fromTag, '补上来的作业要带一个原来那天的标记');
+  assert.match(fromTag.textContent, /^\d{1,2}\/\d{1,2}$/, '标记只写数字日期');
   assert.strictEqual(
     page.document.querySelectorAll('#histHw .hist-hw-item').length,
     1,

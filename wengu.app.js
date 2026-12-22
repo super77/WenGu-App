@@ -7067,12 +7067,14 @@ function syncHwHistBtn() {
 
 const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-/* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始 */
+/* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始。
+   原来那天记在 fromDay 上，今日清单里仍能看出这是补的哪天的 */
 function promoteHomework(id) {
   const h = findHomework(id);
   if (!h) return;
 
   const now = Date.now();
+  h.fromDay = dayKey(h.at);
   h.at = now;
   h.updated = now;
   saveState();
@@ -7084,6 +7086,18 @@ function promoteHomework(id) {
 function hwDayLabel(ts) {
   const d = new Date(ts);
   return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + HW_WD[d.getDay()];
+}
+
+/* 历史作业是「内容 + 日期」合起来的一项，日期只用数字，省得一行放不下 */
+function hwShortDay(ts) {
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+/* dayKey('2026-11-21') 也照上面的格式写回 11/21：补上来的作业要认得出是哪天的 */
+function shortDayKey(dk) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dk || ''));
+  return m ? (Number(m[2]) + '/' + Number(m[3])) : '';
 }
 
 function hwStatusText(status) {
@@ -7115,6 +7129,9 @@ function renderHomework() {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
     const cat = h.cat || chipCatOf(h.title);
     const dk = dayKey(h.at);
+    // 从历史里补上来的，标一下原来是哪天的，免得和今天的同名作业混一起
+    const fromTag = (h.fromDay && h.fromDay !== dk)
+      ? '<span class="hw-from">' + esc(shortDayKey(h.fromDay)) + '</span>' : '';
     // 周末带出来的周五作业单独标一下，免得以为记到今天了
     const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
       ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';
@@ -7124,7 +7141,7 @@ function renderHomework() {
         esc(hwStatusText(h.status)) +
       '</button>' +
       '<span class="hw-main">' +
-        '<span class="hw-title">' + esc(h.title) + '</span>' +
+        '<span class="hw-title">' + esc(h.title) + fromTag + '</span>' +
         sub +
       '</span>' +
       friTag +
@@ -7163,11 +7180,12 @@ function renderHistHw() {
     items.map(function (h) {
       const d = new Date(h.at);
       const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
+      // 一项历史作业 = 作业内容 + 那天的日期，点就是分隔，别拆成两个能认错的词
       return '<button class="hist-hw-item" type="button" data-hist-hw="' + h.id + '">' +
         '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
         '<span class="hist-hw-when">' +
           '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
-          '<span class="hist-hw-day">' + esc(hwDayLabel(h.at)) + '</span>' +
+          '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
         '</span>' +
       '</button>';
     }).join('');

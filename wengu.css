@@ -1537,21 +1537,22 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    margin-left: 8px;
+    margin-left: 6px;
   }
 
   .hist-hw-dot {
-    width: 7px;
-    height: 7px;
-    margin-right: 5px;
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
     border-radius: 50%;
     background: var(--dot, var(--accent2));
   }
 
   .hist-hw-day {
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 700;
     color: var(--sub);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
@@ -2542,6 +2543,20 @@
   .hw-flag {
     color: #c2410c;
     font-weight: 600;
+  }
+
+  /* 从历史里补上来的作业：标题后面挂个小方块，写着原来是哪天（11/21） */
+  .hw-from {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--sub);
+    background: var(--line);
+    border-radius: 6px;
+    vertical-align: 2px;
+    font-variant-numeric: tabular-nums;
   }
 
   .hw-miss {
@@ -4573,12 +4588,12 @@
     .hw-miss { font-size: 14px; }
     .hw-del { font-size: 17px; }
     .hw-flag { font-size: 14px; }
+    .hw-from { font-size: 12px; }
     .hw-missing { font-size: 14px; }
 
     .note-name { font-size: 16.5px; }
     .note-memo { font-size: 14px; }
     .note-empty { font-size: 14px; }
-    .note-day { font-size: 13.5px; }
     .note-link { font-size: 13px; }
 
     .rec-name { font-size: 17.5px; }
