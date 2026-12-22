@@ -6391,6 +6391,13 @@ function initStudyForm() {
     renderChips();                       // 按钮状态和清单一起刷
   });
 
+  // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时
+  const studyForm = document.getElementById('studyForm');
+  if (studyForm) studyForm.addEventListener('click', function (e) {
+    const row = e.target.closest('[data-hist-hw]');
+    if (row) promoteHomework(Number(row.dataset.histHw));
+  });
+
   // 该复习了：点一下切到进度页，直接落在「今日抽背」那张卡上
   document.getElementById('studyReview').addEventListener('click', function () {
     setTab('kp');
@@ -7059,6 +7066,21 @@ function syncHwHistBtn() {
 }
 
 const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始 */
+function promoteHomework(id) {
+  const h = findHomework(id);
+  if (!h) return;
+
+  const now = Date.now();
+  h.at = now;
+  h.updated = now;
+  saveState();
+  renderHomework();
+  renderChips();                     // 清单里这一项消失，名字进今日候选
+  toast(T.hwHistMoved);
+}
+
 function hwDayLabel(ts) {
   const d = new Date(ts);
   return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + HW_WD[d.getDay()];
