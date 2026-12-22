@@ -3471,12 +3471,13 @@ function renderCurStatus(rounds, todaySec) {
         '</div>';
       }
 
-      const diff = r.est > 0 ? Math.round((r.est * 60 - r.sec) / 60) : 0;
+      // 设过预计就算「还剩多少」，超了就报超时多久，一律 mm:ss
+      const leftSec = r.est > 0 ? Math.round(r.est * 60) - r.sec : 0;
       let tag = '';
-      if (r.est > 0 && diff > 0) {
-        tag = '<span class="cur-seg-tag fast">' + esc(tpl(T.curSegFast, { n: diff })) + '</span>';
-      } else if (r.est > 0 && diff < 0) {
-        tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegSlow, { n: -diff })) + '</span>';
+      if (r.est > 0 && leftSec > 0) {
+        tag = '<span class="cur-seg-tag fast">' + esc(tpl(T.curSegLeft, { dur: fmtClock(leftSec) })) + '</span>';
+      } else if (r.est > 0 && leftSec < 0) {
+        tag = '<span class="cur-seg-tag slow">' + esc(tpl(T.curSegOver, { dur: fmtClock(-leftSec) })) + '</span>';
       }
       const nameKey = (r.name || '').trim();
       const stat = todayStat[nameKey] || { sec: r.sec, times: 1 };

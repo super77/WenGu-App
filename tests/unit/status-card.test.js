@@ -152,6 +152,33 @@ test('renderLive：段号只给学习行，短歇行不带胶囊，时长都是 
   });
   assert.strictEqual(rows[4].querySelector('.cur-seg-dur').textContent, '00:30');
 
-  // 比预计快 4 分：预计 5 分，实际 1 分
-  assert.match(rows[2].textContent, /快 4 分/);
+  // 预计 5 分、实际 1 分：还剩 04:00（用的是 mm:ss，不写汉字）
+  assert.match(rows[2].querySelector('.cur-seg-tag').textContent, /^剩余 04:00$/);
+});
+
+test('renderLive：超了预计就报超时多少，没设预计则不给标签', async (t) => {
+  const now = Date.now();
+  const records = [
+    // 预计 1 分、实际 90 秒：超了 30 秒
+    { id: 'x1', key: 'study', name: '口算', start: now - 5 * MIN, end: now - 3.5 * MIN, seconds: 90, est: 1, sess: 1 },
+    // 没设预计：不该出现标签
+    { id: 'x2', key: 'study', name: '语文', start: now - 3 * MIN, end: now - 2.5 * MIN, seconds: 30, est: 0, sess: 1 },
+  ];
+  const focus = { phase: 'work', name: '语文', start: now - 30000, sess: 1, est: 0 };
+  const page = await loadPage({
+    storage: {
+      [STORE]: JSON.stringify(Object.assign(seedState(now), { records, focus })),
+    },
+  });
+  t.after(() => page.close());
+
+  page.window.renderLive();
+  const rows = Array.from(page.document.querySelectorAll('#curTasks .cur-task-row'));
+
+  const over = rows.find((el) => /口算/.test(el.textContent));
+  assert.strictEqual(over.querySelector('.cur-seg-tag').textContent, '超时 00:30');
+  assert.ok(over.querySelector('.cur-seg-tag').classList.contains('slow'), '超时用超标的颜色');
+
+  const plain = rows.find((el) => /语文/.test(el.textContent));
+  assert.strictEqual(plain.querySelector('.cur-seg-tag'), null, '没估过时间就不显示剩余');
 });
