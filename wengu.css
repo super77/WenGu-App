@@ -1474,8 +1474,8 @@
     padding: 5px 11px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--accentInk);
-    background: var(--accentTint);
+    color: var(--accent-ink);
+    background: var(--accent-tint);
     border: none;
     border-radius: 999px;
     cursor: pointer;
@@ -1485,6 +1485,74 @@
   .study-hist[data-on="1"] {
     color: #fff;
     background: var(--accent);
+  }
+
+  /* 学习卡里的历史作业清单：名字占左边，右边一个圆点 + 那天的日期 */
+  .hist-hw {
+    display: flex;
+    flex-direction: column;
+    margin-top: 10px;
+    padding: 10px 10px 4px;
+    background: var(--bg);
+    border-radius: 14px;
+  }
+
+  .hist-hw-head,
+  .hist-hw-empty {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--sub);
+  }
+
+  .hist-hw-empty {
+    font-weight: 600;
+    padding-bottom: 6px;
+  }
+
+  .hist-hw-item {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .hist-hw-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .hist-hw-when {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    margin-left: 8px;
+  }
+
+  .hist-hw-dot {
+    width: 7px;
+    height: 7px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--dot, var(--accent2));
+  }
+
+  .hist-hw-day {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--sub);
+    white-space: nowrap;
   }
 
   .note-link {

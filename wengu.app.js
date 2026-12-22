@@ -5860,6 +5860,8 @@ function renderChips() {
     row.appendChild(line);
     box.appendChild(row);
   });
+
+  renderHistHw();                        // 卡头开关开着时，没做完的老作业跟在后面
 }
 
 let recog = null;
@@ -7111,6 +7113,42 @@ function renderHomework() {
       '<button class="hw-del" type="button" data-hw-del="' + h.id + '" aria-label="' + esc(T.hwDel) + '">×</button>' +
     '</li>';
   }).join('');
+}
+
+/* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */
+function histHomework() {
+  const keys = hwTodayKeys();
+  return state.homework.filter(function (h) {
+    return h.status !== 'done' && keys.indexOf(dayKey(h.at)) < 0;
+  }).sort(function (a, b) { return b.at - a.at; });
+}
+
+/* 学习卡里的历史清单：一行一项，名字 + 一个日期小圆点，点一下就当今天的作业 */
+function renderHistHw() {
+  const box = document.getElementById('histHw');
+  if (!box) return;
+
+  box.hidden = !hwHistOn;
+  if (!hwHistOn) { box.innerHTML = ''; return; }
+
+  const items = histHomework();
+  if (!items.length) {
+    box.innerHTML = '<span class="hist-hw-empty">' + esc(T.hwHistEmpty) + '</span>';
+    return;
+  }
+
+  box.innerHTML = '<span class="hist-hw-head">' + esc(T.hwHistHead) + '</span>' +
+    items.map(function (h) {
+      const d = new Date(h.at);
+      const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
+      return '<button class="hist-hw-item" type="button" data-hist-hw="' + h.id + '">' +
+        '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
+        '<span class="hist-hw-when">' +
+          '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
+          '<span class="hist-hw-day">' + esc(hwDayLabel(h.at)) + '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
 }
 
 function findHomework(id) {
