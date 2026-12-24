@@ -1,181 +1,187 @@
 # 温故 WenGu
 
-记录学习与生活习惯：点一个按钮就开始计时，学习按 20 分钟专注 + 5 分钟休息循环，结束后可以把当天记录生成一张日报图片发微信。
+三年级女儿的学业记录 Web App：点一个项目就开始计时，学完记一笔；作业、「在校」和「居家学习」两条线分开记，进度和日历自动汇总。
 
-## 在本机跑
+页面本身**零构建、零运行时依赖**——就是 `index.html` + 一个 CSS + 三个 JS。数据默认存浏览器 localStorage；想要多设备共用同一份，就连本机的局域网数据仓（并排的 `WebGu-API`）。
 
-随便找个静态服务器都行（页面是纯静态的，没有接口）：
+## 七个页面
+
+| tab | 干什么 |
+| --- | --- |
+| **居家学习**（首页） | 状态卡（这一轮学到哪了）+ 学习区（点项目计时、设预计时长、看历史作业、分次记录）+ 活动网格（休息/上厕所/眼保健操等） |
+| **在校** | 今天的作业清单，可切「只看今天 / 看历史作业」 |
+| **记录** | 所有计时记录，可改可删、导出日报图 |
+| **日历** | 按天看学了什么，点某天进详情 |
+| **进度** | 知识点掌握度（81 条知识点 + 16 个母题） |
+| **天气** | 当前天气与两天预报（Open-Meteo，不需要 key） |
+| **管理** | 环境切换（UAT/PROD）、导入导出备份、改密码、数据体检 |
+
+## 跑起来
+
+### 方式一：只看页面（单机，数据在本机浏览器里）
+
+随便一个静态服务器：
 
 ```powershell
-python -m http.server 8765 --bind 0.0.0.0   # 装了 Python
-npx serve -l 8765                            # 装了 Node
+python -m http.server 8765 --bind 0.0.0.0
 ```
 
-打开 `http://127.0.0.1:8765/` 给自己用，`http://<局域网IP>:8765/` 给同一个 WiFi 下的手机、平板用。
+打开 `http://127.0.0.1:8765/`。数据只落在当前浏览器，换设备、清缓存就各自独立（挪数据用「管理 → 导出/导入备份」）。
 
-- **数据只存在浏览器 localStorage 里**，换设备、清缓存都会各自独立，互不相通（要挪数据用「记录」页的导出 / 导入备份）。
-- 曾经用 `tools/serve.js` 把数据写到磁盘 `data/wengu-state.json`，这套已撤销：前端不再发任何请求，磁盘上的旧文件也不再更新。
+### 方式二：连后台，多设备共用一份（日常就用这个）
+
+后台默认在 `8766`，静态页由后台直接发，所以只要开后台：
+
+```powershell
+# 后台那边启动（详见 WebGu-API\README.md）
+G:\workspace\WebGu-API\start-hub-py.bat
+```
+
+| 谁 | 地址 |
+| --- | --- |
+| 这台电脑 | `http://127.0.0.1:8766/index.html` |
+| 同 WiFi 的 iPad / 手机 | `http://<本机局域网IP>:8766/index.html` |
+
+第一次打开要输密码（在 `WebGu-API\data\pin.txt`），输一次之后 30 天内免输。往后每次改动会自动往后台推，别的设备刷新就能看到。
 
 ## 目录结构
 
 ```
 WenGu-App/
-├── index.html                          # 首页：只留结构，文案/配置从配置层读取
-├── wengu.config.js                     # 唯一的配置来源（加密后的静态值）
-├── 404.html                            # 自定义 404 页，文案同样来自配置层
-├── .nojekyll                           # 空文件，关闭 Jekyll 处理
+├── index.html                  # 只留结构，文案/配置全部从配置层读
+├── wengu.app.js                # 全部业务逻辑（约 9700 行，没有框架、没有构建）
+├── wengu.css                   # 全部样式
+├── wengu.config.js             # 生成的加密配置（勿手改）
+├── wengu.knowledge.js          # 生成的知识点库（勿手改）
+├── 404.html                    # 自定义 404，文案同样来自配置层
+├── icon-*.png favicon-32.png   # 主屏图标 / favicon
+├── .nojekyll                   # 关掉 GitHub Pages 的 Jekyll
 ├── tools/
-│   ├── config.plain.js                 # 配置明文源（已 gitignore，不进仓库、不上线）
-│   └── encode-config.js                # 生成 / 还原 wengu.config.js
-├── .github/workflows/deploy.yml        # 推送 main 自动部署（校验 → 打包 dist → 发布）
-├── .gitignore
-└── README.md
+│   ├── config.plain.js         # 配置明文源（gitignore，不进仓库）
+│   ├── knowledge.plain.js      # 知识点明文源（gitignore）
+│   ├── encode-config.js        # 生成上面两个加密文件 + 刷新所有 ?v=
+│   ├── smoke-test.js           # 冒烟：配置同步、语法、文案 key
+│   ├── check-deploy.js         # 部署前自检
+│   └── split-assets.js         # 早期把 index.html 拆成外链资源用的
+├── tests/
+│   ├── helpers/page.js         # 把真页面装进 jsdom 的工具
+│   └── unit/*.test.js          # 5 个文件、22 个用例
+├── docs/学习进度.md
+└── .github/workflows/          # deploy.yml（推 main 自动发布）+ ci.yml（PR 检查）
 ```
 
-## 后端已独立：`G:\workspace\WebGu-API`
+根目录那几个 `_preview-*.html` 是早期的版式预览稿，`_preview-*.html` 已在 `.gitignore` 里，不属于站点产物，可以随时删。
 
-数据仓（Python/Node 服务、SQLite 数据库、登录鉴权、开机自启脚本）**不在本仓库**了，搬到了并排的 `G:\workspace\WebGu-API`：
+仓库里的 `data/` 是早期版本留下的磁盘数据，**已经没有任何代码往里写**，`.gitignore` 里也排除着，别当数据源看。
 
-- 启动：双击 `WebGu-API\start-hub-py.bat`，或跑 `WebGu-API\autostart-hub.ps1 -Backend python` 注册开机自启
-- 数据：`WebGu-API\data\wengu.db`（SQLite 主存储）+ `wengu-state.json` 快照 + `backups\` + `pin.txt`
-- 静态页仍从本目录发：后端默认读 `..\WenGu-App`，可用环境变量 `WENGU_APP_DIR` 指定别的目录
-- 本仓库只留构建与校验工具（`encode-config.js` / `smoke-test.js` / `split-assets.js` / `check-deploy.js`）和单元测试
+## 数据在哪
 
-## 配置与文案：单一来源 + 加密
+| 场景 | 位置 |
+| --- | --- |
+| 没连后台 | 浏览器 `localStorage` 的 `wengu_activity_v1` |
+| 连了后台 | 本地 localStorage 是缓存，真实数据推给后台存 SQLite（`WebGu-API\data\wengu.db`） |
+| 登录令牌 | localStorage 的 `wengu_token_v1`（30 天有效） |
+| 当前连的库 | localStorage 的 `wengu_env_v1`（`test` / `prod`） |
 
-页面里**不允许出现写死的文案、时长、颜色、版式数字**，这些全部集中在 `tools/config.plain.js`：
+后台不可达时页面照常能跑，改动先攒在本地，等后台起来再同步——不会因为后台没开就打不开。
 
-- `brand` / `locale`：品牌名、日期格式、星期表
-- `storage`：localStorage / sessionStorage 的 key
-- `timing` / `sound`：20+5 番茄、提示条时长、提示音、震动
-- `activities` / `extra` / `palette`：按钮表、只写进记录的「课间休息」、配色
-- `text`：所有界面文案，`{cycle}` `{min}` 这类占位符运行时替换
-- `chips` / `ocr`：快捷标签、拍照识别的引擎与阈值
-- `report`：日报画布的宽高、字号、行高、透明度、渐变
+## 配置与文案：只有一个来源
 
-改完执行：
+页面里**不允许出现写死的文案、时长、颜色、版式数字**，全部集中在 `tools/config.plain.js`（知识点在 `tools/knowledge.plain.js`）。
 
-```powershell
-node tools/encode-config.js          # 重新生成加密后的 wengu.config.js
-node tools/encode-config.js --dump   # 需要时把密文解回明文查看
-node tools/smoke-test.js             # 冒烟：配置是否同步、语法、文案 key 有没有漏
-```
-
-`smoke-test.js` 专抓「改完肉眼看不出、上线才发现」的问题：明文改了忘跑 `encode-config`、内联脚本语法坏掉、`data-s` 或 `T.xxx` 引用了配置里不存在的文案（会显示成 `undefined`）。
-
-`index.html` 只保留结构，静态文案用 `data-s="text.xxx"` 标出，脚本启动时统一填：
+`index.html` 只留结构，静态文案用 `data-s` 标出，脚本启动时统一填：
 
 ```html
 <span class="summary-label" data-s="text.summaryLabel"></span>
 <input id="nameInput" data-s-attr="placeholder" data-s="text.placeholder">
 ```
 
-### 关于「加密」的边界
-
-实现是 **JSON → 伪随机流异或（FNV-1a 播种的 xorshift32）→ Base64**，明文头部带 `WG1|` 校验标记，解码不对直接抛错。
-
-它挡的是「右键查看源码就能读到全部文案」「在仓库里搜到 key」这类顺手操作，属于**混淆级**保护。前端代码在用户浏览器里一定会被读到——真要藏 API Key，只能放后端，任何纯静态托管都做不到。
-
-
-## 首次部署
-
-### 1. 安装 Git
-
-去 https://git-scm.com/install/windows 下载 Windows 版，一路默认安装即可。装完**重开终端**，验证：
+### 改完必须跑 encode-config
 
 ```powershell
-git --version
+node tools/encode-config.js          # 重新生成两个加密文件
+node tools/encode-config.js --dump   # 需要时把密文解回明文查看
 ```
 
-### 2. 建仓库并推送
+它干两件事：
 
-在 GitHub 新建一个 **Public** 仓库（本项目已建好：`WenGu-App`，不要勾选自动生成 README），然后在本目录执行：
+1. 明文 → **JSON → 伪随机流异或（FNV-1a 播种的 xorshift32）→ Base64**，头部带 `WG1|` 校验标记，解不开直接抛错。
+2. 把 `index.html` 等 6 处的 `?v=` 换成新版本号。
+
+**第 2 步现在特别重要**：后台对带 `?v=` 的资源给了 `immutable` 长缓存（详见下面「加载性能」），漏跑这一步，iPad 会一直吃旧文件，页面看起来「改了没生效」。
+
+### 「加密」的边界
+
+它挡的是「右键查看源码就能读到全部文案」「在仓库里搜到 key」这类顺手操作，属于**混淆级**保护。前端代码在用户浏览器里一定会被读到——真要藏密钥只能放后端，纯静态托管做不到。
+
+## 日常工作流
+
+改完东西按这个顺序跑，缺一步都可能带着问题跑起来：
 
 ```powershell
-cd G:\workspace\WenGu-App
-git init
-git add .
-git commit -m "init: WenGu"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/WenGu-App.git
-git push -u origin main
+node --check wengu.app.js          # 语法
+node tools/encode-config.js        # 重生成配置 + 刷 ?v=（漏了会吃旧缓存）
+node tools/smoke-test.js           # 配置同步、文案 key、外链脚本
+node tools/check-deploy.js         # 部署前自检
+npm test                           # 22 个单元测试
 ```
 
-> `.github` 是隐藏目录，用网页拖拽上传容易漏掉，务必用命令行推送，否则工作流不会触发。
+`smoke-test.js` 专抓「改完肉眼看不出、上线才发现」的问题：明文改了忘跑 `encode-config`、内联脚本语法坏掉、`data-s` 或 `T.xxx` 引用了配置里不存在的文案（会显示成 `undefined`）。
 
-### 不装 Git 时的网页端更新
+## 单元测试
 
-改完本地文件后，逐个替换仓库里的同名文件（`Add file → Upload files` 或文件页铅笔图标 → 全选粘贴 → Commit）：
-
-1. `index.html`
-2. `wengu.config.js`（**新增文件，漏掉会白屏**）
-3. `404.html`
-4. `.github/workflows/deploy.yml`（改了打包规则时才需要）
-
-
-### 3. 打开 Pages 开关（只需一次）
-
-仓库 → **Settings** → 左侧 **Pages** → `Build and deployment` → `Source` 选择 **GitHub Actions**。
-
-漏掉这一步，工作流会跑完但站点发布不出来，报错信息是 `Pages is not enabled`。
-
-### 4. 等待部署完成
-
-仓库 → **Actions** → 工作流 `Deploy to GitHub Pages` 会依次跑两个阶段：
-
-| 阶段 | 做什么 | 耗时 |
-| --- | --- | --- |
-| 校验与打包 | 检查 `index.html` 是否存在，打包站点产物 | 约 20 秒 |
-| 发布到 GitHub Pages | 上传到 Pages 并生效 | 约 30 秒 |
-
-跑完后点进这次运行，页面底部 Summary 里会直接显示访问地址：
-
-```
-https://<你的用户名>.github.io/wengu/
+```powershell
+npm test              # 全部
+npm run test:unit     # 只跑 tests/unit
 ```
 
-### 5. 后续更新
+做法是 `tests/helpers/page.js` 用 jsdom 把**真页面**装起来（`index.html` + 三个脚本，顺序和浏览器一致），脚本里都是顶层函数声明，所以 `window.fmtClock` 这类能直接调；交互类用例走真实 DOM 点击，不直接改内部变量。
 
-改完 `index.html` 直接 `git push`，自动重新部署，无需任何手动操作。
+| 文件 | 覆盖什么 |
+| --- | --- |
+| `format.test.js`（7） | 时长、字节、日期格式化 |
+| `status-card.test.js`（5） | 本轮段行：只取本轮、短歇占行、段号、剩余/超时标签 |
+| `homework-history.test.js`（4） | 历史作业过滤、渲染、空态、搬进今天 |
+| `homework-fromday.test.js`（2） | `fromDay` 过白名单、标题后的原日期括号 |
+| `homework-review.test.js`（4） | 每天一条默认作业「回顾」 |
 
-## 工作流做了什么
+一个老坑：`normalizeHomework()` 是**严格白名单**，作业对象上新增任何业务字段都得在白名单里加一项，否则刷新/换设备后会被静默丢掉（`fromDay` 就栽过一次）。
 
-```yaml
-on: push [main]        # 推 main 触发，也可在 Actions 页手动运行
-permissions:           # 最小权限，不需要配置任何 Secret
-  contents: read       # 读代码
-  pages: write         # 写 Pages
-  id-token: write      # 换 OIDC 部署凭证
-concurrency:           # 同时只跑一个部署，新的排队不打断旧的
-```
+## 加载性能
 
-- 使用官方的 `configure-pages` / `upload-pages-artifact` / `deploy-pages` 三件套
-- 打包阶段只把 `index.html`、`404.html`、`wengu.config.js`、`.nojekyll` 复制进 `dist/` 再上传，`tools/` 和 README 不会进站点
-- 打包前会校验 `wengu.config.js` 存在且含 `window.WG`，配置漏传会直接报错而不是白屏
-- 加了 `timeout-minutes: 10`，卡住不会一直挂着占额度
+后台给静态资源做了三件事（实现在 `WebGu-API\wengu-hub.py`）：
+
+- **gzip**：文本类资源压后发，首页那 591KB 实测降到约 202KB
+- **版本化长缓存**：带 `?v=` 的资源给 `immutable`，第二次打开这些文件一个字节都不重下
+- **ETag / 304**：`index.html` 不带版本号且每次要问，但没改动时只回 304
+
+所以：**改了代码忘了跑 `encode-config`，长缓存会让你以为改动没生效。**
+
+## 部署到 GitHub Pages（可选）
+
+局域网用不着这步；想让家里以外也能打开时才需要。仓库地址 `github.com/super77/WenGu-App`。
+
+1. 仓库 → Settings → Pages → Source 选 **GitHub Actions**（漏这步会报 `Pages is not enabled`）
+2. `git push` 到 `main` → Actions 里 `Deploy to GitHub Pages` 跑两段：校验打包（约 20 秒）→ 发布（约 30 秒）
+3. 地址形如 `https://<用户名>.github.io/WenGu-App/`
+
+打包只把 `index.html`、`404.html`、`wengu.config.js`、`wengu.knowledge.js`、`wengu.css`、`wengu.app.js`、图标和 `.nojekyll` 复制进 `dist/`，`tools/`、`tests/` 和 README 都不进站点。打包前会校验 `wengu.config.js` 里有 `window.WG`、`wengu.knowledge.js` 里有 `window.WGK`，配置漏传直接报错而不是白屏。
+
+> Pages 是纯静态的，没有后端。想登录同步得连回本机后台，而那需要公网可达——不做。
 
 ## 常见问题
 
 | 现象 | 处理 |
 | --- | --- |
-| `Pages is not enabled` | 第 3 步没做，去 Settings → Pages 选 GitHub Actions |
-| `Missing index.html` | 根目录的 `index.html` 没推上去，检查 `git status` 与 `.gitignore` |
-| 访问 404 | 等 1~2 分钟；确认仓库是 Public，且访问路径里的仓库名拼写一致 |
-| 内容没更新 | 强制刷新 `Ctrl + F5`，或在链接后加 `?v=2` 绕过缓存 |
-| 页面样式错乱、图片裂 | 静态资源用了 `/xxx.png` 这种根路径；项目站点应写成 `./assets/xxx.png` |
-| 国内访问慢或空白 | `github.io` 在国内链路不稳定，属网络问题，非配置错误 |
-
-## 两种部署模式，只选一种
-
-本项目用的是 **Actions 模式**。另一种是 **分支模式**（Settings → Pages → Source 选 `Deploy from a branch`，指到 `main` / `root`），两下点完就走，但需要把 `.github` 目录删掉，否则两套机制混用会让 Actions 报错。
-
-## 说明
-
-- 免费额度：站点 1 GB、单文件 100 MB、月流量 100 GB、每小时 10 次构建，个人项目远够用
-- Pages 站点是**纯静态**的，没有后端；需要存数据要靠浏览器 localStorage 或外部 API
+| 改了代码但页面没变 | 先确认跑过 `node tools/encode-config.js`（换 `?v=`）；再确认不是长缓存，硬刷新一次 |
+| 页面白屏 | 多半是 `wengu.config.js` 缺了或坏了。`node tools/encode-config.js` 重生成，看控制台报的「配置解码失败」 |
+| 界面出现 `undefined` | `T.xxx` 引用了配置里不存在的文案，跑 `node tools/smoke-test.js` 会指出来 |
+| iPad 打不开 | 后台没开、防火墙没放行 8766、或不是同一个 WiFi。见 `WebGu-API\README.md` |
+| 一直要输密码 | 令牌 30 天到期，或后台改过密码（改密码会清空所有令牌） |
+| 天气不显示 | 外网不通，或浏览器没给定位权限；天气挂了不影响记学习 |
 
 ## 命名约定
 
 - 中文名：**温故**
-- 英文标识：**WenGu**（驼峰，便于视觉断词）
+- 英文标识：**WenGu**（驼峰，便于断词）
 - 仓库名 / 域名 / 包名：一律小写 `wengu`
