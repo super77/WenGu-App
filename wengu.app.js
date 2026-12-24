@@ -1310,6 +1310,14 @@ function syncWindows(now) {
     if (!btn) return;
     btn.hidden = on.indexOf(a.key) < 0;
   });
+
+  // 迷你按钮排成一行：列数跟着"当前可见几个"走。
+  // 写死列数迟早会和 ACTS 对不上——现在有 7 个可见，多一个就掉到第二行。
+  const grid = document.getElementById('grid');
+  if (grid) {
+    const visible = grid.querySelectorAll('.act.mini:not([hidden])').length;
+    if (visible > 0) grid.style.setProperty('--act-cols', String(visible));
+  }
 }
 
 /* 娱乐区：默认由家长藏着；展开状态记在 localStorage */

@@ -1165,10 +1165,12 @@
     background: rgba(255, 255, 255, 0.22);
   }
 
-  /* 按钮网格：学习一整行，其余 6 个迷你按钮并排一行 */
+  /* 按钮网格：学习独占一整行，其余迷你按钮始终排成一排。
+     列数不写死，由 syncWindows 按"当前可见几个"设到 --act-cols 上，
+     这样加一个活动、或者按时段换一顿饭，都不会多出一行。 */
   .grid {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--act-cols, 6), minmax(0, 1fr));
     gap: 6px;
     margin-top: 14px;
   }
@@ -1325,11 +1327,19 @@
 
   .act.mini .sub:empty { display: none; }
 
-  /* 小屏（iPhone SE 一类）再收一点，保证 6 个按钮不换行 */
-  @media (max-width: 380px) {
+  /* 小屏再收一点：一排 7 个也要放得下，名字别被裁成省略号 */
+  @media (max-width: 430px) {
     .act.mini .ico { width: 26px; height: 26px; font-size: 14px; border-radius: 8px; }
     .act.mini .name { font-size: 9.5px; }
     .act.mini .sub { font-size: 9px; }
+  }
+
+  /* 再窄一档（360 上下，Redmi / iPhone SE 这类）：四个字的名字也放得下，
+     左右留白收成 0、字再小半号，间距一起收 */
+  @media (max-width: 380px) {
+    .grid { gap: 4px; }
+    .act.mini { padding: 9px 0 8px; }
+    .act.mini .name { font-size: 9px; }
   }
 
   .act.wide .name { font-size: 17px; }
