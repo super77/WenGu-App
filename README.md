@@ -44,6 +44,27 @@ G:\workspace\WebGu-API\start-hub-py.bat
 
 第一次打开要输密码（在 `WebGu-API\data\pin.txt`），输一次之后 30 天内免输。往后每次改动会自动往后台推，别的设备刷新就能看到。
 
+> 后台开了 https 之后（见下面「方式三」），**这台电脑**的地址变成 `http://127.0.0.1:8768/index.html`，
+> 局域网是 `https://<IP>:8766`。8768 是后台额外挂的本机 http 口，为的是不必先把根证书装进 Windows。
+
+### 方式三：后台没开机也能用（离线）
+
+前台本身也由后台发页，所以后台一停，连 HTML 都拿不到。为此加了 `sw.js`：
+
+- 打开过一次之后，外壳（HTML / CSS / JS / 图标）存在本地，**后台停着也能打开、能记录**
+- `/api/*` 一律不缓存；页面导航 network-first（3 秒回落缓存）；带 `?v=` 的资源 cache-first
+- 记录先进 localStorage，后台回来自动用 `hubSync()` 合并补推
+
+**限制**：浏览器只允许在 `https` / `localhost` / `127.0.0.1` 上注册 Service Worker。
+
+| 从哪打开 | 能否离线 |
+| --- | --- |
+| `http://127.0.0.1:8766`（本机） | ✅ 127.0.0.1 算安全上下文 |
+| `http://<局域网IP>:8766`（iPad） | ❌ 注册被拒，主机一停就打不开 |
+| `https://<局域网IP>:8766`（iPad） | ✅ 需要先装一次根证书，见 `WebGu-API\README.md` 的「HTTPS 与离线打开」 |
+
+所以 iPad 要吃离线能力，得让后台发 https。装过证书之后从主屏图标进，别每次开新标签页。
+
 ## 目录结构
 
 ```
@@ -54,6 +75,8 @@ WenGu-App/
 ├── wengu.config.js             # 生成的加密配置（勿手改）
 ├── wengu.knowledge.js          # 生成的知识点库（勿手改）
 ├── 404.html                    # 自定义 404，文案同样来自配置层
+├── sw.js                       # 离线外壳：缓存 HTML/CSS/JS，/api/* 不缓存
+├── manifest.webmanifest        # 装到主屏后按独立窗口打开
 ├── icon-*.png favicon-32.png   # 主屏图标 / favicon
 ├── .nojekyll                   # 关掉 GitHub Pages 的 Jekyll
 ├── tools/
