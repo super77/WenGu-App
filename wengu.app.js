@@ -586,6 +586,27 @@ function startGate() {
     });
 }
 
+/* ===================== 离线外壳 =====================
+ * 页面本身也是主机发出来的：Win10 一关机，连 index.html 都拿不到，本机数据再多也进不了 App。
+ * sw.js 把外壳存一份，装过之后主机没开也能打开、能记录，主机回来再由 hubSync 合并上去。
+ * 只在安全上下文（https / localhost / 127.0.0.1）里注册：局域网 http 下浏览器不允许，
+ * 注册必然失败，这里静默跳过，不影响原来怎么用。
+ */
+function offlineVersion() {
+  const link = document.querySelector('link[rel="stylesheet"][href*="?v="]');
+  const m = link && /[?&]v=([\w]+)/.exec(link.getAttribute('href') || '');
+  return (m && m[1]) || 'dev';
+}
+
+function initOffline() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!window.isSecureContext) return;
+  // 版本号跟着 ?v= 走：改一次代码两边一起换，缓存名跟着变，旧副本自己清掉
+  navigator.serviceWorker
+    .register('./sw.js?v=' + offlineVersion(), { scope: './' })
+    .catch(function () {});
+}
+
 /* ===================== 局域网数据仓（Win10 当主机） =====================
  * 浏览器碰不到 \\主机\共享 这种网络路径，所以由 Win10 上的独立后端（G:\workspace\WebGu-API）读写文件，
  * 页面只管跟它要数据、往里存。手机、iPad、另一台电脑打开 http://<主机IP>:8766 就是同一份。
@@ -9726,6 +9747,7 @@ function init() {
   initKpMiss();
   initKpSpeak();
   initGate();
+  initOffline();
 
   // 先过登录闸门：数据仓认了这个设备，才去拉数据、往里写
   startGate();

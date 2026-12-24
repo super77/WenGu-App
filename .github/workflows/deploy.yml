@@ -97,6 +97,7 @@ jobs:
           set -e
           mkdir -p dist
           cp index.html 404.html wengu.config.js wengu.css wengu.app.js .nojekyll dist/
+          cp sw.js manifest.webmanifest dist/
           cp icon-180.png icon-512.png favicon-32.png dist/
           if [ -f wengu.knowledge.js ]; then cp wengu.knowledge.js dist/; fi
           echo "站点产物："

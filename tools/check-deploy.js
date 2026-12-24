@@ -75,6 +75,13 @@ try {
   const forgotten = refs.filter((r) => !listed.includes(r.file));
   if (forgotten.length) fail('deploy.yml 的 cp 白名单漏了：' + forgotten.map((r) => r.file).join('、') + '（线上会 404）');
   else ok('部署白名单覆盖了页面引用的所有文件');
+
+  // 离线外壳不走 src/href，上面的正则抓不到，单独查一遍
+  ['sw.js', 'manifest.webmanifest'].forEach((f) => {
+    if (!fs.existsSync(path.join(ROOT, f))) fail(f + ' 不存在（离线打开与「添加到主屏幕」会失效）');
+    else if (!listed.includes(f)) fail('deploy.yml 的 cp 白名单漏了 ' + f + '（线上会 404）');
+    else ok(f + ' 已列入部署白名单');
+  });
 } catch (e) {
   soft('读不到 deploy.yml，跳过白名单检查');
 }
