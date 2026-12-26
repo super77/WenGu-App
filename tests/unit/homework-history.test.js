@@ -17,15 +17,51 @@ const STORE = 'wengu_activity_v1';
 const HIST = 'wengu_hw_hist_v1';
 const DAY = 86400000;
 
-/** 相对今天造历史：今天一条没开始、昨天一条没做完、前天一条做到一半、三天前一条做完 */
+function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+/* 跟 wengu.app.js 里的 dayKey 同一套：本地日期，YYYY-MM-DD */
+function dayKeyOf(ts) {
+  const d = new Date(ts);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+/* 跟 hwTodayKeys 同一套规则：周末要把周五也算成今天（周五作业周末能编辑）。
+   这里复制一份是为了能在造数据时就避开那天；第一个用例会核对它和 app 里的一致。 */
+function todayKeysOf(ts) {
+  const d = new Date(ts);
+  const keys = [dayKeyOf(ts)];
+  const wd = d.getDay();
+  if (wd === 0 || wd === 6) {
+    const fri = new Date(ts);
+    fri.setDate(d.getDate() - (wd === 0 ? 2 : 1));
+    keys.push(dayKeyOf(fri.getTime()));
+  }
+  return keys;
+}
+
+/**
+ * 造历史：今天一条没开始、再往前三条。
+ *
+ * 「往前几天」不能写死 1/2/3 天 —— 周六的昨天是周五，而周五作业在周末
+ * 也算今天的，写死的话一到周末这条用例就翻车。所以往回数的时候
+ * 跳过所有被算作今天的日子，断言里的顺序才有意义。
+ */
 function buildHomework(now) {
-  const d = new Date(now);
-  const base = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 19, 0, 0).getTime();
+  const base = new Date(now);
+  base.setHours(19, 0, 0, 0);
+
+  const skip = todayKeysOf(now);
+  const back = [];
+  for (let i = 1; back.length < 3; i += 1) {
+    const t = base.getTime() - i * DAY;
+    if (skip.indexOf(dayKeyOf(t)) < 0) back.push(t);
+  }
+
   return [
-    { id: 1, at: now - 60 * 60000, title: '口算第 18 页', status: 'todo', cat: 'math' },
-    { id: 2, at: base - DAY, title: '数学练习册 P32 应用题', status: 'todo', cat: 'math' },
-    { id: 3, at: base - 2 * DAY, title: '语文生字抄写第 9 课', status: 'doing', cat: 'chinese' },
-    { id: 4, at: base - 3 * DAY, title: '英语 Unit5 单词默写', status: 'done', cat: 'english' },
+    { id: 1, at: now, title: '口算第 18 页', status: 'todo', cat: 'math' },
+    { id: 2, at: back[0], title: '数学练习册 P32 应用题', status: 'todo', cat: 'math' },
+    { id: 3, at: back[1], title: '语文生字抄写第 9 课', status: 'doing', cat: 'chinese' },
+    { id: 4, at: back[2], title: '英语 Unit5 单词默写', status: 'done', cat: 'english' },
   ];
 }
 
@@ -59,15 +95,22 @@ async function openSeeded(histOn, homework) {
 }
 
 test('histHomework：只收不是今天、还没做完的，按日期倒序', async (t) => {
-  const { page } = await openSeeded(true);
+  const { page, now } = await openSeeded(true);
   t.after(() => page.close());
+
+  // 造数据时复制的规则得和 app 里的一致，不然周末的假数据还是错的
+  assert.deepStrictEqual(
+    todayKeysOf(now).sort(),
+    Array.from(page.window.hwTodayKeys()).sort(),
+    '用例里的「今天」要和 hwTodayKeys 判出来的一样'
+  );
 
   const items = page.window.histHomework();
 
   assert.deepStrictEqual(
     Array.from(items, (h) => h.id),
     [2, 3],
-    '今天那条不算历史；昨天没做完的排在前面；做完的英语不出现'
+    '今天那条不算历史；越近的排在前面；做完的英语不出现'
   );
 });
 
