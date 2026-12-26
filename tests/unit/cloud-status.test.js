@@ -179,3 +179,47 @@ test('云端还没有 app_state 这张表：别的数据照常同步', async (t)
   const saved = JSON.parse(page.window.localStorage.getItem(STORE));
   assert.strictEqual(saved.records.length, 1, '记录该在还在');
 });
+
+test('改了学习日历：放假设置也跟着同步上去', async (t) => {
+  const store = makeStore(null);
+  const page = await loadPage({
+    cloud: CONFIGURED,
+    fetch: store.fetch,
+    storage: Object.assign(sessionStorage(), {
+      [STORE]: JSON.stringify({
+        records: [], running: null, focus: null, paused: null,
+        notes: [], homework: [], mistakes: [], school: [],
+        calendar: { firstYear: 2024, offdays: ['2026-12-28'] },
+        knowledge: {}, items: [], sound: {}, view: 'kid',
+      }),
+    }),
+  });
+  t.after(() => page.close());
+
+  await page.window.cloudSync();
+
+  const data = store.tables.app_state[0].data;
+  assert.ok(data.calendar, '日历设置要传上去');
+  assert.deepStrictEqual(data.calendar.offdays, ['2026-12-28']);
+});
+
+test('另一端改过日历：刷新后按同一份算上学日', async (t) => {
+  const store = makeStore({
+    family_id: FAMILY,
+    rev: 5,
+    data: { calendar: { firstYear: 2024, offdays: ['2026-12-29'], makeup: { '2026': ['2027-01-04'] } } },
+  });
+
+  const page = await loadPage({
+    cloud: CONFIGURED,
+    fetch: store.fetch,
+    storage: Object.assign(sessionStorage(), { [STORE]: stateWith(null) }),
+  });
+  t.after(() => page.close());
+
+  await page.window.cloudSync();
+
+  const saved = JSON.parse(page.window.localStorage.getItem(STORE));
+  assert.deepStrictEqual(saved.calendar.offdays, ['2026-12-29']);
+  assert.strictEqual(saved.calendar.firstYear, 2024);
+});

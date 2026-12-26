@@ -512,6 +512,24 @@ function applyStatus(pieces) {
   return true;
 }
 
+/* ---------- 学习日历设置（入学年份、学期、放假、补课）----------
+ * 这是全家共用的一套：这台设了哪天放假，另一台必须跟着算成不上学，
+ * 否则两边的「今天该做哪些」会对不上。跟 status 一样走 app_state，各算各的指纹。 */
+const CLOUD_CAL_KEY = 'wengu_cloud_cal_v1';
+let cloudCalFp = '';
+
+function calPieces(s) {
+  return (s.calendar && typeof s.calendar === 'object') ? s.calendar : {};
+}
+
+function calLoad() {
+  try { cloudCalFp = localStorage.getItem(CLOUD_CAL_KEY) || ''; } catch (e) { cloudCalFp = ''; }
+}
+
+function calSave() {
+  try { localStorage.setItem(CLOUD_CAL_KEY, cloudCalFp || ''); } catch (e) {}
+}
+
 /** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
 /** 云端请求排队跑：两处同时发起时（自动同步 + 手动点同步）不会互相踩 */
 function cloudSerial(fn) {
@@ -562,6 +580,16 @@ async function cloudFlushOnce() {
         await cloud.putAppState({ status: pieces });
         cloudStatusFp = fp;
         statusSave();
+      }
+
+      // 日历设置跟着走：改一处放假、补课，另一台刷新后按同一份算上学日
+      const cal = calPieces(state);
+      const calFp = WGCloud.fingerprint(cal);
+      const calHas = Object.keys(cal).length > 0;
+      if (calFp !== cloudCalFp && (calHas || cloudCalFp)) {
+        await cloud.putAppState({ calendar: cal });
+        cloudCalFp = calFp;
+        calSave();
       }
     } catch (e) {
       cloudErr = String((e && e.message) || e);
@@ -641,11 +669,18 @@ async function cloudSyncOnce() {
     // 单独 try：这边读不到就当没读到，不能连累刚镜像好的数据。
     try {
       const remote = await cloud.getAppState();
-      const pieces = remote && remote.data ? remote.data.status : null;
-      if (pieces) {
-        applyStatus(pieces);
-        cloudStatusFp = WGCloud.fingerprint(pieces);
-        statusSave();
+      const d = remote && remote.data ? remote.data : null;
+      if (d) {
+        if (d.status) {
+          applyStatus(d.status);
+          cloudStatusFp = WGCloud.fingerprint(d.status);
+          statusSave();
+        }
+        if (d.calendar && typeof d.calendar === 'object' && Object.keys(d.calendar).length) {
+          state.calendar = d.calendar;
+          cloudCalFp = WGCloud.fingerprint(d.calendar);
+          calSave();
+        }
       }
     } catch (e) {
       cloudErr = String((e && e.message) || e);
@@ -788,6 +823,7 @@ async function gateSubmit() {
     closeGate();
     snapLoad();
     statusLoad();
+    calLoad();
     await cloudSync();
     renderAll();
     toast(T.cloudLoggedIn);
@@ -836,6 +872,7 @@ function startGate() {
 
   snapLoad();
   statusLoad();
+  calLoad();
 
   if (!cloud.hasSession()) { openGate(''); return Promise.resolve(); }
 

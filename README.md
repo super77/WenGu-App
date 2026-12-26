@@ -163,7 +163,7 @@ npm run test:unit     # 只跑 tests/unit
 | `homework-review.test.js` | 默认作业「回顾」：只在上学日自动加一条 |
 | `review-schoolday.test.js`（3） | 上学日判据：周六、寒假不加，周五加 |
 | `cloud-mirror.test.js`（3） | 有网以云端为准：补行、跟删、空表不清本地 |
-| `cloud-status.test.js`（3） | 当前状态（学习中/休息/暂停）跟着同步，两端看到同一件事 |
+| `cloud-status.test.js`（6） | 当前状态、学习日历跟着同步，两端看到同一件事 |
 
 两个老坑：
 
