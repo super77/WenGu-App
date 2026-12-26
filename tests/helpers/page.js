@@ -87,6 +87,7 @@ function installStubs(window) {
 /**
  * @param {object} [options]
  * @param {object} [options.storage] 预置的 localStorage 键值
+ * @param {object} [options.cloud] 覆盖配置里的 cloud 段（{url, key}），不传就用真密文里那份
  * @param {boolean} [options.fsDir] true 时提供 File System Access 的替身（有 indexedDB + showDirectoryPicker）
  * @param {object} [options.dirHandle] 配合 fsDir 使用的目录句柄替身
  * @returns {Promise<{window: object, document: object, dom: object, errors: string[], close: function}>}
@@ -123,6 +124,14 @@ async function loadPage(options = {}) {
 
   SCRIPTS.forEach(function (f) {
     window.eval(readAsset(f));
+    // 配置刚解出来、app.js 还没跑：这时覆盖云端地址最干净，
+    // 用例不用依赖仓库里那份密文到底填了什么。
+    // 解出来的 WG 是冻结的，只能整体换一个对象，改不动它的属性。
+    if (f === 'wengu.config.js' && options.cloud) {
+      window.WG = Object.assign({}, window.WG, {
+        cloud: Object.assign({}, window.WG.cloud, options.cloud),
+      });
+    }
   });
 
   return {
