@@ -1,9 +1,10 @@
 name: Deploy to GitHub Pages
 
-# 触发条件：推送到任意分支，或在 Actions 页面手动点击运行
+# 触发条件：只认正式分支（main）和开发分支（init-tabs），其它临时分支不发布；
+# 也可在 Actions 页面手动点击运行
 on:
   push:
-    branches: ['**']      # 所有分支都触发；不含 tag
+    branches: ['main', 'init-tabs']
   workflow_dispatch:
 
 # 最小权限：读代码、写 Pages、用 id-token 换取部署凭证（无需任何 Secret）
@@ -84,7 +85,7 @@ jobs:
         run: |
           set -e
           # 样式和主程序已经从 index.html 拆出去了，缺一个就是白屏 / 裸HTML
-          for f in wengu.css wengu.app.js; do
+          for f in wengu.css wengu.app.js wengu.cloud.js; do
             if [ ! -f "$f" ]; then
               echo "::error file=$f::缺少 $f，页面会没有样式或直接白屏"
               exit 1
@@ -96,7 +97,7 @@ jobs:
         run: |
           set -e
           mkdir -p dist
-          cp index.html 404.html wengu.config.js wengu.css wengu.app.js .nojekyll dist/
+          cp index.html 404.html wengu.config.js wengu.css wengu.app.js wengu.cloud.js .nojekyll dist/
           cp sw.js manifest.webmanifest dist/
           cp icon-180.png icon-512.png favicon-32.png dist/
           if [ -f wengu.knowledge.js ]; then cp wengu.knowledge.js dist/; fi
