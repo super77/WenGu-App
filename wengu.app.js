@@ -6919,7 +6919,22 @@ function renderHomework() {
   }).join('');
 }
 
-/* 每天一条默认作业「回顾」：一天只加一次，家长自己删了当天也不再补 */
+/* 某天算不算上学日：跟学习日历同一套判据 —— 周末、法定假日、手动放假不算，
+   串休和手动补课算。日历配置没覆盖到的学年（比如还没填的那一年）退回周一到周五，
+   免得配置缺一段就把回顾作业整个掐掉。 */
+function isSchoolDay(k) {
+  const y = Number(String(k).slice(0, 4));
+  const m = Number(String(k).slice(5, 7)) || 1;
+  const ay = m >= 9 ? y : y - 1;                 // 学年按秋季开学那年算
+  const days = schoolDaysOf(ay, calSettings());
+  if (!days.length) {
+    const wd = parseDayKey(k).getDay();
+    return wd >= 1 && wd <= 5;
+  }
+  return days.indexOf(k) >= 0;
+}
+
+/* 默认作业「回顾」：一天只加一次，家长自己删了当天也不再补；周末和假期不加 */
 const HW_REVIEW_KEY = 'wengu_review_day_v1';
 let hwReviewDay = '';
 
@@ -6928,6 +6943,7 @@ function ensureReviewHomework(now) {
   const k = dayKey(ts);
   if (k === hwReviewDay) return false;
   hwReviewDay = k;
+  if (!isSchoolDay(k)) return false;
 
   // 别的设备可能已经加过：今天已经有「回顾」就不再添第二条
   const has = state.homework.some(function (h) {

@@ -19,6 +19,15 @@ function localDayKey(d) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 
+/* 固定用周五做样例：回顾只在上学日生成，跟着跑测试的那天走会时好时坏 */
+function friday(y, m, d) { return new Date(y, m - 1, d, 9, 0, 0).getTime(); }
+const SCHOOL_DAY = friday(2026, 12, 25);
+
+function savedHomework(page) {
+  const st = JSON.parse(page.window.localStorage.getItem(STORE) || '{}');
+  return (st.homework || []);
+}
+
 function seedState(homework) {
   return {
     records: [],
@@ -43,11 +52,14 @@ async function openSeeded(homework, extra) {
   return loadPage({ storage });
 }
 
-test('ensureReviewHomework：今天空着就自动摆一条「回顾」', async (t) => {
+test('ensureReviewHomework：上学日空着就自动摆一条「回顾」', async (t) => {
   const page = await openSeeded([]);
   t.after(() => page.close());
 
-  const list = Array.from(page.window.todayHomework());
+  assert.strictEqual(page.window.ensureReviewHomework(SCHOOL_DAY), true, '周五该加');
+  page.window.saveState();
+
+  const list = savedHomework(page).filter((h) => h.auto === 'review');
   assert.strictEqual(list.length, 1, '一天只有这一条默认作业');
   assert.strictEqual(list[0].title, '回顾');
   assert.strictEqual(list[0].status, 'todo');
@@ -81,9 +93,8 @@ test('ensureReviewHomework：同一天第二次调用不再动手', async (t) =>
   const page = await openSeeded([]);
   t.after(() => page.close());
 
-  assert.strictEqual(page.window.ensureReviewHomework(), false, '第二次调用直接返回 false');
-  assert.strictEqual(
-    Array.from(page.window.todayHomework()).filter((h) => h.title === '回顾').length,
-    1
-  );
+  assert.strictEqual(page.window.ensureReviewHomework(SCHOOL_DAY), true, '第一次加上');
+  assert.strictEqual(page.window.ensureReviewHomework(SCHOOL_DAY), false, '第二次调用直接返回 false');
+  page.window.saveState();
+  assert.strictEqual(savedHomework(page).filter((h) => h.auto === 'review').length, 1);
 });

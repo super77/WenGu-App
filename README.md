@@ -160,7 +160,9 @@ npm run test:unit     # 只跑 tests/unit
 | `status-card.test.js` | 本轮段行：只取本轮、短歇占行、段号、剩余/超时标签 |
 | `homework-history.test.js`（4） | 历史作业过滤、渲染、空态、搬进今天（含周末规则） |
 | `homework-fromday.test.js` | `fromDay` 过白名单、标题后的原日期括号 |
-| `homework-review.test.js` | 每天一条默认作业「回顾」 |
+| `homework-review.test.js` | 默认作业「回顾」：只在上学日自动加一条 |
+| `review-schoolday.test.js`（3） | 上学日判据：周六、寒假不加，周五加 |
+| `cloud-mirror.test.js`（3） | 有网以云端为准：补行、跟删、空表不清本地 |
 
 两个老坑：
 
