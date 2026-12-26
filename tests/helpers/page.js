@@ -18,7 +18,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const ROOT = path.resolve(__dirname, '..', '..');
 
 /** 页面按这个顺序加载脚本，见 index.html 末尾 */
-const SCRIPTS = ['wengu.config.js', 'wengu.knowledge.js', 'wengu.app.js'];
+const SCRIPTS = ['wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js', 'wengu.app.js'];
 
 function readAsset(name) {
   return fs.readFileSync(path.join(ROOT, name), 'utf8');

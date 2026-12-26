@@ -1,0 +1,618 @@
+'use strict';
+
+/**
+ * 温故 · 云端数据层
+ *
+ * 页面是零构建的纯静态页，所以这里不用 npm 包、不引入 SDK：
+ * 直接对 Supabase 的 REST 和 Auth 端点发 fetch。整个文件不碰 DOM，
+ * 只管「state 怎么拆成行、行怎么拼回 state、请求怎么发」。
+ *
+ * 三条设计底线，和 App 原来的离线优先路线一致：
+ *
+ * 1. 本地永远是权威。这里只负责把本地的东西推上去、把云端的拉下来，
+ *    从不在网络失败时丢数据 —— 失败就排队，回来再发。
+ * 2. 删除要留痕。行级同步下，一条记录被删掉，别的设备拉到的还是旧行，
+ *    会当成「云端有、本地没有」补回来。所以删除一律写 deleted_at，不物理删。
+ * 3. 请求都带登录态。RLS 靠 auth.uid()，没有 token 就是空结果，
+ *    所以没登录时整个模块静默不动，页面照常用本地数据。
+ *
+ * 对外只有 window.WGCloud 一个入口。
+ */
+
+(function (global) {
+  /* 行级表。app_state 单独处理：它一行装零碎状态，不是列表。 */
+  const TABLES = ['lesson_record', 'homework', 'note', 'school_day', 'mistake', 'knowledge', 'learning_item'];
+
+  /* 拉取时往回多看几秒：updated_at 是毫秒级的，两台设备同刻写会并列，
+     严格用 gt 可能漏掉并列的那条。多拉一点，按 id 去重即可。 */
+  const WATERMARK_SLACK_MS = 5000;
+
+  const QUEUE_KEY = 'wengu_cloud_queue_v1';
+  const WATERMARK_KEY = 'wengu_cloud_wm_v1';
+  const SESSION_KEY = 'wengu_cloud_session_v1';
+
+  /* ------------------------------------------------------------------ 行映射 */
+
+  /* 每行都带一份 raw（原始对象）。前端以后加字段、这边没建列，
+     数据仍然不会丢，事后补迁移回填即可。 */
+
+  function recToRow(r) {
+    return {
+      id: r.id,
+      key: r.key,
+      name: r.name || '',
+      start_ms: r.start,
+      end_ms: r.end,
+      seconds: r.seconds || 0,
+      sess: r.sess || 0,
+      est: r.est || 0,
+      submitted: !!r.submitted,
+      checked: !!r.checked,
+      raw: r,
+    };
+  }
+
+  function recFromRow(row) {
+    const base = plain(row.raw);
+    const rec = {
+      id: num(row.id),
+      key: row.key,
+      start: num(row.start_ms),
+      end: num(row.end_ms),
+      seconds: num(row.seconds),
+    };
+    if (row.name) rec.name = row.name;
+    if (row.sess) rec.sess = num(row.sess);
+    if (row.est) rec.est = num(row.est);
+    if (row.submitted) rec.submitted = true;
+    if (row.checked) rec.checked = true;
+    // raw 里可能有后来加的字段，先铺开再用列值覆盖，两边都不丢
+    return Object.assign(base, rec);
+  }
+
+  function hwToRow(h) {
+    return {
+      id: h.id,
+      title: h.title,
+      subject: h.subject || '',
+      status: h.status || 'todo',
+      missing: !!h.missing,
+      cat: h.cat || '',
+      at_ms: h.at,
+      from_day: h.fromDay || null,
+      auto: h.auto || '',
+      raw: h,
+    };
+  }
+
+  function hwFromRow(row) {
+    const base = plain(row.raw);
+    return Object.assign(base, {
+      id: num(row.id),
+      title: row.title,
+      subject: row.subject || '',
+      status: row.status || 'todo',
+      missing: !!row.missing,
+      cat: row.cat || '',
+      at: num(row.at_ms),
+      updated: base.updated || num(row.at_ms),
+      fromDay: row.from_day || '',
+      auto: row.auto || '',
+    });
+  }
+
+  function noteToRow(n) {
+    return {
+      id: n.id,
+      type: n.type || 'study',
+      name: n.name,
+      extra: n.extra || '',
+      memo: n.memo || '',
+      at_ms: n.at,
+      done: !!n.done,
+      checked: !!n.checked,
+      fixed: !!n.fixed,
+      deducts: Array.isArray(n.deducts) ? n.deducts : [],
+      raw: n,
+    };
+  }
+
+  function noteFromRow(row) {
+    const base = plain(row.raw);
+    return Object.assign(base, {
+      id: num(row.id),
+      type: row.type || 'study',
+      name: row.name,
+      extra: row.extra || '',
+      memo: row.memo || '',
+      at: num(row.at_ms),
+      done: !!row.done,
+      checked: !!row.checked,
+      fixed: !!row.fixed,
+      deducts: Array.isArray(row.deducts) ? row.deducts : [],
+    });
+  }
+
+  function schoolToRow(s) {
+    return {
+      id: s.id,
+      slot: s.slot || 'class',
+      subject: s.subject || '',
+      what: s.what || '',
+      at_ms: s.at,
+      raw: s,
+    };
+  }
+
+  function schoolFromRow(row) {
+    const base = plain(row.raw);
+    return Object.assign(base, {
+      id: num(row.id),
+      slot: row.slot || 'class',
+      subject: row.subject || '',
+      what: row.what || '',
+      at: num(row.at_ms),
+    });
+  }
+
+  function mistakeToRow(m) {
+    return {
+      id: m.id,
+      title: m.title,
+      subject: m.subject || '',
+      why: m.why || '',
+      fix: m.fix || '',
+      fixed: !!m.fixed,
+      at_ms: m.at,
+      raw: m,
+    };
+  }
+
+  function mistakeFromRow(row) {
+    const base = plain(row.raw);
+    return Object.assign(base, {
+      id: num(row.id),
+      title: row.title,
+      subject: row.subject || '',
+      why: row.why || '',
+      fix: row.fix || '',
+      fixed: !!row.fixed,
+      at: num(row.at_ms),
+    });
+  }
+
+  function knowledgeToRow(pointId, k) {
+    return {
+      point_id: pointId,
+      level: clampLevel(k.level),
+      streak: num(k.streak),
+      pass: num(k.pass),
+      fail: num(k.fail),
+      last_at_ms: num(k.lastAt),
+      next_at_ms: num(k.nextAt),
+      chars: plain(k.chars),
+      segs: plain(k.segs),
+      drill: plain(k.drill),
+      log: Array.isArray(k.log) ? k.log : [],
+      raw: k,
+    };
+  }
+
+  function knowledgeFromRow(row) {
+    const base = plain(row.raw);
+    const out = {
+      level: clampLevel(row.level),
+      streak: num(row.streak),
+      pass: num(row.pass),
+      fail: num(row.fail),
+      lastAt: num(row.last_at_ms),
+      log: Array.isArray(row.log) ? row.log : [],
+    };
+    if (num(row.next_at_ms)) out.nextAt = num(row.next_at_ms);
+    if (isObj(row.chars) && Object.keys(row.chars).length) out.chars = row.chars;
+    if (isObj(row.segs) && Object.keys(row.segs).length) out.segs = row.segs;
+    if (isObj(row.drill) && Object.keys(row.drill).length) out.drill = row.drill;
+    return Object.assign(base, out);
+  }
+
+  function itemToRow(it) {
+    return {
+      name: it.name,
+      cat: it.cat || '',
+      at_ms: num(it.at),
+      n: Math.max(1, num(it.n) || 1),
+    };
+  }
+
+  function itemFromRow(row) {
+    return {
+      name: row.name,
+      cat: row.cat || '',
+      at: num(row.at_ms),
+      n: Math.max(1, num(row.n) || 1),
+    };
+  }
+
+  /* 整份 state -> 各表的行。不传 family_id，由客户端统一注入。 */
+  function rowsFromState(state) {
+    const s = state || {};
+    const out = {};
+    out.lesson_record = (s.records || []).map(recToRow);
+    out.homework = (s.homework || []).map(hwToRow);
+    out.note = (s.notes || []).map(noteToRow);
+    out.school_day = (s.school || []).map(schoolToRow);
+    out.mistake = (s.mistakes || []).map(mistakeToRow);
+    out.knowledge = Object.keys(s.knowledge || {}).map(function (id) {
+      return knowledgeToRow(id, s.knowledge[id]);
+    });
+    out.learning_item = (s.items || []).map(itemToRow);
+    return out;
+  }
+
+  /**
+   * 拉回来的行 -> 合并进本地 state（就地改，返回 state）。
+   *
+   * 合并规则：同一条（同 id / 同知识点 / 同内容名）云端覆盖本地，
+   * 因为云端那份是「最后一次成功写上去的」，本地没推成功的改动在队列里，
+   * 会在这之后补推上去，不会丢。
+   * 带 deleted_at 的行从本地删掉 —— 这就是删除能传播到别的设备的原因。
+   */
+  function mergeIntoState(state, rows) {
+    const s = state || {};
+    const r = rows || {};
+
+    s.records = mergeList(s.records, r.lesson_record, recFromRow, function (x) { return x.id; });
+    s.homework = mergeList(s.homework, r.homework, hwFromRow, function (x) { return x.id; });
+    s.notes = mergeList(s.notes, r.note, noteFromRow, function (x) { return x.id; });
+    s.school = mergeList(s.school, r.school_day, schoolFromRow, function (x) { return x.id; });
+    s.mistakes = mergeList(s.mistakes, r.mistake, mistakeFromRow, function (x) { return x.id; });
+    s.items = mergeList(s.items, r.learning_item, itemFromRow, function (x) { return x.name; });
+
+    s.knowledge = s.knowledge || {};
+    (r.knowledge || []).forEach(function (row) {
+      if (row.deleted_at) {
+        delete s.knowledge[row.point_id];
+        return;
+      }
+      s.knowledge[row.point_id] = knowledgeFromRow(row);
+    });
+
+    return s;
+  }
+
+  function mergeList(local, rows, fromRow, keyOf) {
+    const list = Array.isArray(local) ? local.slice() : [];
+    if (!Array.isArray(rows) || !rows.length) return list;
+
+    const index = {};
+    list.forEach(function (item, i) { index[keyOf(item)] = i; });
+
+    rows.forEach(function (row) {
+      const key = keyOf(fromRow(row));
+      if (row.deleted_at) {
+        if (key in index) {
+          list[index[key]] = null;      // 先挖空，最后统一压紧
+          delete index[key];
+        }
+        return;
+      }
+      const value = fromRow(row);
+      if (key in index) list[index[key]] = value;
+      else {
+        index[key] = list.length;
+        list.push(value);
+      }
+    });
+
+    return list.filter(Boolean);
+  }
+
+  /* ------------------------------------------------------------- 小工具 */
+
+  function plain(v) {
+    return isObj(v) ? Object.assign({}, v) : {};
+  }
+  function isObj(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+  function num(v) {
+    const n = Number(v);
+    return isFinite(n) ? n : 0;
+  }
+  function clampLevel(v) {
+    const n = Math.round(num(v));
+    return n < 0 ? 0 : n > 3 ? 3 : n;
+  }
+
+  /* --------------------------------------------------------------- 客户端 */
+
+  /**
+   * @param {object} cfg
+   * @param {string} cfg.url     Supabase 项目地址，如 https://xxx.supabase.co
+   * @param {string} cfg.key     publishable key（可公开，安全靠 RLS）
+   * @param {string} cfg.familyId 家庭 id
+   * @param {function} [cfg.fetch] 注入 fetch（测试用），默认用全局 fetch
+   * @param {object} [cfg.storage] 注入 localStorage（测试用）
+   */
+  function createCloud(cfg) {
+    const conf = cfg || {};
+    const base = String(conf.url || '').replace(/\/+$/, '');
+    const apiKey = conf.key || '';
+    const familyId = conf.familyId || '';
+    const store = conf.storage || global.localStorage;
+    const doFetch = conf.fetch || (typeof global.fetch === 'function' ? global.fetch.bind(global) : null);
+
+    function read(key, fallback) {
+      try {
+        const raw = store.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function write(key, value) {
+      try {
+        store.setItem(key, JSON.stringify(value));
+      } catch (e) { /* 存不下就算了，下次再来 */ }
+    }
+
+    const enabled = !!(base && apiKey && familyId && doFetch);
+
+    function session() {
+      return read(SESSION_KEY, null);
+    }
+    function hasSession() {
+      const s = session();
+      return !!(s && s.access_token && s.refresh_token);
+    }
+
+    async function authPost(grant, body) {
+      const res = await doFetch(base + '/auth/v1/token?grant_type=' + grant, {
+        method: 'POST',
+        headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errText(data, res.status));
+      return data;
+    }
+
+    /** 邮箱 + 密码登录；成功后 token 存本地，之后 kid 视图也靠它静默同步。 */
+    async function signIn(email, password) {
+      const data = await authPost('password', { email: email, password: password });
+      const s = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_at: Date.now() + (num(data.expires_in) || 3600) * 1000,
+        email: (data.user && data.user.email) || email,
+      };
+      write(SESSION_KEY, s);
+      return s;
+    }
+
+    async function signOut() {
+      const s = session();
+      write(SESSION_KEY, null);
+      if (!s || !s.access_token) return;
+      try {
+        await doFetch(base + '/auth/v1/logout', {
+          method: 'POST',
+          headers: authHeaders(s.access_token),
+        });
+      } catch (e) { /* 退不掉也不用管，本地已经清了 */ }
+    }
+
+    /** 快过期（或已过期）就先换一张，避免每次请求都 401 再重试。 */
+    async function ensureToken() {
+      const s = session();
+      if (!s || !s.refresh_token) return null;
+      if (s.access_token && s.expires_at && s.expires_at - 60000 > Date.now()) return s.access_token;
+
+      const data = await authPost('refresh_token', { refresh_token: s.refresh_token });
+      const next = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || s.refresh_token,
+        expires_at: Date.now() + (num(data.expires_in) || 3600) * 1000,
+        email: s.email,
+      };
+      write(SESSION_KEY, next);
+      return next.access_token;
+    }
+
+    function authHeaders(token) {
+      const h = { apikey: apiKey, 'Content-Type': 'application/json' };
+      if (token) h.Authorization = 'Bearer ' + token;
+      return h;
+    }
+
+    /** 统一的 REST 调用：自动带 token，401 时换一次再重试。 */
+    async function rest(method, path, body, extraHeaders) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const token = await ensureToken();
+      if (!token) throw new Error('cloud: 没登录');
+
+      const headers = Object.assign(authHeaders(token), extraHeaders || {});
+      const init = { method: method, headers: headers };
+      if (body !== undefined) init.body = JSON.stringify(body);
+
+      let res = await doFetch(base + '/rest/v1/' + path, init);
+
+      if (res.status === 401) {
+        const fresh = await authPost('refresh_token', { refresh_token: (session() || {}).refresh_token });
+        write(SESSION_KEY, {
+          access_token: fresh.access_token,
+          refresh_token: fresh.refresh_token,
+          expires_at: Date.now() + (num(fresh.expires_in) || 3600) * 1000,
+          email: (session() || {}).email,
+        });
+        init.headers = Object.assign(authHeaders(fresh.access_token), extraHeaders || {});
+        res = await doFetch(base + '/rest/v1/' + path, init);
+      }
+
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errText(data, res.status));
+      return data;
+    }
+
+    /* 批量 upsert。冲突键是主键，所以不用传 on_conflict。 */
+    async function upsert(table, rows) {
+      if (!rows || !rows.length) return 0;
+      const payload = rows.map(function (row) {
+        return Object.assign({ family_id: familyId }, row);
+      });
+      await rest('POST', table, payload, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      return rows.length;
+    }
+
+    /**
+     * 软删除。id 表用 id 列，learning_item 用 name，knowledge 用 point_id。
+     * 一次 PATCH 打完同一张表的一批，避免一条一个请求。
+     */
+    async function softDelete(table, keys) {
+      if (!keys || !keys.length) return 0;
+      const column = keyColumn(table);
+      const list = keys.map(function (k) { return String(k); }).join(',');
+      const path = table + '?family_id=eq.' + encodeURIComponent(familyId) +
+        '&' + column + '=in.(' + list.split(',').map(encodeURIComponent).join(',') + ')';
+      await rest('PATCH', path, { deleted_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
+      return keys.length;
+    }
+
+    /**
+     * 增量拉取。
+     * 注意这里带上了软删除的行 —— 删除要靠它们传播，拉完再由 mergeIntoState 剔除。
+     */
+    async function pull(sinceIso) {
+      const out = {};
+      const floor = sinceIso
+        ? new Date(new Date(sinceIso).getTime() - WATERMARK_SLACK_MS).toISOString()
+        : new Date(0).toISOString();
+
+      for (const table of TABLES) {
+        const path = table + '?select=*' +
+          '&family_id=eq.' + encodeURIComponent(familyId) +
+          '&updated_at=gte.' + encodeURIComponent(floor) +
+          '&order=updated_at.asc&limit=1000';
+        const rows = await rest('GET', path);
+        out[table] = Array.isArray(rows) ? rows : [];
+      }
+
+      return out;
+    }
+
+    /** app_state：整块 jsonb，一行。只装 sound / view / calendar 这类偏好。 */
+    async function getAppState() {
+      const rows = await rest('GET', 'app_state?select=data,rev&family_id=eq.' + encodeURIComponent(familyId));
+      if (!Array.isArray(rows) || !rows.length) return null;
+      return rows[0];
+    }
+
+    async function putAppState(data) {
+      const now = new Date().toISOString();
+      await rest('POST', 'app_state', [{ family_id: familyId, data: data }], {
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      });
+      return now;
+    }
+
+    /* ------------------------------------------------------------- 待发队列 */
+
+    /**
+     * 断网时的写入先落这里，联网后按顺序补发。
+     * 队列只存「要做什么」，不存整份 state —— 省空间，也不会和本地数据打架。
+     */
+    function queue() {
+      const q = read(QUEUE_KEY, []);
+      return Array.isArray(q) ? q : [];
+    }
+    function enqueue(op) {
+      const q = queue();
+      q.push(op);
+      write(QUEUE_KEY, q);
+      return q.length;
+    }
+    function pendingCount() {
+      return queue().length;
+    }
+
+    /** 把队列里的操作按顺序发出去；中途失败就停，剩下的留着下次。 */
+    async function flush() {
+      const q = queue();
+      if (!q.length) return 0;
+
+      let done = 0;
+      while (q.length) {
+        const op = q[0];
+        try {
+          if (op.op === 'upsert') await upsert(op.table, op.rows);
+          else if (op.op === 'delete') await softDelete(op.table, op.keys);
+        } catch (e) {
+          break;                       // 网络或权限问题，剩下的留到下次
+        }
+        q.shift();
+        done += 1;
+        write(QUEUE_KEY, q);
+      }
+      return done;
+    }
+
+    function watermark() {
+      return read(WATERMARK_KEY, null);
+    }
+    function setWatermark(iso) {
+      if (iso) write(WATERMARK_KEY, iso);
+    }
+
+    return {
+      enabled: enabled,
+      hasSession: hasSession,
+      session: session,
+      signIn: signIn,
+      signOut: signOut,
+      ensureToken: ensureToken,
+      upsert: upsert,
+      softDelete: softDelete,
+      pull: pull,
+      getAppState: getAppState,
+      putAppState: putAppState,
+      enqueue: enqueue,
+      flush: flush,
+      queue: queue,
+      pendingCount: pendingCount,
+      watermark: watermark,
+      setWatermark: setWatermark,
+    };
+  }
+
+  /** 主键列名：别的表都叫 id，这两张表不是。 */
+  function keyColumn(table) {
+    if (table === 'learning_item') return 'name';
+    if (table === 'knowledge') return 'point_id';
+    return 'id';
+  }
+
+  async function readJson(res) {
+    try {
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function errText(data, status) {
+    if (data && (data.message || data.error_description || data.msg)) {
+      return data.message || data.error_description || data.msg;
+    }
+    if (data && data.code) return String(data.code) + ' (HTTP ' + status + ')';
+    return 'HTTP ' + status;
+  }
+
+  global.WGCloud = {
+    TABLES: TABLES,
+    rowsFromState: rowsFromState,
+    mergeIntoState: mergeIntoState,
+    createCloud: createCloud,
+    keyColumn: keyColumn,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
