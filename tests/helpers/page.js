@@ -25,7 +25,8 @@ function readAsset(name) {
 }
 
 /** jsdom 缺的浏览器能力，补成“能用但什么也不做”的替身 */
-function installStubs(window) {
+function installStubs(window, options) {
+  const opts = options || {};
   // 配置是 Base64 + utf-8 解出来的，jsdom 的 window 上不一定有 TextDecoder
   if (!window.TextDecoder) window.TextDecoder = TextDecoder;
   if (!window.TextEncoder) window.TextEncoder = TextEncoder;
@@ -79,7 +80,8 @@ function installStubs(window) {
   window.HTMLCanvasElement.prototype.getContext = function () { return null; };
 
   // 天气接口在测试里一律失败：页面本来就做了静默降级，正好覆盖这条路径
-  window.fetch = function () {
+  // 需要让云端请求成功时，用 options.fetch 顶掉它
+  window.fetch = opts.fetch || function () {
     return Promise.reject(new Error('offline in tests'));
   };
 }
@@ -88,6 +90,7 @@ function installStubs(window) {
  * @param {object} [options]
  * @param {object} [options.storage] 预置的 localStorage 键值
  * @param {object} [options.cloud] 覆盖配置里的 cloud 段（{url, key}），不传就用真密文里那份
+ * @param {function} [options.fetch] 顶掉默认那个“一律失败”的 fetch，用来让云端请求成功
  * @param {boolean} [options.fsDir] true 时提供 File System Access 的替身（有 indexedDB + showDirectoryPicker）
  * @param {object} [options.dirHandle] 配合 fsDir 使用的目录句柄替身
  * @returns {Promise<{window: object, document: object, dom: object, errors: string[], close: function}>}
@@ -108,7 +111,7 @@ async function loadPage(options = {}) {
   });
 
   const { window } = dom;
-  installStubs(window);
+  installStubs(window, options);
 
   // 预置浏览器存储，模拟“上次用过的数据”
   const seeded = options.storage || {};
