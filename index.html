@@ -18,10 +18,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my4d7mfq">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my4d7mfq">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my4d7mfq">
-<link rel="stylesheet" href="./wengu.css?v=my4d7mfq">
+<link rel="preload" as="script" href="./wengu.config.js?v=my4dk2v0">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my4dk2v0">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my4dk2v0">
+<link rel="stylesheet" href="./wengu.css?v=my4dk2v0">
 </head>
 <body>
 
@@ -168,7 +168,7 @@
       <ul class="rec-list" id="dayMissList"></ul>
     </section>
 
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="exportBtn" type="button" data-s="text.exportBtn"></button> · <button class="linkbtn" id="importBtn" type="button" data-s="text.importBtn"></button> · <button class="linkbtn" id="mailBtn" type="button" data-s="text.mailBtn"></button> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button></span>
   </div>
 
   <!-- ===== 在校 tab：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
@@ -364,35 +364,23 @@
         <span class="adm-tip" data-s="text.admLocalTip"></span>
       </div>
 
-      <!-- 2. 局域网数据仓：Win10 当主机，所有设备共用一份数据 -->
+      <!-- 2. 云端：这台设备与云端各有多少、还有多少没传上去 -->
       <div class="adm-card">
         <div class="adm-head">
-          <span class="adm-ico" aria-hidden="true">🖥️</span>
+          <span class="adm-ico" aria-hidden="true">☁️</span>
           <span class="adm-name" data-s="text.admCloudTitle"></span>
           <span class="adm-badge no" id="admHubBadge"></span>
         </div>
         <div class="adm-rows" id="admHubRows"></div>
+        <div class="adm-pend" id="admPending"></div>
         <div class="adm-acts">
           <button class="adm-btn" id="admUpload" type="button"></button>
+          <button class="adm-btn" id="admDownload" type="button"></button>
         </div>
         <span class="adm-tip" data-s="text.admUploadTip"></span>
+        <span class="adm-tip" data-s="text.admDownloadTip"></span>
         <span class="adm-tip" id="admCloudSummary" data-s="text.admCloudSummary"></span>
       </div>
-
-      <!-- 3. 备份带走 -->
-      <div class="adm-card">
-        <div class="adm-head">
-          <span class="adm-ico" aria-hidden="true">📦</span>
-          <span class="adm-name" data-s="text.admBackupTitle"></span>
-        </div>
-        <div class="adm-acts">
-          <button class="adm-btn" id="admExport" type="button" data-s="text.exportBtn"></button>
-          <button class="adm-btn" id="admImport" type="button" data-s="text.importBtn"></button>
-        </div>
-        <span class="adm-tip" data-s="text.admBackupTip"></span>
-      </div>
-
-      <span class="adm-foot" data-s="text.admFoot"></span>
     </section>
   </div>
 
@@ -592,58 +580,6 @@
   </div>
 </div>
 
-<!-- ===== 导出数据：勾选要导出的范围，勾好再导 ===== -->
-<div class="dialog" id="exportDialog" role="dialog" aria-modal="true">
-  <div class="dialog-card">
-    <span class="dialog-title" data-s="text.exportTitle"></span>
-    <span class="dialog-tip" data-s="text.exportTip"></span>
-    <div class="pick-list">
-      <label class="pick">
-        <input class="pick-box" id="expHw" type="checkbox" checked>
-        <span class="pick-text"><b data-s="text.exportHw"></b><i id="expHwN"></i></span>
-      </label>
-      <label class="pick">
-        <input class="pick-box" id="expStudy" type="checkbox" checked>
-        <span class="pick-text"><b data-s="text.exportStudy"></b><i id="expStudyN"></i></span>
-      </label>
-      <label class="pick">
-        <input class="pick-box" id="expCfg" type="checkbox">
-        <span class="pick-text"><b data-s="text.exportCfg"></b><i data-s="text.exportCfgHint"></i></span>
-      </label>
-      <label class="pick pick-all">
-        <input class="pick-box" id="expAll" type="checkbox">
-        <span class="pick-text"><b data-s="text.exportAll"></b><i data-s="text.exportAllHint"></i></span>
-      </label>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn-skip" id="exportCancel" type="button" data-s="text.noteCancel"></button>
-      <button class="btn-skip" id="exportShare" type="button" data-s="text.exportShare" style="display:none"></button>
-      <button class="btn-ok" id="exportGo" type="button" data-s="text.exportGo"></button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== 导入备份前确认：会覆盖本机现有记录 ===== -->
-<div class="dialog" id="importDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.importBtn">
-  <div class="dialog-card dialog-wide">
-    <span class="dialog-title" data-s="text.importPreviewTitle"></span>
-    <span class="dialog-tip" id="importSrc"></span>
-    <div class="imp-list" id="importBlocks"></div>
-    <div class="imp-conflict" id="importConflicts" hidden>
-      <div class="imp-conflict-head" data-s="text.importConflictTip"></div>
-      <div class="imp-cmp-head">
-        <span data-s="text.importSideCur"></span>
-        <span data-s="text.importSideInc"></span>
-      </div>
-      <div class="imp-conflict-list" id="importConflictList"></div>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn-skip" id="importNo" type="button" data-s="text.noteCancel"></button>
-      <button class="btn-ok" id="importYes" type="button" data-s="text.importMerge"></button>
-    </div>
-  </div>
-</div>
-
 <!-- ===== 知识点：记错了哪儿（错半句 + 错字，都可空着直接记） ===== -->
 <div class="dialog" id="kpMissDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.kpMissTitle">
   <div class="dialog-card">
@@ -727,24 +663,6 @@
   </div>
 </div>
 
-<!-- ===== 邮箱备份：填 EmailJS 三个 ID，每天自动发一份 ===== -->
-<div class="dialog" id="mailDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.mailTitle">
-  <div class="dialog-card dialog-card-wide">
-    <span class="dialog-title" data-s="text.mailTitle"></span>
-    <span class="dialog-tip" data-s="text.mailTip"></span>
-    <input class="note-input" id="mailTo" type="email" maxlength="60" data-s-attr="placeholder" data-s="text.mailToPh">
-    <input class="note-input" id="mailService" type="text" maxlength="60" placeholder="Service ID">
-    <input class="note-input" id="mailTemplate" type="text" maxlength="60" placeholder="Template ID">
-    <input class="note-input" id="mailKey" type="text" maxlength="80" placeholder="Public Key">
-    <span class="dialog-tip" id="mailState"></span>
-    <div class="dialog-actions">
-      <button class="btn-skip" id="mailTest" type="button" data-s="text.mailSendNow"></button>
-      <button class="btn-skip" id="mailCancel" type="button" data-s="text.noteCancel"></button>
-      <button class="btn-ok" id="mailSave" type="button" data-s="text.noteSave"></button>
-    </div>
-  </div>
-</div>
-
 <!-- ===== 记录编辑：改名字 / 改起止 / 拆两段 / 删掉 ===== -->
 <div class="dialog" id="recDialog" role="dialog" aria-modal="true" data-s-attr="aria-label" data-s="text.recEdit">
   <div class="dialog-card dialog-card-wide">
@@ -806,9 +724,9 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my4d7mfq"></script>
-<script src="./wengu.knowledge.js?v=my4d7mfq"></script>
-<script src="./wengu.cloud.js?v=my4d7mfq"></script>
-<script src="./wengu.app.js?v=my4d7mfq"></script>
+<script src="./wengu.config.js?v=my4dk2v0"></script>
+<script src="./wengu.knowledge.js?v=my4dk2v0"></script>
+<script src="./wengu.cloud.js?v=my4dk2v0"></script>
+<script src="./wengu.app.js?v=my4dk2v0"></script>
 </body>
 </html>

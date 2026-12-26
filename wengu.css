@@ -465,125 +465,6 @@
 
   .sound-tip { font-size: 11px; color: var(--sub); }
 
-  /* 导入预览：一块一行，看差异再决定并哪几块 */
-  .dialog-wide { width: min(560px, 92vw); }
-
-  .imp-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 10px 0;
-    max-height: 46vh;
-    overflow-y: auto;
-  }
-
-  .imp-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #fff;
-    cursor: pointer;
-  }
-
-  .imp-row-dim { opacity: .55; }
-
-  .imp-name { font-size: 13px; color: var(--ink); }
-
-  .imp-stat { margin-left: auto; display: flex; gap: 6px; font-size: 11px; font-style: normal; }
-  .imp-stat i { font-style: normal; }
-  .imp-add { color: #15803d; }
-  .imp-upd { color: #b45309; }
-  .imp-same { color: var(--sub); }
-
-  .imp-samples {
-    flex: 0 0 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding-left: 26px;
-    font-size: 11px;
-    color: var(--sub);
-  }
-
-  .imp-sample { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  .imp-conflict {
-    border-top: 1px dashed var(--line);
-    padding-top: 8px;
-    margin-bottom: 6px;
-    max-height: 30vh;
-    overflow-y: auto;
-  }
-
-  .imp-conflict-head { font-size: 11px; color: var(--sub); margin-bottom: 6px; }
-
-  /* 左右两栏对照：点哪边就留哪边 */
-  .imp-cmp-head {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-
-  .imp-cmp-head span {
-    font-size: 11px;
-    color: var(--sub);
-    text-align: center;
-    padding: 3px 0;
-    border-radius: 8px;
-    background: #f7f5fd;
-  }
-
-  .imp-cmp {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  .imp-side {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px;
-    text-align: left;
-    font-family: inherit;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #fff;
-    cursor: pointer;
-    min-width: 0;
-  }
-
-  .imp-side.on {
-    border-color: var(--accent-tint);
-    background: var(--accent-tint);
-  }
-
-  .imp-side-t {
-    font-size: 12px;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .imp-side-d {
-    font-size: 11px;
-    color: var(--sub);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .imp-side-d.d { color: #b45309; font-weight: 700; }
-
-  .imp-more { font-size: 11px; color: var(--sub); padding-top: 4px; }
-
   .wx-empty {
     padding: 22px 0;
     font-size: 13px;
@@ -2964,47 +2845,6 @@
 
   .study-act[hidden] { display: none; }
 
-  /* 导出弹窗里的勾选项 */
-  .pick-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 8px 0 2px;
-    text-align: left;
-  }
-
-  .pick {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    padding: 10px 12px;
-    border-radius: 14px;
-    background: #f7f5fb;
-    cursor: pointer;
-  }
-
-  .pick-box {
-    flex: 0 0 auto;
-    width: 17px;
-    height: 17px;
-    margin: 2px 0 0;
-    accent-color: #8b5cf6;
-  }
-
-  /* 勾了「全部历史」就把三条细项压灰 */
-  .pick.off { opacity: 0.42; cursor: default; }
-  .pick-all { margin-top: 4px; background: #fff5fb; }
-
-  .pick-text { display: block; }
-
-  .pick-text b {
-    display: block;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  .pick-text i {
     display: block;
     margin-top: 2px;
     font-size: 11.5px;
@@ -4460,21 +4300,44 @@
   .adm-btn:active { transform: scale(0.96); }
   .adm-btn[hidden] { display: none; }
 
+  /* 未上传明细：一行说完「还有几表几条没上去」 */
+  .adm-pend {
+    margin-top: 10px;
+  }
+
+  .adm-pend-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    background: var(--accent-tint);
+    border-radius: 10px;
+  }
+
+  .adm-pend-line.ok {
+    color: var(--sub);
+    background: transparent;
+    padding: 4px 2px;
+  }
+
+  .adm-pend-k {
+    flex: none;
+    font-weight: 700;
+    color: var(--accent-ink);
+  }
+
+  .adm-pend-v {
+    color: var(--sub);
+  }
+
   .adm-tip {
     display: block;
     margin-top: 10px;
     font-size: 12px;
     line-height: 1.6;
     color: var(--sub);
-  }
-
-  .adm-foot {
-    display: block;
-    padding: 4px 2px 8px;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--sub);
-    text-align: center;
   }
 
   /* 孩子视图看不到管理 tab，也看不到整页 */

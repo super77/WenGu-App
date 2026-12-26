@@ -815,51 +815,120 @@ function persistLocal(json) {
   } catch (e) {}
 }
 
-/* 管理页那个按钮：现在就是把攒下的改动立刻推上去（推的是增量，点了不会重复写） */
+/* 管理页「上传」：把本机攒下的改动推上去（推增量，点了不会重复写） */
 function onUploadBtn() {
   const btn = document.getElementById('admUpload');
   if (!btn || btn.disabled) return;
 
+  const ops = cloudOps();
+  if (!ops.upserts.length && !ops.deletes.length) {
+    renderHubBox();
+    toast(T.admUploadNone);
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = T.admUploadDoing;
-  cloudSync().then(function (ok) {
+  cloudFlush().then(function (ok) {
     btn.disabled = false;
     btn.textContent = T.admUploadBtn;
     renderHubBox();
-    toast(ok ? T.cloudSynced : T.admUploadFail);
+    toast(ok ? T.cloudPushed : T.admUploadFail);
   });
 }
 
-/** 管理页「数据存在哪」那一格 */
+/* 管理页「下载」：拉云端完整那份，把这台设备对齐成云端的 */
+function onDownloadBtn() {
+  const btn = document.getElementById('admDownload');
+  if (!btn || btn.disabled) return;
+
+  btn.disabled = true;
+  btn.textContent = T.admDownloadDoing;
+  cloudSync().then(function (ok) {
+    btn.disabled = false;
+    btn.textContent = T.admDownloadBtn;
+    renderHubBox();
+    toast(ok ? T.cloudPulled : T.admDownloadFail);
+  });
+}
+
+/** 云端的表名，给「未上传」那一行报人话用 */
+const CLOUD_TABLE_LABEL = {
+  lesson_record: 'admTableRecord',
+  homework: 'admTableHomework',
+  note: 'admTableNote',
+  school_day: 'admTableSchool',
+  mistake: 'admTableMistake',
+  knowledge: 'admTableKp',
+  learning_item: 'admTableItem'
+};
+
+/** 管理页「数据存在哪」那一格：云端有什么、这台设备还有多少没上去 */
 function renderHubBox() {
   const rows = document.getElementById('admHubRows');
   const badge = document.getElementById('admHubBadge');
   const tip = document.getElementById('admCloudSummary');
+  const pend = document.getElementById('admPending');
   if (!rows || !badge || !tip) return;
 
   if (!cloud.enabled) {
     badge.textContent = T.admCloudOffBadge;
     badge.className = 'adm-badge no';
     rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
+    if (pend) pend.innerHTML = '';
     tip.textContent = T.admCloudUnsetTip;
     return;
   }
 
   const s = cloud.session() || {};
-  const pending = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
-  const waiting = pending.upserts.length + pending.deletes.length;
+  const ops = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
+  const waiting = ops.upserts.length + ops.deletes.length;
+
+  // 快照里有的就是「已经跟云端对上过」的行，拿它报云端条数，不用另外发请求
+  let known = 0;
+  WGCloud.TABLES.forEach(function (t) {
+    known += Object.keys(cloudSnap[t] || {}).length;
+  });
 
   badge.textContent = cloudReady() ? (waiting ? T.admCloudWaitBadge : T.admCloudOn) : T.admCloudOffBadge;
-  badge.className = 'adm-badge ' + (cloudReady() ? 'on' : 'no');
+  badge.className = 'adm-badge ' + (cloudReady() ? (waiting ? 'need' : 'on') : 'no');
 
   rows.innerHTML =
     admRow(T.admCloudRowProject, '<code>' + esc(cloudHost()) + '</code>') +
     admRow(T.admCloudRowUser, esc(s.email || '—')) +
     admRow(T.admCloudRowAt, esc(cloudLastAt ? fmtStamp(cloudLastAt) : '—')) +
-    admRow(T.admCloudRowWait, esc(String(waiting) + ' ' + T.admCloudRowWaitUnit)) +
+    admRow(T.admCloudRowKnown, esc(tpl(T.admCount, { n: known }))) +
     (cloudErr ? '<span class="adm-warn">' + esc(tpl(T.admCloudErr, { msg: cloudErr })) + '</span>' : '');
 
+  if (pend) pend.innerHTML = cloudReady() ? pendLine(ops) : '';
+
   tip.textContent = cloudReady() ? T.admCloudOnTip : T.admCloudOffTip;
+}
+
+/** 未上传明细：按表数出来源，一条都没有就说都已上传 */
+function pendLine(ops) {
+  const add = {};
+  ops.upserts.forEach(function (u) { add[u.table] = (add[u.table] || 0) + 1; });
+  const del = {};
+  ops.deletes.forEach(function (d) { del[d.table] = (del[d.table] || 0) + 1; });
+
+  const parts = [];
+  Object.keys(add).forEach(function (t) {
+    const n = add[t] + (del[t] || 0);
+    parts.push(T[CLOUD_TABLE_LABEL[t] || 'admTableOther'] + ' ' + n);
+  });
+  Object.keys(del).forEach(function (t) {
+    if (add[t]) return;                     // 增改里已经算过这一表
+    parts.push(T[CLOUD_TABLE_LABEL[t] || 'admTableOther'] + ' ' + del[t]);
+  });
+
+  if (!parts.length) {
+    return '<div class="adm-pend-line ok">' + esc(T.admPendingNone) + '</div>';
+  }
+  return '<div class="adm-pend-line">' +
+    '<span class="adm-pend-k">' + esc(T.admPendingTitle) + '</span>' +
+    '<span class="adm-pend-v">' + esc(parts.join(' · ') + ' ' + T.admCloudRowWaitUnit) + '</span>' +
+    '</div>';
 }
 
 function cloudHost() {
@@ -1925,11 +1994,10 @@ function initTabs() {
 }
 
 /* ===================== 管理页：数据到底存在哪 =====================
- * 一共三处，页面里如实列出来：
+ * 两处，页面里如实列出来：
  *   1) 这个浏览器自己的存储（localStorage 的 wengu_activity_v1）——关了页面也在，清缓存就没
- *   2) 本机文件夹里的 wengu-data.json——看得见、能拷走（File System Access，PC 上有）
- *   3) 导出的备份 json——手动带走、导入别的设备
- * 文件夹的完整路径浏览器出于安全不告诉网页，只能显示文件夹名，所以提示家长去搜文件名。
+ *   2) Supabase 云端那一份——所有设备共用，没网时先存本地，联网后补上去
+ * 「上传」把本机攒的改动推上去，「下载」把本机对齐成云端的。
  */
 function admLen(v) {
   if (Array.isArray(v)) return v.length;
@@ -1997,18 +2065,6 @@ function renderAdmin() {
 }
 
 function initAdmin() {
-  const exp = document.getElementById('admExport');
-  if (exp) exp.addEventListener('click', function () {
-    const b = document.getElementById('exportBtn');
-    if (b) b.click();
-  });
-
-  const imp = document.getElementById('admImport');
-  if (imp) imp.addEventListener('click', function () {
-    const b = document.getElementById('importBtn');
-    if (b) b.click();
-  });
-
   const rf = document.getElementById('admRefresh');
   if (rf) rf.addEventListener('click', renderAdmin);
 
@@ -2017,6 +2073,13 @@ function initAdmin() {
   if (up) {
     up.textContent = T.admUploadBtn;
     up.addEventListener('click', onUploadBtn);
+  }
+
+  // 反过来：拉云端那份回来，把这台设备对齐成云端的
+  const down = document.getElementById('admDownload');
+  if (down) {
+    down.textContent = T.admDownloadBtn;
+    down.addEventListener('click', onDownloadBtn);
   }
 
   if (isAdminOpen()) renderAdmin();
@@ -8518,871 +8581,6 @@ async function shareReport() {
   saveReport();
 }
 
-/* ===================== 导出全部数据（JSON，换设备 / 存档用） ===================== */
-/* 打包内容：主数据 + 本地偏好（主题 tab、功能折叠、开机提示）+ 天气缓存 */
-function collectAllData() {
-  const store = {};
-  Object.keys(CFG.storage).forEach(function (k) {
-    const name = CFG.storage[k];
-    let v = null;
-    try { v = localStorage.getItem(name); } catch (e) { v = null; }
-    if (v != null) store[name] = v;
-  });
-
-  return {
-    app: CFG.brand.full,
-    kind: 'wengu-all',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    counts: {
-      records: state.records.length,
-      notes: state.notes.length,
-      homework: state.homework.length,
-      mistakes: state.mistakes.length
-    },
-    state: state,
-    storage: store
-  };
-}
-
-/* ===================== 邮箱备份：EmailJS，每天自动发一份 ===================== */
-const MAIL_KEY = CFG.storage.mail;
-const MAIL_SDK = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js';
-let mailSdk = null;
-let mailBusy = false;
-let catchUpDay = '';
-
-function readMail() {
-  try {
-    const raw = localStorage.getItem(MAIL_KEY);
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    return o && typeof o === 'object' ? o : null;
-  } catch (e) { return null; }
-}
-
-function writeMail(o) {
-  try { localStorage.setItem(MAIL_KEY, JSON.stringify(o)); return true; }
-  catch (e) { return false; }
-}
-
-function mailConf() {
-  const m = readMail() || {};
-  return {
-    to: safeStr(m.to, ''),
-    serviceId: safeStr(m.serviceId, ''),
-    templateId: safeStr(m.templateId, ''),
-    key: safeStr(m.key, ''),
-    hour: Math.min(23, Math.max(0, safeNum(m.hour, 20))),
-    lastDay: safeStr(m.lastDay, '')
-  };
-}
-
-function mailReady(c) { return !!(c.to && c.serviceId && c.templateId && c.key); }
-
-/* 邮件正文的摘要：只用当天真实记录拼出来，读一遍就知道这天怎么样 */
-function mailDigest(k) {
-  const st = statsOfDay(k);
-  const lines = [];
-
-  const recs = recordsOfDay(k).filter(function (r) { return r.key === 'study'; });
-  const tags = {};
-  recs.forEach(function (r) {
-    const name = r.name || T.studyUntagged;
-    tags[name] = (tags[name] || 0) + r.seconds;
-  });
-  const tagText = Object.keys(tags).map(function (n) { return n + ' ' + fmtDur(tags[n]); });
-
-  if (st.studySec > 0) {
-    lines.push(tpl(T.mailSumStudy, {
-      dur: fmtDur(st.studySec),
-      n: st.segs,
-      tags: tagText.length ? '：' + tagText.join('、') : ''
-    }));
-  }
-  if (st.playSec > 0) lines.push(tpl(T.mailSumPlay, { dur: fmtDur(st.playSec) }));
-  if (st.interrupts > 0) lines.push(tpl(T.mailSumBreak, { n: st.interrupts }));
-  if (st.habits > 0) lines.push(tpl(T.mailSumHabit, { n: st.habits }));
-
-  const school = schoolOfDay(k);
-  if (school.length) {
-    lines.push(tpl(T.mailSumSchool, {
-      text: school.map(function (s) {
-        return slotLabel(s.slot) + ' ' + [s.subject, s.what].filter(Boolean).join('·');
-      }).join('；')
-    }));
-  }
-
-  if (st.hwAll > 0) lines.push(tpl(T.mailSumHw, { done: st.hwDone, all: st.hwAll }));
-
-  const exams = state.notes.filter(function (n) { return n.type === 'exam' && dayKey(n.at) === k; });
-  if (exams.length) {
-    lines.push(tpl(T.mailSumExam, {
-      text: exams.map(function (n) {
-        return n.name + (n.extra ? ' ' + scoreText(n.extra) : '');
-      }).join('、')
-    }));
-  }
-
-  const papers = state.notes.filter(function (n) { return n.type === 'paper' && dayKey(n.at) === k; });
-  if (papers.length) {
-    const fixed = papers.filter(function (n) { return n.fixed === true; }).length;
-    lines.push(tpl(T.mailSumPaper, { done: fixed, all: papers.length }));
-  }
-
-  if (!lines.length) lines.push(T.mailNoData);
-  return lines.join('\n') + '\n\n' + T.mailFoot;
-}
-
-function loadMailSdk() {
-  if (window.emailjs) return Promise.resolve(window.emailjs);
-  if (mailSdk) return mailSdk;
-
-  mailSdk = new Promise(function (resolve, reject) {
-    const s = document.createElement('script');
-    s.src = MAIL_SDK;
-    s.onload = function () {
-      if (window.emailjs) resolve(window.emailjs);
-      else { mailSdk = null; reject(new Error('sdk')); }
-    };
-    s.onerror = function () { mailSdk = null; reject(new Error('sdk')); };
-    document.head.appendChild(s);
-  });
-  return mailSdk;
-}
-
-/* manual=true 是点「现在发一份」，成功失败都提示；自动发只记状态不打搅 */
-function sendMail(manual, dayArg) {
-  const c = mailConf();
-  if (!mailReady(c)) { if (manual) toast(T.mailNeedConf); return; }
-  if (mailBusy) return;
-  mailBusy = true;
-
-  const k = dayArg || todayKey();
-  const payload = {
-    to_email: c.to,
-    subject: tpl(T.mailSubject, { date: k }),
-    summary: mailDigest(k),
-    backup: JSON.stringify(collectAllData())
-  };
-
-  if (manual) toast(T.mailSending);
-
-  loadMailSdk().then(function (sdk) {
-    sdk.init({ publicKey: c.key });
-    return sdk.send(c.serviceId, c.templateId, payload);
-  }).then(function () {
-    mailBusy = false;
-    const now = readMail() || {};
-    now.lastDay = k;
-    now.lastAt = Date.now();
-    writeMail(now);
-    toast(tpl(T.mailSent, { to: c.to }));
-    fillMailState();
-  }).catch(function (err) {
-    mailBusy = false;
-    const msg = String((err && (err.text || err.message)) || 'error').slice(0, 60);
-    toast(tpl(T.mailFailed, { msg: msg }));
-  });
-}
-
-/* 点「生成日报」就把当天这份发出去 */
-function mailOnReport() {
-  sendMail(false, todayKey());
-}
-
-/* 第二天打开时：昨天整晚都没生成日报，就把昨天那份补发，并问一句要不要看 */
-function mailCatchUp() {
-  if (isKid()) return;
-  const c = mailConf();
-  const yKey = dayKey(Date.now() - 86400000);
-  if (!c.lastDay) return;                 // 从没发过，第一次不打扰
-  if (c.lastDay === yKey) return;         // 昨天发过了
-  if (c.lastDay === todayKey()) return;    // 今天已经发过
-  if (!dayHasData(yKey)) return;          // 昨天本来就没数据
-  if (mailReady(c)) sendMail(false, yKey);
-  showCatchUp(yKey);
-}
-
-function dayHasData(k) {
-  if (state.records.some(function (r) { return dayKey(r.start) === k; })) return true;
-  if (state.school.some(function (s) { return dayKey(s.at) === k; })) return true;
-  if (state.notes.some(function (n) { return dayKey(n.at) === k; })) return true;
-  return false;
-}
-
-function showCatchUp(k) {
-  catchUpDay = k;
-  const box = document.getElementById('catchUp');
-  if (!box) return;
-  document.getElementById('catchUpText').textContent = tpl(T.catchUpTip, { date: k });
-  box.classList.add('open');
-}
-
-function hideCatchUp() {
-  const box = document.getElementById('catchUp');
-  if (box) box.classList.remove('open');
-}
-
-/* 点「看昨天」：记录页切到昨天那天 */
-function goCatchUpDay() {
-  if (!catchUpDay) return;
-  dayPick = catchUpDay;
-  const inp = document.getElementById('dayInput');
-  if (inp) inp.value = catchUpDay;
-  setTab('records');
-  renderDayView();
-  hideCatchUp();
-}
-
-function fillMailState() {
-  const box = document.getElementById('mailState');
-  if (!box) return;
-  const c = mailConf();
-  box.textContent = c.lastDay ? tpl(T.mailLast, { date: c.lastDay }) : T.mailNever;
-}
-
-function openMailDialog() {
-  if (isKid()) { toast(T.modeLocked); return; }
-  const c = mailConf();
-  document.getElementById('mailTo').value = c.to;
-  document.getElementById('mailService').value = c.serviceId;
-  document.getElementById('mailTemplate').value = c.templateId;
-  document.getElementById('mailKey').value = c.key;
-  fillMailState();
-  document.getElementById('mailDialog').classList.add('open');
-}
-
-function closeMailDialog() {
-  document.getElementById('mailDialog').classList.remove('open');
-}
-
-function saveMailConf() {
-  const old = readMail() || {};
-
-  writeMail({
-    to: document.getElementById('mailTo').value.trim(),
-    serviceId: document.getElementById('mailService').value.trim(),
-    templateId: document.getElementById('mailTemplate').value.trim(),
-    key: document.getElementById('mailKey').value.trim(),
-    hour: Math.min(23, Math.max(0, safeNum(old.hour, 20))),
-    lastDay: safeStr(old.lastDay, ''),
-    lastAt: safeNum(old.lastAt, 0)
-  });
-  closeMailDialog();
-  toast(T.noteSaved);
-}
-
-function initMail() {
-  const btn = document.getElementById('mailBtn');
-  if (btn) btn.addEventListener('click', openMailDialog);
-
-  const goBtn = document.getElementById('catchUpGo');
-  if (goBtn) goBtn.addEventListener('click', goCatchUpDay);
-  const xBtn = document.getElementById('catchUpClose');
-  if (xBtn) xBtn.addEventListener('click', hideCatchUp);
-
-  const dlg = document.getElementById('mailDialog');
-  if (!dlg) return;
-  dlg.addEventListener('click', function (e) { if (e.target === dlg) closeMailDialog(); });
-
-  document.getElementById('mailCancel').addEventListener('click', closeMailDialog);
-  document.getElementById('mailSave').addEventListener('click', saveMailConf);
-  document.getElementById('mailTest').addEventListener('click', function () {
-    saveMailConf();
-    sendMail(true);
-  });
-
-  setTimeout(mailCatchUp, 4000);
-}
-
-function exportAllData(wantShare) {
-  const blob = new Blob([JSON.stringify(collectAllData(), null, 2)], { type: T.backupMime });
-  const name = T.backupPrefix + 'all-' + todayKey() + T.jsonExt;
-
-  if (wantShare) {
-    shareBlob(blob, name, T.exportTitle).then(function (ok) {
-      if (!ok) { downloadBlob(blob, name); toast(T.shareNoPanel); }
-    });
-  } else {
-    downloadBlob(blob, name);
-  }
-
-  toast(tpl(T.exportAllOk, { n: state.records.length }));
-}
-
-/* ===================== 导出：先勾范围，再导出一个文件 ===================== */
-/* 基础设置只带偏好项，家长密码和天气缓存一概不出去 */
-const EXPORT_CFG_KEYS = ['tab', 'funOpen', 'parts', 'splash'];
-
-function exportScopeOf() {
-  return {
-    all: !!document.getElementById('expAll').checked,
-    hw: !!document.getElementById('expHw').checked,
-    study: !!document.getElementById('expStudy').checked,
-    cfg: !!document.getElementById('expCfg').checked
-  };
-}
-
-function exportScopeCount() {
-  const s = exportScopeOf();
-  if (s.all) return 1;
-  return (s.hw ? 1 : 0) + (s.study ? 1 : 0) + (s.cfg ? 1 : 0);
-}
-
-/* 勾了「全部」就把前三项压灰，避免以为能只要一半 */
-function syncExportGo() {
-  const s = exportScopeOf();
-  const go = document.getElementById('exportGo');
-  if (go) go.disabled = exportScopeCount() === 0;
-
-  ['expHw', 'expStudy', 'expCfg'].forEach(function (id) {
-    const box = document.getElementById(id);
-    box.disabled = s.all;
-    box.closest('.pick').classList.toggle('off', s.all);
-  });
-}
-
-function openExportDialog() {
-  const k = todayKey();
-  const hwN = state.homework.filter(function (h) { return dayKey(h.at) === k; }).length;
-  const recN = state.records.filter(function (r) { return dayKey(r.start) === k; }).length;
-
-  document.getElementById('expHwN').textContent = tpl(T.exportHwN, { n: hwN });
-  document.getElementById('expStudyN').textContent = tpl(T.exportStudyN, { n: recN });
-  document.getElementById('expAll').checked = false;
-  document.getElementById('expHw').checked = true;
-  document.getElementById('expStudy').checked = true;
-  document.getElementById('expCfg').checked = false;
-
-  document.getElementById('exportDialog').classList.add('open');
-  syncExportGo();
-}
-
-function closeExportDialog() {
-  const dlg = document.getElementById('exportDialog');
-  if (dlg) dlg.classList.remove('open');
-}
-
-/* 按勾选只取今天的那部分：作业 / 学习内容 / 偏好设置 */
-function collectScopedData(scope) {
-  const k = todayKey();
-  const st = {};
-  const parts = [];
-
-  if (scope.hw) {
-    st.homework = state.homework.filter(function (h) { return dayKey(h.at) === k; });
-    parts.push('homework');
-  }
-
-  if (scope.study) {
-    st.records = state.records.filter(function (r) { return dayKey(r.start) === k; });
-    st.notes = state.notes.filter(function (n) { return dayKey(n.at) === k; });
-    st.mistakes = state.mistakes.filter(function (m) { return dayKey(m.at) === k; });
-    st.school = state.school.filter(function (s) { return dayKey(s.at) === k; });
-    parts.push('study');
-  }
-
-  const out = {
-    app: CFG.brand.full,
-    kind: 'wengu-part',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    day: k,
-    scope: parts,
-    state: st
-  };
-
-  if (scope.cfg) {
-    const store = {};
-    EXPORT_CFG_KEYS.forEach(function (key) {
-      const name = CFG.storage[key];
-      let v = null;
-      try { v = localStorage.getItem(name); } catch (e) { v = null; }
-      if (v != null) store[name] = v;
-    });
-    try {
-      const fun = localStorage.getItem(FUN_SHOW_KEY);
-      if (fun != null) store[FUN_SHOW_KEY] = fun;
-    } catch (e) { /* 读不出来就算了 */ }
-
-    out.storage = store;
-    out.calendar = state.calendar || {};
-    parts.push('settings');
-  }
-
-  return out;
-}
-
-function runExport(wantShare) {
-  const scope = exportScopeOf();
-  if (exportScopeCount() === 0) { toast(T.exportEmpty); return; }
-
-  if (scope.all) {
-    exportAllData(wantShare);
-    closeExportDialog();
-    return;
-  }
-
-  const data = collectScopedData(scope);
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: T.backupMime });
-  const name = T.backupPrefix + data.scope.join('-') + '-' + todayKey() + T.jsonExt;
-
-  if (wantShare) {
-    shareBlob(blob, name, T.exportTitle).then(function (ok) {
-      if (!ok) { downloadBlob(blob, name); toast(T.shareNoPanel); }
-    });
-  } else {
-    downloadBlob(blob, name);
-  }
-
-  closeExportDialog();
-  toast(tpl(T.exportPartOk, { n: data.scope.length }));
-}
-
-function initExport() {
-  const btn = document.getElementById('exportBtn');
-  const dlg = document.getElementById('exportDialog');
-  if (!btn || !dlg) return;
-
-  btn.addEventListener('click', openExportDialog);
-  document.getElementById('exportCancel').addEventListener('click', closeExportDialog);
-  document.getElementById('exportGo').addEventListener('click', function () { runExport(false); });
-
-  // 能弹系统分享面板的（手机 / iPad / Mac 的 https 页面）才给「发送」这个出口
-  const shareBtn = document.getElementById('exportShare');
-  if (shareBtn && canShareFiles()) {
-    shareBtn.style.display = '';
-    shareBtn.addEventListener('click', function () { runExport(true); });
-  }
-
-  ['expHw', 'expStudy', 'expCfg', 'expAll'].forEach(function (id) {
-    document.getElementById(id).addEventListener('change', syncExportGo);
-  });
-
-  dlg.addEventListener('click', function (e) { if (e.target === dlg) closeExportDialog(); });
-}
-
-/* ===================== 导入备份（把另一台设备的 JSON 灌回来） ===================== */
-/* 同 id 的留新的那条，其余追加；导两次不会翻倍 */
-function mergeById(oldList, newList, stampKey) {
-  const out = (oldList || []).slice();
-  (newList || []).forEach(function (item) {
-    if (!item || typeof item !== 'object') return;
-    const idx = out.findIndex(function (o) { return o && o.id === item.id; });
-    if (idx < 0) { out.push(item); return; }
-    const a = safeNum(out[idx][stampKey || 'updated'], 0);
-    const b = safeNum(item[stampKey || 'updated'], 0);
-    if (b >= a) out[idx] = item;
-  });
-  return out;
-}
-
-/* ---------- 差异引擎：比完再决定并哪几块 ---------- */
-function stableStr(v) {
-  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
-  if (Array.isArray(v)) return '[' + v.map(stableStr).join(',') + ']';
-  return '{' + Object.keys(v).sort().map(function (k) {
-    return JSON.stringify(k) + ':' + stableStr(v[k]);
-  }).join(',') + '}';
-}
-
-function itemKey(o, i) {
-  if (o && o.id != null) return 'id:' + o.id;
-  if (o && o.start != null) return 'st:' + o.start + '|' + (o.name || '');
-  if (o && o.at != null) return 'at:' + o.at + '|' + (o.name || o.text || '');
-  return 'ix:' + i;
-}
-
-function diffList(cur, inc, stamp) {
-  const map = {};
-  (cur || []).forEach(function (o, i) { if (o && typeof o === 'object') map[itemKey(o, i)] = o; });
-
-  const res = { add: [], upd: [], same: 0 };
-  (inc || []).forEach(function (o, i) {
-    if (!o || typeof o !== 'object') return;
-    const k = itemKey(o, i);
-    const old = map[k];
-    if (!old) { res.add.push(o); return; }
-    if (stableStr(old) === stableStr(o)) { res.same++; return; }
-    const a = safeNum(old[stamp], 0);
-    const b = safeNum(o[stamp], 0);
-    res.upd.push({ key: k, old: old, inc: o, win: b >= a ? 'inc' : 'cur' });
-  });
-  return res;
-}
-
-function diffMap(cur, inc) {
-  const res = { add: [], upd: [], same: 0 };
-  Object.keys(inc || {}).forEach(function (k) {
-    const o = inc[k];
-    const old = (cur || {})[k];
-    if (old === undefined) { res.add.push([k, o]); return; }
-    if (stableStr(old) === stableStr(o)) { res.same++; return; }
-    const a = safeNum(old && old.lastAt, 0);
-    const b = safeNum(o && o.lastAt, 0);
-    res.upd.push({ key: k, old: old, inc: o, win: b >= a ? 'inc' : 'cur' });
-  });
-  return res;
-}
-
-function diffSettings(storage) {
-  const res = { add: [], upd: [], same: 0 };
-  Object.keys(storage || {}).forEach(function (k) {
-    const v = storage[k];
-    if (typeof v !== 'string') return;
-    let cur = null;
-    try { cur = localStorage.getItem(k); } catch (e) { cur = null; }
-    if (cur === null) res.add.push([k, v]);
-    else if (cur === v) res.same++;
-    else res.upd.push({ key: k, old: cur, inc: v, win: 'inc' });
-  });
-  return res;
-}
-
-function itemsToMap(list) {
-  const m = {};
-  (list || []).forEach(function (o) { if (o && o.name) m[o.name] = o; });
-  return m;
-}
-
-function importBlockDefs() {
-  return [
-    { key: 'homework', kind: 'list', stamp: 'at' },
-    { key: 'records', kind: 'list', stamp: 'end' },
-    { key: 'notes', kind: 'list', stamp: 'at' },
-    { key: 'mistakes', kind: 'list', stamp: 'at' },
-    { key: 'school', kind: 'list', stamp: 'at' },
-    { key: 'knowledge', kind: 'map' },
-    { key: 'calendar', kind: 'map' },
-    { key: 'items', kind: 'items' },
-    { key: 'settings', kind: 'settings' }
-  ];
-}
-
-const IMPORT_LABEL = {
-  homework: 'impHw', records: 'impRec', notes: 'impNote', mistakes: 'impMis',
-  school: 'impSchool', knowledge: 'impKp', calendar: 'impCal', items: 'impItem', settings: 'impCfg'
-};
-
-function importBlockName(key) {
-  return T[IMPORT_LABEL[key]] || key;
-}
-
-function itemLabel(key, o) {
-  if (!o || typeof o !== 'object') return String(o == null ? '' : o);
-  if (Array.isArray(o)) return String(o[0]);
-
-  const s = o.name || o.text || o.subject || o.slot || '';
-  const when = o.start ? ' ' + fmtHM(o.start) : '';
-  const len = (typeof o.seconds === 'number' && o.seconds) ? ' ' + fmtDur(o.seconds) : '';
-  const fallback = key === 'records' ? '一段学习' : '一条记录';
-  return (s || fallback) + when + len;
-}
-
-/* 一条记录的关键字段，左右两栏各显示一份，不一样的字段标出来 */
-function itemSummary(key, o) {
-  const out = [];
-  if (!o || typeof o !== 'object') return out;
-
-  if (key === 'records') {
-    if (typeof o.seconds === 'number') out.push(['时长', fmtDur(o.seconds)]);
-    if (o.start) out.push(['时段', fmtHM(o.start) + (o.end ? '–' + fmtHM(o.end) : '')]);
-    if (o.name) out.push(['任务', o.name]);
-  } else if (key === 'homework') {
-    out.push(['状态', o.done ? '已完成' : '在做']);
-    if (o.subject) out.push(['科目', o.subject]);
-  } else if (key === 'school') {
-    if (o.slot) out.push(['时段', o.slot]);
-    if (o.text) out.push(['内容', o.text]);
-  } else if (key === 'notes') {
-    const ty = o.type === 'exam' ? '考试'
-      : (o.type === 'reward' ? (o.kind === 'bad' ? '犯错' : '奖励')
-        : (o.type === 'paper' ? '卷子' : o.type || ''));
-    if (ty) out.push(['类型', ty]);
-    if (o.extra) out.push(['备注', o.type === 'exam' ? scoreText(o.extra) : o.extra]);
-  } else if (key === 'mistakes') {
-    if (o.subject) out.push(['科目', o.subject]);
-    if (o.text) out.push(['内容', o.text]);
-  } else if (key === 'knowledge') {
-    out.push(['掌握', 'L' + safeNum(o.level, 0)]);
-    if (typeof o.pass === 'number') out.push(['通过', o.pass + ' 次']);
-  } else {
-    const s = o.name || o.text || '';
-    if (s) out.push(['内容', s]);
-  }
-
-  if (!out.length) {
-    const raw = o.name || o.text || o.cat || o.day || '';
-    if (raw) out.push(['内容', String(raw)]);
-  }
-  return out;
-}
-
-function cmpParts(key, oldItem, newItem) {
-  const A = itemSummary(key, oldItem);
-  const B = itemSummary(key, newItem);
-  const mapA = {};
-  const mapB = {};
-  A.forEach(function (p) { mapA[p[0]] = p[1]; });
-  B.forEach(function (p) { mapB[p[0]] = p[1]; });
-
-  return {
-    left: A.map(function (p) {
-      return { label: p[0], text: p[1], diff: mapB[p[0]] !== undefined && String(mapB[p[0]]) !== String(p[1]) };
-    }),
-    right: B.map(function (p) {
-      return { label: p[0], text: p[1], diff: mapA[p[0]] !== undefined && String(mapA[p[0]]) !== String(p[1]) };
-    })
-  };
-}
-
-
-/* 把备份文件算成一张「差异表」：每块新增几条、改几条、一样几条，冲突默认谁赢 */
-function buildImportPlan(data) {
-  const src = (data.state && typeof data.state === 'object') ? data.state : data;
-  const inc = normalizeState(Object.assign({}, src));
-
-  const plan = {
-    day: data.day || '',
-    at: data.exportedAt || '',
-    storage: (data.storage && typeof data.storage === 'object') ? data.storage : null,
-    blocks: [],
-    pick: {}
-  };
-
-  if (data.calendar && typeof data.calendar === 'object') {
-    inc.calendar = Object.assign({}, inc.calendar || {}, data.calendar);
-  }
-
-  importBlockDefs().forEach(function (def) {
-    let d;
-    if (def.kind === 'list') d = diffList(state[def.key], inc[def.key], def.stamp);
-    else if (def.kind === 'map') d = diffMap(state[def.key], inc[def.key]);
-    else if (def.kind === 'items') d = diffMap(itemsToMap(state.items), itemsToMap(inc.items));
-    else d = diffSettings(plan.storage);
-
-    d.upd.forEach(function (u) { plan.pick[u.key] = u.win; });
-    plan.blocks.push({ def: def, diff: d, on: (d.add.length + d.upd.length) > 0 });
-  });
-
-  return plan;
-}
-
-function renderImportPlan(plan) {
-  const box = document.getElementById('importBlocks');
-  const cfBox = document.getElementById('importConflicts');
-  const cfList = document.getElementById('importConflictList');
-  const srcEl = document.getElementById('importSrc');
-  if (!box) return;
-
-  const parts = [];
-  if (plan.day) parts.push(plan.day);
-  if (plan.at) parts.push(String(plan.at).slice(0, 10));
-  srcEl.textContent = parts.length ? parts.join(' · ') : '';
-
-  box.innerHTML = plan.blocks.map(function (b) {
-    const d = b.diff;
-    const stat = [];
-    if (d.add.length) stat.push('<i class="imp-add">+' + d.add.length + '</i>');
-    if (d.upd.length) stat.push('<i class="imp-upd">~' + d.upd.length + '</i>');
-    if (d.same) stat.push('<i class="imp-same">=' + d.same + '</i>');
-
-    const samples = [];
-    d.add.slice(0, 2).forEach(function (o) {
-      samples.push('+ ' + itemLabel(b.def.key, o));
-    });
-    d.upd.slice(0, 2).forEach(function (u) {
-      samples.push('~ ' + itemLabel(b.def.key, u.win === 'inc' ? u.inc : u.old));
-    });
-
-    const dim = (d.add.length + d.upd.length) ? '' : ' imp-row-dim';
-
-    return '<label class="imp-row' + dim + '">' +
-      '<input class="pick-box" type="checkbox" data-blk="' + b.def.key + '"' + (b.on ? ' checked' : '') + '>' +
-      '<span class="imp-name">' + importBlockName(b.def.key) + '</span>' +
-      '<span class="imp-stat">' + (stat.length ? stat.join('') : '<i class="imp-same">没变化</i>') + '</span>' +
-      (samples.length ? '<span class="imp-samples">' + samples.map(function (s) {
-        return '<span class="imp-sample">' + escHtml(s) + '</span>';
-      }).join('') + '</span>' : '') +
-    '</label>';
-  }).join('');
-
-  const conflicts = [];
-  plan.blocks.forEach(function (b) {
-    b.diff.upd.forEach(function (u) {
-      conflicts.push({ blk: b.def.key, u: u });
-    });
-  });
-
-  if (!conflicts.length) {
-    cfBox.hidden = true;
-    cfList.innerHTML = '';
-    return;
-  }
-
-  cfBox.hidden = false;
-  cfList.innerHTML = conflicts.slice(0, 12).map(function (c) {
-    const win = plan.pick[c.u.key] || 'cur';
-    const both = cmpParts(c.blk, c.u.old, c.u.inc);
-    const name = importBlockName(c.blk) + ' · ' + itemLabel(c.blk, c.u.inc);
-
-    const side = function (which, parts) {
-      return '<button class="imp-side' + (win === which ? ' on' : '') + '" type="button" data-win="' + which + '">' +
-        '<span class="imp-side-t">' + escHtml(name) + '</span>' +
-        parts.map(function (p) {
-          return '<span class="imp-side-d' + (p.diff ? ' d' : '') + '">' +
-            escHtml(p.label) + ' ' + escHtml(p.text ? String(p.text) : '—') + '</span>';
-        }).join('') +
-      '</button>';
-    };
-
-    return '<div class="imp-cmp" data-key="' + escHtml(c.u.key) + '">' +
-      side('cur', both.left) +
-      side('inc', both.right) +
-    '</div>';
-  }).join('') + (conflicts.length > 12 ? '<div class="imp-more">还有 ' + (conflicts.length - 12) + ' 条差异，按上面选的规则处理</div>' : '');
-}
-
-function escHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/* 按勾选和冲突选择真正写入；正在计时的那一轮（focus/running）一律不碰 */
-function applyImportPlan(plan) {
-  plan.blocks.forEach(function (b) {
-    if (!b.on) return;
-    const def = b.def;
-    const d = b.diff;
-
-    if (def.kind === 'settings') {
-      Object.keys(plan.storage || {}).forEach(function (k) {
-        if (typeof plan.storage[k] !== 'string') return;
-        try { localStorage.setItem(k, plan.storage[k]); } catch (e) { /* 写不进去就算了 */ }
-      });
-      return;
-    }
-
-    if (def.kind === 'items') {
-      const map = itemsToMap(state.items);
-      d.add.forEach(function (p) { map[p[0]] = p[1]; });
-      d.upd.forEach(function (u) { map[u.key] = plan.pick[u.key] === 'cur' ? u.old : u.inc; });
-      state.items = normalizeItems(Object.keys(map).map(function (k) { return map[k]; }));
-      return;
-    }
-
-    if (def.kind === 'map') {
-      const cur = state[def.key] || {};
-      d.add.forEach(function (p) { cur[p[0]] = p[1]; });
-      d.upd.forEach(function (u) { cur[u.key] = plan.pick[u.key] === 'cur' ? u.old : u.inc; });
-      state[def.key] = cur;
-      return;
-    }
-
-    const list = (state[def.key] || []).slice();
-    d.upd.forEach(function (u) {
-      const i = list.findIndex(function (o) { return o && itemKey(o) === u.key; });
-      if (i >= 0) list[i] = plan.pick[u.key] === 'cur' ? u.old : u.inc;
-    });
-    d.add.forEach(function (o) { list.push(o); });
-    state[def.key] = list;
-  });
-
-  Object.assign(state, normalizeState(state));
-  saveState();
-  renderAll();
-  applyView();
-
-  const n = plan.blocks.filter(function (b) { return b.on; }).length;
-  toast(tpl(T.importPartOk, { n: state.records.length }) + '，动了 ' + n + ' 块');
-}
-
-
-
-let importPlan = null;
-
-function importBackupText(text) {
-  let data = null;
-  try {
-    data = JSON.parse(text);
-  } catch (e) {
-    toast(T.importFail);
-    return false;
-  }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    toast(T.importFail);
-    return false;
-  }
-
-  // 新格式是整包（state + storage），老格式就是 state 本体，两种都认
-  const plan = buildImportPlan(data);
-  if (!plan.blocks.some(function (b) { return b.on; })) {
-    toast(T.importNothing);
-    return false;
-  }
-
-  importPlan = plan;
-  renderImportPlan(plan);
-  document.getElementById('importDialog').classList.add('open');
-  return true;
-}
-
-function initImport() {
-  const btn = document.getElementById('importBtn');
-  const input = document.getElementById('importFile');
-  const dlg = document.getElementById('importDialog');
-  if (!btn || !input || !dlg) return;
-
-  // 点导入直接选文件，选完先看差异，不直接落盘
-  btn.addEventListener('click', function () {
-    input.value = '';
-    input.click();
-  });
-
-  document.getElementById('importNo').addEventListener('click', function () {
-    importPlan = null;
-    dlg.classList.remove('open');
-  });
-
-  document.getElementById('importYes').addEventListener('click', function () {
-    const plan = importPlan;
-    importPlan = null;
-    dlg.classList.remove('open');
-    if (plan) applyImportPlan(plan);
-  });
-
-  // 每块要不要并
-  document.getElementById('importBlocks').addEventListener('change', function (e) {
-    const box = e.target.closest ? e.target.closest('input[data-blk]') : null;
-    if (!box || !importPlan) return;
-    const key = box.getAttribute('data-blk');
-    importPlan.blocks.forEach(function (b) { if (b.def.key === key) b.on = !!box.checked; });
-  });
-
-  // 冲突逐条选：点左边留现有的，点右边留备份的
-  document.getElementById('importConflictList').addEventListener('click', function (e) {
-    const hit = e.target.closest ? e.target.closest('.imp-side') : null;
-    if (!hit || !importPlan) return;
-    const row = hit.closest('.imp-cmp');
-    const key = row.getAttribute('data-key');
-    importPlan.pick[key] = hit.getAttribute('data-win');
-    row.querySelectorAll('.imp-side').forEach(function (b) { b.classList.toggle('on', b === hit); });
-  });
-
-  dlg.addEventListener('click', function (e) {
-    if (e.target === dlg) { importPlan = null; dlg.classList.remove('open'); }
-  });
-
-  input.addEventListener('change', function () {
-    const file = input.files && input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function () { importBackupText(String(reader.result)); };
-    reader.onerror = function () { toast(T.importFail); };
-    reader.readAsText(file, 'utf-8');
-  });
-}
-
 /* ===================== 浮窗 ===================== */
 function initSplash() {
   const splash = document.getElementById('splash');
@@ -9432,7 +8630,6 @@ function init() {
   initMistakes();
   initDeduct();
   initRecDialog();
-  initMail();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
   // 拍图识别（OCR）不再一进页面就预热：那要下十几 MB 的识别引擎和中文包，
@@ -9448,9 +8645,6 @@ function init() {
     // 从后台回来，iOS 会把声音挂起，得重新用下一次点击解开
     if (!audioCtx || audioCtx.state !== 'running') { audioUnlocked = false; armAudio(); }
   });
-
-  initExport();
-  initImport();
 
   // 当前状态区的停止按钮：学习中结束这一轮（转成休息），休息中就是收掉这段休息
   document.getElementById('curStop').addEventListener('click', function () {
