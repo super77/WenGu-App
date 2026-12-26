@@ -1,16 +1,17 @@
 /* 温故 · 离线外壳（Service Worker）
  *
- * 为什么要它：页面本身也是数据仓发出来的。Win10 一关机，连 index.html 都拿不到，
- * 本机 localStorage 里的数据再多，也进不了 App。这里把外壳存一份，让「主机没开机」
- * 时仍然能打开、能记录，等主机回来再由页面自己的 hubSync 合并上去。
+ * 为什么要它：页面是从 GitHub Pages 取的。没网的时候连 index.html 都拿不到，
+ * 本机 localStorage 里的数据再多，也进不了 App。这里把外壳存一份，让断网时
+ * 仍然能打开、能记录，等联网后由页面自己的 cloudSync 把增量补到云端。
  *
  * 三条规矩：
- *   1. /api/* 一律放行，不缓存 —— 令牌和数据都是活的，缓存住就成了假的
- *   2. 跨域请求不管 —— 天气、语音这些 CDN 由页面自己兜
- *   3. 同源 GET：
- *        页面导航    network-first，3 秒没回就先用缓存（主机没开时就是这条路）
+ *   1. 跨域请求不管 —— 天气、语音、Supabase 都由页面自己兜
+ *   2. 同源 GET：
+ *        页面导航    network-first，3 秒没回就先用缓存（断网时就是这条路）
  *        带 ?v= 的   cache-first（地址变了内容才变，可以放心长缓存）
  *        其它        stale-while-revalidate
+ *   3. 外壳清单必须带 ?v=：脚本标签是 wengu.app.js?v=xxx，地址不带版本就对不上缓存键，
+ *      离线打开会因为 WGCloud 未定义直接白屏。
  *
  * 缓存名带着注册地址里的 ?v=：换版本号就换缓存名，旧的在 activate 里清掉，
  * 不用另外维护一份版本常量。
@@ -20,9 +21,14 @@ const VER = new URL(self.location.href).searchParams.get('v') || 'dev';
 const CACHE = 'wengu-shell-' + VER;
 const NAV_TIMEOUT = 3000;
 
-/* 装的时候就抓下来的：没这几样，离线打开是一片空白 */
+/* 装的时候就抓下来的：少一样，离线打开就少一块 */
 const SHELL = [
   './index.html',
+  './wengu.css?v=' + VER,
+  './wengu.config.js?v=' + VER,
+  './wengu.knowledge.js?v=' + VER,
+  './wengu.cloud.js?v=' + VER,
+  './wengu.app.js?v=' + VER,
   './manifest.webmanifest',
   './favicon-32.png',
   './icon-180.png',
@@ -55,15 +61,14 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;          // 外部 CDN 交给页面
-  if (url.pathname.indexOf('/api/') === 0) return;          // 数据接口永远走网络
+  if (url.origin !== self.location.origin) return;          // 外部请求交给页面
 
   if (req.mode === 'navigate') { e.respondWith(navFirst(req)); return; }
   if (/[?&]v=/.test(url.search)) { e.respondWith(cacheFirst(req)); return; }
   e.respondWith(staleWhileRevalidate(req));
 });
 
-/* 页面导航：先问主机，问不到就用缓存那一份 */
+/* 页面导航：先问网络，问不到就用缓存那一份 */
 async function navFirst(req) {
   try {
     const r = await withTimeout(fetch(req), NAV_TIMEOUT);
@@ -81,7 +86,8 @@ async function navFirst(req) {
 
 async function cacheFirst(req) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(req);
+  // 版本号可能已经往前走了：先按原地址找，找不到再忽略查询串兜一次
+  const hit = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true }));
   if (hit) return hit;
   const r = await fetch(req);
   if (r && r.ok) cache.put(req, r.clone()).catch(function () {});
@@ -108,7 +114,7 @@ function withTimeout(promise, ms) {
   });
 }
 
-/* 连装都没装过、主机又不在：给一句人话，别让浏览器甩个恐龙页 */
+/* 连装都没装过、又没网：给一句人话，别让浏览器甩个恐龙页 */
 function offlinePage() {
   const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
@@ -118,7 +124,7 @@ function offlinePage() {
     + 'font:16px/1.7 -apple-system,BlinkMacSystemFont,\'PingFang SC\',sans-serif">'
     + '<div style="text-align:center;padding:24px">'
     + '<div style="font-size:20px;font-weight:600;margin-bottom:8px">还没存好离线副本</div>'
-    + '<div style="color:#6b7280">先让主机开着打开一次，之后关机也能用。</div>'
+    + '<div style="color:#6b7280">先联网打开一次，之后再断网也能用。</div>'
     + '</div></body></html>';
   return new Response(html, {
     status: 503,

@@ -26,7 +26,7 @@ function fail(m) { console.log('  FAIL ' + m); bad++; }
 function soft(m) { console.log('  warn ' + m); warn++; }
 
 /* ---------- 1. 语法 ---------- */
-['wengu.config.js', 'wengu.knowledge.js', 'wengu.app.js'].forEach((f) => {
+['wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js', 'wengu.app.js'].forEach((f) => {
   if (!fs.existsSync(path.join(ROOT, f))) { fail(f + ' 不存在'); return; }
   try {
     new vm.Script(read(f), { filename: f });
@@ -82,6 +82,12 @@ try {
     else if (!listed.includes(f)) fail('deploy.yml 的 cp 白名单漏了 ' + f + '（线上会 404）');
     else ok(f + ' 已列入部署白名单');
   });
+
+  // 离线外壳清单必须带上页面里那些 ?v= 资源，少一个断网首开就是白屏
+  const swSrc = read('sw.js');
+  const shellMissing = refs.filter((r) => r.v && !swSrc.includes(r.file + '?v=')).map((r) => r.file);
+  if (shellMissing.length) fail('sw.js 的 SHELL 漏了：' + shellMissing.join('、') + '（断网首开会白屏）');
+  else ok('sw.js 的离线清单覆盖了带版本号的资源');
 } catch (e) {
   soft('读不到 deploy.yml，跳过白名单检查');
 }
