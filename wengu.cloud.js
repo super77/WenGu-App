@@ -308,7 +308,46 @@
     return list.filter(Boolean);
   }
 
-  /* ------------------------------------------------------------- 小工具 */
+  /* ------------------------------------------------------------------ 小工具 */
+
+/* 行指纹：内容一变指纹就变，用来算增量。
+   只占几十个字符，几千行也存得下 localStorage。 */
+function fingerprint(row) {
+  const s = JSON.stringify(row);
+  let h = 5381;
+  for (let i = 0; i < s.length; i += 1) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return s.length.toString(36) + '-' + h.toString(36);
+}
+
+/**
+ * 比出「这一轮要发什么」：当前行 vs 上次推成功的快照。
+ *
+ * 推 upsert 只看内容有没有变；删除靠「快照里有、现在没了」反推 ——
+ * 这样断网期间增删改都只记在本地，联网后一次算清楚，不用额外的操作日志。
+ */
+function diffRows(rows, snap) {
+  const upserts = [];
+  const deletes = [];
+
+  Object.keys(rows || {}).forEach(function (table) {
+    const col = keyColumn(table);
+    const before = (snap && snap[table]) || {};
+    const seen = {};
+
+    (rows[table] || []).forEach(function (row) {
+      const key = String(row[col]);
+      seen[key] = true;
+      const fp = fingerprint(row);
+      if (before[key] !== fp) upserts.push({ table: table, key: key, fp: fp, row: row });
+    });
+
+    Object.keys(before).forEach(function (key) {
+      if (!seen[key]) deletes.push({ table: table, key: key });
+    });
+  });
+
+  return { upserts: upserts, deletes: deletes };
+}
 
   function plain(v) {
     return isObj(v) ? Object.assign({}, v) : {};
@@ -340,7 +379,11 @@
     const base = String(conf.url || '').replace(/\/+$/, '');
     const apiKey = conf.key || '';
     const store = conf.storage || global.localStorage;
-    const doFetch = conf.fetch || (typeof global.fetch === 'function' ? global.fetch.bind(global) : null);
+    const doFetch = conf.fetch || function (url, init) {
+      // 每次现取：测试里换掉 window.fetch 之后才能生效
+      if (typeof global.fetch !== 'function') throw new Error('cloud: 这个环境没有 fetch');
+      return global.fetch(url, init);
+    };
     let familyId = conf.familyId || '';
 
     function read(key, fallback) {
@@ -647,6 +690,8 @@
     rowsFromState: rowsFromState,
     mergeIntoState: mergeIntoState,
     createCloud: createCloud,
+    fingerprint: fingerprint,
+    diffRows: diffRows,
     keyColumn: keyColumn,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

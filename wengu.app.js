@@ -429,8 +429,161 @@ function saveState() {
   } catch (e) {
     console.warn(T.logSaveFailed, e);
   }
-  if (hubOn) hubPush(false);     // 顺手往局域网数据仓写一份，别的设备就能看到
-  else maybeAskSync();           // 主机不在：攒着的这批存完问一句要不要现在同步
+  cloudTouch();       // 本机先落盘，再慢慢往云端推；推不上去也不耽误用
+}
+
+
+/* ===================== 云端（直连 Supabase） =====================
+ * 不再经过 Python 后台：页面直接对 Supabase 的 REST / Auth 发请求，
+ * 安全全靠库里的 RLS，而 RLS 认的是 auth.uid()。
+ *
+ * 所以「页面一打开就登录」不是多一道门槛，是前提：
+ * 孩子模式如果没 session，写上去的行不带 auth.uid()，RLS 会一路拒绝。
+ * 家长在这台设备登录一次，孩子模式复用的是同一个会话 —— 孩子碰不到登录框。
+ */
+
+const CLOUD_SNAP_KEY = 'wengu_cloud_snap_v1';
+
+const cloud = WGCloud.createCloud({
+  url: (CFG.cloud && CFG.cloud.url) || '',
+  key: (CFG.cloud && CFG.cloud.key) || '',
+});
+
+let cloudSnap = {};          // 表 -> { 主键: 行指纹 }，用来算「哪几行变了」
+let cloudPushTimer = null;
+let cloudLastAt = 0;         // 最近一次推成功的时刻，管理页要显示
+let cloudErr = '';
+let cloudBusy = false;
+
+function cloudReady() {
+  return cloud.enabled && cloud.hasSession();
+}
+
+function snapLoad() {
+  try {
+    const raw = localStorage.getItem(CLOUD_SNAP_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    cloudSnap = data && typeof data === 'object' ? data : {};
+  } catch (e) {
+    cloudSnap = {};
+  }
+}
+
+function snapSave() {
+  try {
+    localStorage.setItem(CLOUD_SNAP_KEY, JSON.stringify(cloudSnap));
+  } catch (e) { /* 存不下就退化成下次全量推，不影响正确性 */ }
+}
+
+/* 行指纹由 cloud 模块统一算，这里只负责把当前状态交给它比对 */
+function cloudOps() {
+  return WGCloud.diffRows(WGCloud.rowsFromState(state), cloudSnap);
+}
+
+/** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
+async function cloudFlush() {
+  if (!cloudReady() || cloudBusy) return false;
+  cloudBusy = true;
+  try {
+    const ops = cloudOps();
+
+    const upByTable = {};
+    ops.upserts.forEach(function (u) { (upByTable[u.table] = upByTable[u.table] || []).push(u); });
+    for (const table of Object.keys(upByTable)) {
+      const list = upByTable[table];
+      await cloud.upsert(table, list.map(function (u) { return u.row; }));
+      list.forEach(function (u) { cloudSnap[table][u.key] = u.fp; });
+      snapSave();
+    }
+
+    const delByTable = {};
+    ops.deletes.forEach(function (d) { (delByTable[d.table] = delByTable[d.table] || []).push(d.key); });
+    for (const table of Object.keys(delByTable)) {
+      await cloud.softDelete(table, delByTable[table]);
+      delByTable[table].forEach(function (k) { delete cloudSnap[table][k]; });
+      snapSave();
+    }
+
+    cloudLastAt = Date.now();
+    cloudErr = '';
+    return true;
+  } catch (e) {
+    cloudErr = String((e && e.message) || e);
+    return false;          // 断网、令牌过期都走这里，本地数据一个不丢
+  } finally {
+    cloudBusy = false;
+  }
+}
+
+/** 拉回来的行刚进本地，标成「已同步」，否则下一轮会原样再推一遍 */
+function cloudMarkClean(incoming) {
+  const rows = WGCloud.rowsFromState(state);      // 合并后的状态，指纹才和推送时算的一致
+  WGCloud.TABLES.forEach(function (table) {
+    const col = WGCloud.keyColumn(table);
+    const hit = {};
+    (incoming[table] || []).forEach(function (row) { hit[String(row[col])] = true; });
+
+    const snap = cloudSnap[table] || (cloudSnap[table] = {});
+    (rows[table] || []).forEach(function (row) {
+      const key = String(row[col]);
+      if (hit[key]) snap[key] = cloudFingerprint(row);
+    });
+
+    // 被别的设备删掉的行，本地也删了，快照里一起清掉
+    (incoming[table] || []).forEach(function (row) {
+      if (row.deleted_at) delete snap[String(row[col])];
+    });
+  });
+  snapSave();
+}
+
+/**
+ * 一次完整对账，顺序很关键：先推后拉。
+ * 反过来的话，本机离线期间记的东西还没上去，就会被服务器上那份旧的盖掉。
+ */
+async function cloudSync() {
+  if (!cloudReady()) return false;
+
+  try {
+    await cloud.ensureToken();
+  } catch (e) {
+    cloudErr = String((e && e.message) || e);
+    return false;
+  }
+
+  await cloudFlush();          // 本机独有的、离线攒的，先上去
+
+  try {
+    const rows = await cloud.pull(cloud.watermark());
+    let maxAt = 0;
+    Object.keys(rows).forEach(function (table) {
+      (rows[table] || []).forEach(function (row) {
+        const t = Date.parse(row.updated_at);
+        if (isFinite(t) && t > maxAt) maxAt = t;
+      });
+    });
+
+    WGCloud.mergeIntoState(state, rows);
+    cloudMarkClean(rows);
+    if (maxAt) cloud.setWatermark(new Date(maxAt).toISOString());
+
+    persistLocal(state);
+    renderAll();
+  } catch (e) {
+    cloudErr = String((e && e.message) || e);
+  }
+
+  await cloudFlush();          // 拉完发现本机还多出来的，再补一次
+  return true;
+}
+
+/** saveState 的尾巴：攒一小会儿再推，避免连点几下就发一串请求 */
+function cloudTouch() {
+  if (!cloudReady() || cloudPushTimer) return;
+  cloudPushTimer = setTimeout(function () {
+    cloudPushTimer = null;
+    cloudFlush().then(function (ok) { if (ok) renderHubBox(); });
+  }, 600);
 }
 
 
@@ -483,12 +636,18 @@ function openGate(tip) {
   if (tipEl && tip) tipEl.textContent = tip;
   gateErr('');
   g.hidden = false;
-  const inp = document.getElementById('gateInput');
   const btn = document.getElementById('gateBtn');
   if (btn) btn.disabled = false;
-  if (inp) {
-    inp.value = '';
-    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
+  // 已有账号就接着填密码，别让人每次重打邮箱
+  const email = document.getElementById('gateEmail');
+  const pwd = document.getElementById('gatePwd');
+  if (pwd) pwd.value = '';
+  if (email) {
+    const emailSaved = lastLoginEmail();
+    if (!email.value && emailSaved) email.value = emailSaved;
+    setTimeout(function () {
+      try { (email.value ? pwd : email).focus(); } catch (e) {}
+    }, 80);
   }
 }
 
@@ -499,36 +658,49 @@ function closeGate() {
   gateErr('');
 }
 
-/** 验过了：关掉闸门，接着对账 */
-function gateDone() {
-  closeGate();
-  hubDetect().then(function (ok) { if (ok) hubSync(); });
+/** 记一下上次登录的邮箱，只是省事，不存密码 */
+function lastLoginEmail() {
+  try { return localStorage.getItem('wengu_login_email_v1') || ''; } catch (e) { return ''; }
+}
+function rememberLoginEmail(email) {
+  try { localStorage.setItem('wengu_login_email_v1', email || ''); } catch (e) {}
+}
+
+/** 把 Supabase 的报错翻成一句人话 */
+function cloudErrorText(e) {
+  const msg = String((e && e.message) || e || '');
+  if (/invalid|credentials|password/i.test(msg)) return T.gateWrong;
+  if (/没绑到任何家庭/.test(msg)) return T.gateNoFamily;
+  if (/没登录|先登录/.test(msg)) return T.gateExpired;
+  if (/fetch|network|Failed|ENOTFOUND|timeout|HTTP 5/i.test(msg)) return T.gateNet;
+  return msg || T.gateBad;
 }
 
 async function gateSubmit() {
-  const inp = document.getElementById('gateInput');
+  const emailEl = document.getElementById('gateEmail');
+  const pwdEl = document.getElementById('gatePwd');
   const btn = document.getElementById('gateBtn');
-  const pin = (inp && inp.value ? inp.value : '').replace(/\D/g, '');
-  if (pin.length < 4) { gateErr(T.gateErrLen); return; }
+
+  const email = (emailEl && emailEl.value ? emailEl.value : '').trim();
+  const pwd = pwdEl && pwdEl.value ? pwdEl.value : '';
+  if (!email || !pwd) { gateErr(T.gateErrLen); return; }
+  if (!cloud.enabled) { gateErr(T.gateUnset); return; }
+
   if (btn) btn.disabled = true;
+  gateErr('');
   try {
-    const r = await fetch('/api/login', {
-      method: 'POST',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin: pin, label: 'web' }),
-    });
-    if (r.ok) {
-      const j = await r.json();
-      tokenSave(j.token);
-      gateDone();
-      return;
-    }
-    if (inp) inp.value = '';
-    gateErr(r.status === 401 ? T.gateWrong : T.gateBad);
-    if (inp) { try { inp.focus(); } catch (e) {} }
+    await cloud.signIn(email, pwd);
+    await cloud.ensureFamily();     // 账号没绑家庭的话，这里就报出来，别等同步全空
+    rememberLoginEmail(email);
+    closeGate();
+    snapLoad();
+    await cloudSync();
+    renderAll();
+    toast(T.cloudLoggedIn);
   } catch (e) {
-    gateErr(T.gateNet);
+    if (pwdEl) pwdEl.value = '';
+    gateErr(cloudErrorText(e));
+    if (pwdEl) { try { pwdEl.focus(); } catch (err) {} }
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -538,13 +710,15 @@ function initGate() {
   const form = document.getElementById('gateForm');
   if (!form) return;
   form.addEventListener('submit', function (e) { e.preventDefault(); gateSubmit(); });
-  const inp = document.getElementById('gateInput');
-  if (inp) {
-    inp.addEventListener('input', function () {
-      inp.value = inp.value.replace(/\D/g, '').slice(0, 8);
+
+  ['gateEmail', 'gatePwd'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      // 密码框不再过滤字符：账号密码本来就该原样交给 Supabase
       if (!gateErrElHidden()) gateErr('');
     });
-  }
+  });
 }
 
 function gateErrElHidden() {
@@ -552,37 +726,33 @@ function gateErrElHidden() {
   return !el || el.hidden;
 }
 
-/** 启动时先探一下：要登录就拦下来，不要就照旧连数据仓 */
+/**
+ * 启动：有会话就直接进，没会话先登录。
+ *
+ * 孩子模式没有独立账号，它复用的就是这台设备上家长登录留下的会话 ——
+ * 所以「打开就要登录」实际只发生在这台设备第一次用、或者会话彻底失效的时候。
+ * 断网时只要有可用会话就放行进页面，攒下的改动等联网再推。
+ */
 function startGate() {
-  return fetch('/api/info', {
-    cache: 'no-store',
-    headers: hubToken ? { Authorization: 'Bearer ' + hubToken } : {},
-  })
-    .then(function (r) {
-      if (r.status === 401) { openGate(''); return null; }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
-    .then(function (info) {
-      if (info === null) return;                  // 等用户输密码，验过之后 gateDone 再继续
-      if (!info || info.app !== 'WenGu') {
-        hubDetect().then(function (ok) { if (ok) hubSync(); });
-        return;
-      }
-      // 令牌还认：直接进
-      hubInfo = info;
-      hubRev = Number(info.rev) || 0;
-      hubOn = true;
-      hubRememberSeen();
-      hubAt = Number(info.savedAt) || 0;
-      try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
-      applyEnvTag(info);
-      envAdoptDefault(info);
-      hubSync();
+  if (!cloud.enabled) {
+    // 还没填项目地址和 key：当纯本机用，别把人挡在门外
+    closeGate();
+    return Promise.resolve();
+  }
+
+  snapLoad();
+
+  if (!cloud.hasSession()) { openGate(''); return Promise.resolve(); }
+
+  if (navigator.onLine === false) { closeGate(); return Promise.resolve(); }
+
+  return cloud.ensureToken()
+    .then(function () {
+      closeGate();
+      return cloudSync();
     })
     .catch(function () {
-      // 后面没有数据仓（GitHub Pages，或者主机没开）：纯本机用
-      hubDetect().then(function (ok) { if (ok) hubSync(); });
+      openGate(T.gateExpired);      // 会话彻底失效：重新登录一次
     });
 }
 
@@ -907,16 +1077,18 @@ async function uploadLocalToServer() {
   }
 }
 
-/* 平时也能点：离线攒下的东西，一键并进数据仓（合并而不是覆盖，点了不会丢东西） */
+/* 平时也能点：现在就是把攒下的改动立刻推上去（推的是增量，点了不会重复写） */
 function onUploadBtn() {
   const btn = document.getElementById('admUpload');
   if (!btn || btn.disabled) return;
 
   btn.disabled = true;
   btn.textContent = T.admUploadDoing;
-  Promise.resolve(uploadLocalToServer()).then(function () {
+  cloudSync().then(function (ok) {
     btn.disabled = false;
     btn.textContent = T.admUploadBtn;
+    renderHubBox();
+    toast(ok ? T.cloudSynced : T.admUploadFail);
   });
 }
 
@@ -1079,33 +1251,41 @@ function envPickHtml(info) {
   return '<span class="env-pick">' + one('test', 'UAT') + one('prod', 'PROD') + '</span>';
 }
 
-/** 把数据仓那块画出来（连上 / 没连两种说法） */
+/** 把「数据存在哪」那块画出来 */
 function renderHubBox() {
   const rows = document.getElementById('admHubRows');
   const badge = document.getElementById('admHubBadge');
   const tip = document.getElementById('admHubTip');
   if (!rows || !badge || !tip) return;
 
-  if (!hubOn) {
-    badge.textContent = hubDirty ? T.admHubWaitBadge : T.admHubOffBadge;
+  if (!cloud.enabled) {
+    badge.textContent = T.admHubOffBadge;
     badge.className = 'adm-badge no';
-    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname)) +
-      (hubErr ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: hubErr })) + '</span>' : '');
-    tip.textContent = hubDirty ? T.admHubWait : T.admHubOff;
+    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
+    tip.textContent = T.admCloudUnset;
     return;
   }
 
-  const info = hubInfo || {};
-  badge.textContent = T.admHubOn;
-  badge.className = 'adm-badge on';
+  const s = cloud.session() || {};
+  const pending = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
+  const waiting = pending.upserts.length + pending.deletes.length;
+
+  badge.textContent = cloudReady() ? (waiting ? T.admHubWaitBadge : T.admHubOn) : T.admHubOffBadge;
+  badge.className = 'adm-badge ' + (cloudReady() ? 'on' : 'no');
+
   rows.innerHTML =
-    admRow(T.admHubRowEnv, envPickHtml(info) + (info.dataDir ? ' · <code>' + esc(info.dataDir) + '</code>' : '')) +
-    admRow(T.admHubRowHost, esc((info.host || 'Win10') + ' · ' + location.host)) +
-    admRow(T.admHubRowFile, '<code>' + esc(info.file || 'data/wengu-state.json') + '</code>') +
-    admRow(T.admHubRowRev, esc('rev ' + hubRev + (info.backups ? ' · ' + info.backups + ' 份备份' : ''))) +
-    admRow(T.admRowSize, esc(fmtBytes(info.bytes))) +
-    admRow(T.admRowSaved, esc(fmtStamp(hubAt)));
-  tip.textContent = T.admHubTip;
+    admRow(T.admCloudRowProject, '<code>' + esc(cloudHost()) + '</code>') +
+    admRow(T.admCloudRowUser, esc(s.email || '—')) +
+    admRow(T.admCloudRowAt, esc(cloudLastAt ? fmtStamp(cloudLastAt) : '—')) +
+    admRow(T.admCloudRowWait, esc(String(waiting) + ' ' + T.admCloudRowWaitUnit)) +
+    (cloudErr ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: cloudErr })) + '</span>' : '');
+
+  tip.textContent = cloudReady() ? T.admCloudTip : T.admCloudOff;
+}
+
+function cloudHost() {
+  const url = (CFG.cloud && CFG.cloud.url) || '';
+  return url ? url.replace(/^https?:\/\//, '') : '—';
 }
 
 /** 重新问一次服务器：备份数、体积这些会变，管理页每打开一次就刷新一遍 */
@@ -9749,8 +9929,13 @@ function init() {
   initGate();
   initOffline();
 
-  // 先过登录闸门：数据仓认了这个设备，才去拉数据、往里写
+  // 先过登录闸门：有了会话，写上去的行才带 auth.uid()，RLS 才放行
   startGate();
+
+  // 断网期间记的东西攒在本地，网一回来就补上去
+  window.addEventListener('online', function () {
+    if (cloudReady()) cloudSync();
+  });
 }
 
 init();

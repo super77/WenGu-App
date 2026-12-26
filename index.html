@@ -18,9 +18,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=7d3f0a21">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=7d3f0a21">
-<link rel="stylesheet" href="./wengu.css?v=7d3f0a21">
+<link rel="preload" as="script" href="./wengu.config.js?v=my49cj23">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my49cj23">
+<link rel="stylesheet" href="./wengu.css?v=my49cj23">
 </head>
 <body>
 
@@ -41,8 +41,10 @@
   <form class="gate-card" id="gateForm" autocomplete="off">
     <span class="gate-logo" data-s="brand.name"></span>
     <p class="gate-tip" id="gateTip" data-s="text.gateTip"></p>
-    <input class="gate-input" id="gateInput" type="password" inputmode="numeric" maxlength="8"
-           autocomplete="off" data-s-attr="placeholder" data-s="text.gatePh">
+    <input class="gate-input" id="gateEmail" type="email" autocomplete="username" autocapitalize="off"
+           spellcheck="false" data-s-attr="placeholder" data-s="text.gateEmailPh">
+    <input class="gate-input" id="gatePwd" type="password" autocomplete="current-password"
+           data-s-attr="placeholder" data-s="text.gatePwdPh">
     <p class="gate-err" id="gateErr" hidden></p>
     <button class="gate-btn" id="gateBtn" type="submit" data-s="text.gateOk"></button>
     <p class="gate-hint" data-s="text.gateHint"></p>
@@ -811,9 +813,9 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=7d3f0a21"></script>
-<script src="./wengu.knowledge.js?v=7d3f0a21"></script>
-<script src="./wengu.cloud.js?v=7d3f0a21"></script>
-<script src="./wengu.app.js?v=7d3f0a21"></script>
+<script src="./wengu.config.js?v=my49cj23"></script>
+<script src="./wengu.knowledge.js?v=my49cj23"></script>
+<script src="./wengu.cloud.js?v=my49cj23"></script>
+<script src="./wengu.app.js?v=my49cj23"></script>
 </body>
 </html>
