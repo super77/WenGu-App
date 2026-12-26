@@ -646,7 +646,7 @@ function diffRows(rows, snap) {
       return out;
     }
 
-    /** app_state：整块 jsonb，一行。只装 sound / view / calendar 这类偏好。 */
+    /** app_state：整块 jsonb，一行。装「现在在干什么」这类全家共用的状态。 */
     async function getAppState() {
       const fid = await ensureFamily();
       const rows = await rest('GET', 'app_state?select=data,rev&family_id=eq.' + encodeURIComponent(fid));
@@ -654,12 +654,15 @@ function diffRows(rows, snap) {
       return rows[0];
     }
 
-    async function putAppState(data) {
+    /** 只写传进来的那几个键，其它键原样留着（将来 app_state 里还会有别的东西） */
+    async function putAppState(patch) {
       const fid = await ensureFamily();
+      const cur = await getAppState();
+      const data = Object.assign({}, (cur && cur.data) || {}, patch || {});
       await rest('POST', 'app_state', [{ family_id: fid, data: data }], {
         Prefer: 'resolution=merge-duplicates,return=minimal',
       });
-      return new Date().toISOString();
+      return data;
     }
 
     /* ------------------------------------------------------------- 待发队列 */

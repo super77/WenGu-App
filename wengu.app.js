@@ -481,6 +481,37 @@ function cloudOps() {
   return WGCloud.diffRows(WGCloud.rowsFromState(state), cloudSnap);
 }
 
+/* ---------- 当前状态（正在学什么 / 在休息 / 暂停）----------
+ * 它不属于任何一张行表：整个家庭同一时刻只有一份「现在在干什么」，
+ * 所以单独走 app_state，跟行表一样「本机推、云端回」。 */
+const CLOUD_STATUS_KEY = 'wengu_cloud_status_v1';
+let cloudStatusFp = '';
+
+function statusPieces(s) {
+  return {
+    running: s.running || null,
+    focus: s.focus || null,
+    paused: s.paused || null
+  };
+}
+
+function statusLoad() {
+  try { cloudStatusFp = localStorage.getItem(CLOUD_STATUS_KEY) || ''; } catch (e) { cloudStatusFp = ''; }
+}
+
+function statusSave() {
+  try { localStorage.setItem(CLOUD_STATUS_KEY, cloudStatusFp || ''); } catch (e) {}
+}
+
+/** 把云端那份状态装回本机，字段照老数据的规矩兜一遍 */
+function applyStatus(pieces) {
+  if (!pieces || typeof pieces !== 'object') return false;
+  state.running = normalizeRunning(pieces.running);
+  state.focus = normalizeFocus(pieces.focus);
+  state.paused = normalizePaused(pieces.paused);
+  return true;
+}
+
 /** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
 /** 云端请求排队跑：两处同时发起时（自动同步 + 手动点同步）不会互相踩 */
 function cloudSerial(fn) {
@@ -517,6 +548,23 @@ async function cloudFlushOnce() {
       const snap = cloudSnap[table];
       if (snap) delByTable[table].forEach(function (k) { delete snap[k]; });
       snapSave();
+    }
+
+    // 当前状态跟着走：开始学习、进休息、暂停，两端看到的是同一件事。
+    // 本机什么状态都没有、也从没推过时不要推 —— 否则一台刚打开的空白设备
+    // 会把自己这份「没在做什么」盖到另一端正在学的记录上。
+    // 单独 try：app_state 出问题不该连累下面的数据同步。
+    try {
+      const pieces = statusPieces(state);
+      const fp = WGCloud.fingerprint(pieces);
+      const hasAny = !!(pieces.running || pieces.focus || pieces.paused);
+      if (fp !== cloudStatusFp && (hasAny || cloudStatusFp)) {
+        await cloud.putAppState({ status: pieces });
+        cloudStatusFp = fp;
+        statusSave();
+      }
+    } catch (e) {
+      cloudErr = String((e && e.message) || e);
     }
 
     cloudLastAt = Date.now();
@@ -585,12 +633,27 @@ async function cloudSyncOnce() {
 
   try {
     const rows = await cloud.pull();     // ④
+    cloudErr = '';
     WGCloud.mirrorIntoState(state, rows);
     snapRebuild();
+
+    // 当前状态也以云端为准：另一端刚开始学，这台刷新后跟着显示。
+    // 单独 try：这边读不到就当没读到，不能连累刚镜像好的数据。
+    try {
+      const remote = await cloud.getAppState();
+      const pieces = remote && remote.data ? remote.data.status : null;
+      if (pieces) {
+        applyStatus(pieces);
+        cloudStatusFp = WGCloud.fingerprint(pieces);
+        statusSave();
+      }
+    } catch (e) {
+      cloudErr = String((e && e.message) || e);
+    }
+
     persistLocal(state);
     renderAll();
     cloudLastAt = Date.now();
-    cloudErr = '';
   } catch (e) {
     cloudErr = String((e && e.message) || e);
   }
@@ -724,6 +787,7 @@ async function gateSubmit() {
     rememberLoginEmail(email);
     closeGate();
     snapLoad();
+    statusLoad();
     await cloudSync();
     renderAll();
     toast(T.cloudLoggedIn);
@@ -771,6 +835,7 @@ function startGate() {
   }
 
   snapLoad();
+  statusLoad();
 
   if (!cloud.hasSession()) { openGate(''); return Promise.resolve(); }
 
