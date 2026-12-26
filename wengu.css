@@ -28,33 +28,6 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* ===== 测试环境标识（连的是 data\test\ 那个库才出现） ===== */
-  .env-tag {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 130;
-    padding: 6px 10px;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.3;
-    text-align: center;
-    color: #7a4a00;
-    letter-spacing: 0.02em;
-    background: linear-gradient(90deg, #ffe9ad, #ffd166, #ffe9ad);
-    border-bottom: 1px solid #f0b429;
-  }
-
-  .env-tag[hidden] {
-    display: none;
-  }
-
-  /* 黄带是 fixed 的，给内容让出位置，别压住标题 */
-  body.env-test .app {
-    padding-top: calc(42px + env(safe-area-inset-top));
-  }
-
   /* ===== 启动浮窗 ===== */
   .splash {
     position: fixed;
@@ -4446,45 +4419,6 @@
     border-radius: 6px;
   }
 
-  /* 环境那一格：两个圆点单选（UAT / PROD） */
-  .env-pick {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .env-opt {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-size: 13px;
-    color: var(--sub);
-    cursor: pointer;
-  }
-
-  .env-opt .env-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 2px solid #c9c4da;
-    box-sizing: border-box;
-  }
-
-  .env-opt.on {
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
-
-  .env-opt.on .env-dot {
-    border-color: var(--accent-ink);
-    background: radial-gradient(circle, var(--accent-ink) 0 45%, transparent 46%);
-  }
-
   .adm-acts {
     display: flex;
     flex-wrap: wrap;
@@ -4701,56 +4635,3 @@
   white-space: nowrap;
 }
 .cur .cur-rest { flex: 0 0 auto; }
-
-/* ===== 底部那条「本机还有 N 条没进数据仓，同步吗」 =====
-   固定在标签栏上方，两条按钮都够大，iPad 上点得到 */
-.syncbar {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 520px;
-  margin: 0 auto;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 10px 30px rgba(80, 30, 110, 0.22);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-.syncbar[hidden] { display: none !important; }
-.syncbar-txt {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: #3a2350;
-}
-.syncbar-btn {
-  flex: 0 0 auto;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #fff;
-  background: linear-gradient(135deg, #7a5cff, #b34cff);
-  cursor: pointer;
-}
-.syncbar-btn.ghost {
-  color: #5a3d7a;
-  background: rgba(122, 92, 255, 0.12);
-}
-.syncbar-btn:disabled { opacity: 0.6; }
-
-/* ===== 记录里「待同步」的标：只在本机的那些条，数据仓连上补偿完自动消失 ===== */
-.rec-tag.pending-tag {
-  color: #a2620b;
-  background: #fff2d4;
-  border: 1px solid #f2d089;
-}

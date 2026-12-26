@@ -588,36 +588,10 @@ function cloudTouch() {
 
 
 /* ===================== 登录闸门 =====================
- * 数据仓会验证：没登录就调 /api/info、/api/state 一律 401。
- * 所以页面先问一句，要令牌就要令牌 —— 输了密码、后台认了，才放页面去同步。
- * 从 GitHub Pages 打开（后面没有数据仓）时问不到 401，就照旧纯本机用，不打扰。
+ * 会话本身由 wengu.cloud.js 管（token 存在 wengu_cloud_session_v1）。
+ * 这里只管一件事：没会话就把页面拦住，让人登录。
  */
-const TOKEN_KEY = 'wengu_token_v1';
-let hubToken = '';
-try { hubToken = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
 let gateOpen = false;
-
-function tokenSave(t) {
-  hubToken = t || '';
-  try {
-    if (t) localStorage.setItem(TOKEN_KEY, t);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch (e) {}
-}
-
-/** 所有要进后台的请求都走这里：自动带上令牌，401 就清令牌并弹登录框 */
-async function hubFetch(path, opts) {
-  const o = Object.assign({ cache: 'no-store' }, opts || {});
-  o.headers = Object.assign({}, o.headers || {});
-  if (hubToken) o.headers.Authorization = 'Bearer ' + hubToken;
-  const r = await fetch(path, o);
-  if (r.status === 401) {
-    tokenSave('');
-    hubOn = false;
-    if (!gateOpen) openGate(T.gateExpired);
-  }
-  return r;
-}
 
 function gateEl() { return document.getElementById('gate'); }
 
@@ -757,10 +731,9 @@ function startGate() {
 }
 
 /* ===================== 离线外壳 =====================
- * 页面本身也是主机发出来的：Win10 一关机，连 index.html 都拿不到，本机数据再多也进不了 App。
- * sw.js 把外壳存一份，装过之后主机没开也能打开、能记录，主机回来再由 hubSync 合并上去。
- * 只在安全上下文（https / localhost / 127.0.0.1）里注册：局域网 http 下浏览器不允许，
- * 注册必然失败，这里静默跳过，不影响原来怎么用。
+ * 页面本身是从 GitHub Pages 取的：没网的时候连 index.html 都拿不到，本机数据再多也进不了 App。
+ * sw.js 把外壳存一份，装过之后断网也能打开、能记录，联网后由 cloudSync 把增量补上去。
+ * 只在安全上下文（https / localhost / 127.0.0.1）里注册：http 下浏览器不允许，这里静默跳过。
  */
 function offlineVersion() {
   const link = document.querySelector('link[rel="stylesheet"][href*="?v="]');
@@ -777,307 +750,16 @@ function initOffline() {
     .catch(function () {});
 }
 
-/* ===================== 局域网数据仓（Win10 当主机） =====================
- * 浏览器碰不到 \\主机\共享 这种网络路径，所以由 Win10 上的独立后端（G:\workspace\WebGu-API）读写文件，
- * 页面只管跟它要数据、往里存。手机、iPad、另一台电脑打开 http://<主机IP>:8766 就是同一份。
- * 从 GitHub Pages 打开时没有 /api/info，检测失败，这个模块整体不启用。
- */
-const HUB_PUSH_DELAY = 800;   // 连着操作时合并成一次写入
-const HUB_RETRY_MS = 45000;   // 主机睡着了之后，每隔这么久问一次它回来没有
 
-let hubOn = false;       // 这个页面接上了数据仓没有
-let hubSeen = false;     // 这个地址后面确实有数据仓（连通过一次，才值得反复重试）
-let hubDirty = false;    // 有改动还没写进数据仓（主机不在时先攒着）
-let hubRetryTimer = 0;
-let hubRev = 0;          // 服务器上的版本号，写回时带上，避免两台设备互相写旧版本
-let hubAt = 0;           // 服务器上那份的最后保存时间
-let hubInfo = null;      // /api/info 的结果，管理页要显示文件在哪
-let hubTimer = 0;
-let hubErr = '';
-
-/* 「连上过」和「服务器那份存到什么时候」都记在本机：
-   不然主机没开的时候一刷新，就不知道哪些已经传上去了，会把老记录也当成没传的 */
-const HUB_AT_KEY = 'wengu_hub_at_v1';
-const HUB_SEEN_KEY = 'wengu_hub_seen_v1';
-
-function hubRememberSeen() {
-  hubSeen = true;
-  try { localStorage.setItem(HUB_SEEN_KEY, '1'); } catch (e) {}
-}
-
-function hubRememberAt(t) {
-  hubAt = Number(t) || 0;
-  try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
-}
-
-try {
-  hubAt = Number(localStorage.getItem(HUB_AT_KEY)) || 0;
-  hubSeen = localStorage.getItem(HUB_SEEN_KEY) === '1';
-} catch (e) {}
-
-function localSavedAt() {
-  let t = 0;
-  try { t = Number(localStorage.getItem(LOCAL_AT_KEY)) || 0; } catch (e) {}
-  return t;
-}
-
-function hasLocalData() {
-  return admLen(state.records) > 0 || admLen(state.homework) > 0 || admLen(state.school) > 0;
-}
-
-/** 认一下这个地址后面是不是温故的数据仓 */
-function hubDetect() {
-  return hubFetch('/api/info')
-    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (info) {
-      if (!info || info.app !== 'WenGu') return false;
-      hubInfo = info;
-      hubRev = Number(info.rev) || 0;
-      hubOn = true;
-      hubRememberSeen();
-      // 空库的 savedAt 是 0：这时候本机记录都应该算「还没传」
-      hubAt = Number(info.savedAt) || 0;
-      try { localStorage.setItem(HUB_AT_KEY, String(hubAt)); } catch (e) {}
-      hubErr = '';
-      applyEnvTag(info);
-      envAdoptDefault(info);
-      return true;
-    })
-    .catch(function () { return false; });
-}
-
-/** 连的是测试环境（data\test 那个库）就在页顶挂条黄带：这里写的东西不进真实记录 */
-function applyEnvTag(info) {
-  const tag = document.getElementById('envTag');
-  const isTest = !!(info && info.env === 'test');
-  document.body.classList.toggle('env-test', isTest);
-  if (!tag) return;
-  tag.hidden = !isTest;
-  if (isTest) tag.textContent = T.envTest + (info.dataDir ? ' · ' + info.dataDir : '');
-}
-
-/* ===== UAT / PROD 两个库 =====
- * 后台一个进程管两份数据（data\test\ 是 UAT，data\ 是 PROD），切的时候只换它指向的文件，不用重启。
- * 默认 UAT：这台设备还没选过的时候，一接上就把它切到测试库，别拿真数据练手。
- */
-const ENV_KEY = 'wengu_env_v1';
-let hubEnv = 'test';
-let envDefaultDone = false;
-try { hubEnv = localStorage.getItem(ENV_KEY) === 'prod' ? 'prod' : 'test'; } catch (e) {}
-
-function envRemember(env) {
-  hubEnv = env === 'prod' ? 'prod' : 'test';
-  try { localStorage.setItem(ENV_KEY, hubEnv); } catch (e) {}
-}
-
-async function envSwitch(env) {
-  if (!hubOn) {
-    const ok = await hubDetect();
-    if (!ok) { toast(T.envSwitchNoHub); return false; }
-  }
-  try {
-    const r = await hubFetch('/api/env', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ env: env })
-    });
-    if (!r.ok) { toast(T.envSwitchFail); return false; }
-    const j = await r.json();
-    if (j.token) tokenSave(j.token);        // 换库以后旧令牌不作数，后台当场又发了一个
-    envRemember(j.env || env);
-    hubInfo = j.info || null;
-    hubRev = 0;
-    // 换了库，「服务器存到哪一刻」这一条也得重记，不然待同步的标会算错
-    try { localStorage.removeItem(HUB_AT_KEY); localStorage.removeItem(HUB_SEEN_KEY); } catch (e) {}
-    hubAt = 0;
-    hubSeen = true;
-    applyEnvTag(hubInfo || { env: hubEnv });
-    toast(tpl(T.envSwitched, { name: (j.info && j.info.envLabel) || env }));
-    renderHubBox();
-    renderAdmin();
-    await hubSync();
-    return true;
-  } catch (e) {
-    toast(T.envSwitchFail);
-    return false;
-  }
-}
-
-/* 第一次连上：本机没记过选哪个，就按默认 UAT 切过去（只做一次） */
-async function envAdoptDefault(info) {
-  if (envDefaultDone || !info) return;
-  envDefaultDone = true;
-  let stored = '';
-  try { stored = localStorage.getItem(ENV_KEY) || ''; } catch (e) {}
-  if (stored) { envRemember(stored); return; }
-  envRemember('test');
-  if (info.env !== 'test') await envSwitch('test');
-}
-
-/* 把内存里这份直接落到本机缓存，不走 saveState()，免得又触发一次往数据仓推送 */
+/* 把内存里这份直接落到本机缓存，不走 saveState()，免得再触发一次推送 */
 function persistLocal(json) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(json));
-    localStorage.setItem(LOCAL_AT_KEY, String(hubAt || Date.now()));
+    localStorage.setItem(LOCAL_AT_KEY, String(Date.now()));
   } catch (e) {}
 }
 
-/** 启动时对一次账：服务器上更新就拉下来，本地更新（或者第一次）就推上去 */
-async function hubSync() {
-  if (!hubOn) return;
-
-  // 主机不在的时候记过东西：这份是本地最新的，先推上去，别被服务器上的旧数据盖掉
-  if (hubDirty) {
-    const ok = await hubPush(true);
-    if (ok) toast(T.hubBack);
-    return;
-  }
-
-  let remote = null;
-  try {
-    const r = await hubFetch('/api/state');
-    if (r.ok) remote = await r.json();
-  } catch (e) {
-    return;
-  }
-  const rAt = Number(remote && remote.savedAt) || 0;
-  const rData = remote && remote.data;
-
-  if (rData && (!hasLocalData() || rAt > localSavedAt())) {
-    // 关键：拉下来的时候不能整包替换。这台设备离线期间记的东西，服务器上没有，
-    // 直接覆盖就等于把本地那几条抹了。改成「并」，本机独有的留着，再补推回服务器。
-    const incoming = normalizeState(rData);
-    const merged = hasLocalData() ? mergeLocalIntoServer(incoming, state) : incoming;
-    const changed = stableStr(merged) !== stableStr(incoming);
-
-    state = merged;
-    hubRev = Number(remote.rev) || hubRev;
-    hubRememberAt(rAt || Date.now());
-    persistLocal(state);
-    renderAll();
-    toast(changed ? T.hubPulledMerged : T.hubPulled);
-    if (changed) await hubPush(true);   // 把本机独有的那几条补回数据仓
-    maybeAskSync();
-    return;
-  }
-
-  await hubPush(true);
-  maybeAskSync();                       // 对完账还剩下没上去的，问一句要不要现在同步
-}
-
-/* ===== 把本机缓存同步进数据仓 =====
- * 有的设备（iPad、手机）可能先离线记了几天才连上 Win10，如果按「谁新留谁」整包覆盖，
- * 两边的记录就互相盖掉。同步时先读服务器那份，把两边的记录并起来再整包写回：
- * 同一条只留一份，各自独有的都保留。手动按钮和自动对账都走这一套。 */
-
-/* 学习项目库按名字去重，次数取大的、时间取新的 */
-function mergeItemsByName(a, b) {
-  const out = (a || []).slice();
-  (b || []).forEach(function (it) {
-    if (!it || !it.name) return;
-    const i = out.findIndex(function (o) { return o && o.name === it.name; });
-    if (i < 0) { out.push(it); return; }
-    const o = out[i];
-    out[i] = {
-      name: o.name,
-      cat: o.cat || it.cat || '',
-      at: Math.max(safeNum(o.at, 0), safeNum(it.at, 0)),
-      n: Math.max(safeNum(o.n, 1), safeNum(it.n, 1))
-    };
-  });
-  return out;
-}
-
-/* 知识点掌握度：同一项取等级高的，同等级取复习得更晚的 */
-function mergeKnowledgeMaps(a, b) {
-  const out = Object.assign({}, a || {});
-  Object.keys(b || {}).forEach(function (k) {
-    const mine = b[k];
-    if (!mine) return;
-    const theirs = out[k];
-    if (!theirs) { out[k] = mine; return; }
-    const lvA = safeNum(theirs.level, 0), lvB = safeNum(mine.level, 0);
-    const atA = safeNum(theirs.lastAt, 0), atB = safeNum(mine.lastAt, 0);
-    if (lvB > lvA || (lvB === lvA && atB > atA)) out[k] = mine;
-  });
-  return out;
-}
-
-/* 正在跑的那件事取开始得晚的那份，别因为合并把当前的计时抹掉 */
-function laterOne(a, b) {
-  if (!a) return b || null;
-  if (!b) return a || null;
-  return safeNum(b.start, 0) >= safeNum(a.start, 0) ? b : a;
-}
-
-function mergeLocalIntoServer(remoteData, localData) {
-  const remote = normalizeState(remoteData || {});
-  const mine = normalizeState(localData || {});
-
-  remote.records = mergeById(remote.records, mine.records, 'end');
-  remote.notes = mergeById(remote.notes, mine.notes, 'at');
-  remote.homework = mergeById(remote.homework, mine.homework, 'at');
-  remote.school = mergeById(remote.school, mine.school, 'at');
-  remote.mistakes = mergeById(remote.mistakes, mine.mistakes, 'at');
-  remote.items = mergeItemsByName(remote.items, mine.items);
-  remote.knowledge = mergeKnowledgeMaps(remote.knowledge, mine.knowledge);
-  remote.calendar = Object.assign({}, remote.calendar || {}, mine.calendar || {});
-  remote.running = laterOne(remote.running, mine.running);
-  remote.focus = laterOne(remote.focus, mine.focus);
-  remote.paused = laterOne(remote.paused, mine.paused);
-  if (mine.sound) remote.sound = mine.sound;    // 声音开关跟着点按钮的这台设备
-  return normalizeState(remote);
-}
-
-async function uploadLocalToServer() {
-  if (!hubOn || !hubToken) { toast(T.admUploadNoHub); return false; }
-
-  let remote = null;
-  try {
-    const r = await hubFetch('/api/state');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    remote = await r.json();
-  } catch (e) {
-    toast(T.admUploadFail);
-    return false;
-  }
-
-  const localN = (state.records || []).length;
-  const remoteN = ((remote && remote.data && remote.data.records) || []).length;
-  const merged = mergeLocalIntoServer(remote && remote.data, state);
-
-  try {
-    const r2 = await hubFetch('/api/state', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        rev: Number(remote && remote.rev) || hubRev,
-        savedAt: Date.now(),
-        data: merged
-      })
-    });
-    if (!r2.ok) throw new Error('HTTP ' + r2.status);
-    const j = await r2.json();
-    hubRev = Number(j.rev) || hubRev;
-    hubRememberAt(Number(j.savedAt) || Date.now());
-    hubDirty = false;
-    hubErr = '';
-
-    state = normalizeState(merged);
-    persistLocal(state);
-    hideSyncBar();
-
-    renderAll();
-    renderAdmin();
-    toast(tpl(T.admUploadOk, { a: localN, b: remoteN, c: (state.records || []).length, rev: hubRev }));
-    return true;
-  } catch (e) {
-    toast(T.admUploadFail);
-    return false;
-  }
-}
-
-/* 平时也能点：现在就是把攒下的改动立刻推上去（推的是增量，点了不会重复写） */
+/* 管理页那个按钮：现在就是把攒下的改动立刻推上去（推的是增量，点了不会重复写） */
 function onUploadBtn() {
   const btn = document.getElementById('admUpload');
   if (!btn || btn.disabled) return;
@@ -1092,177 +774,18 @@ function onUploadBtn() {
   });
 }
 
-/* ===================== 存完顺手问一句：本机这些还没进数据仓，同步吗 =====================
- * 离线记的、上次推送失败攒下的，只要攒着东西，存完就在底部摆一条问一句。
- * 「先等等」之后 10 分钟内不再烦她；同步成功或推上去了就自己收掉。
- */
-const SYNC_MUTE_MS = 10 * 60 * 1000;
-let syncMuteUntil = 0;
-
-/* 数据仓那份之后又记了几条（没有基准时间就当全部没传）；正在学的这一段也算 */
-function unsyncedCount() {
-  const at = safeNum(hubAt, 0);
-  const list = state.records || [];
-  if (!at) return list.length;
-  let n = list.filter(function (r) {
-    return safeNum(r.end, 0) > at || safeNum(r.start, 0) > at;
-  }).length;
-  const f = state.focus;
-  if (f && f.phase === 'work' && safeNum(f.start, 0) > at) n += 1;
-  return n;
-}
-
-/* 这条还没进数据仓：在服务器那份之后记的，记录里挂一个「待同步」标；推上去自己就没了 */
-function isPendingRec(r) {
-  if (!hubSeen || !hubAt) return false;
-  return safeNum(r.end, 0) > hubAt || safeNum(r.start, 0) > hubAt;
-}
-
-/* 本机确实有东西没进数据仓：推送失败攒下的，或者数据仓那份之后又记了东西 */
-function hasUnsyncedLocal() {
-  if (!hubSeen) return false;                 // 这个地址后面没有数据仓，问了也没用
-  if (hubDirty) return true;                  // 有一次没推上去，手上这批就还没进数据仓
-  return unsyncedCount() > 0;
-}
-
-function hideSyncBar() {
-  const bar = document.getElementById('syncBar');
-  if (bar) bar.hidden = true;
-}
-
-/* saveState() 之后叫一下：有攒着的东西就问，已经摆着的不重复问 */
-function maybeAskSync() {
-  const bar = document.getElementById('syncBar');
-  if (!bar) return;
-  if (!hubSeen || !hubToken || !hasUnsyncedLocal()) { bar.hidden = true; return; }
-  if (!bar.hidden) return;
-  if (Date.now() < syncMuteUntil) return;
-
-  const n = unsyncedCount();
-  const txt = document.getElementById('syncBarTxt');
-  if (txt) txt.textContent = n > 0 ? tpl(T.syncAskCount, { n: n }) : T.syncAskNoCount;
-  bar.hidden = false;
-}
-
-/* 主机这会儿可能没开：先认一下地址，认到了再合并上传 */
-async function syncFromBar() {
-  if (!hubOn) {
-    const ok = await hubDetect();
-    if (!ok) return false;
-  }
-  return uploadLocalToServer();
-}
-
-function initSyncBar() {
-  const go = document.getElementById('syncBarGo');
-  const later = document.getElementById('syncBarLater');
-  if (!go || !later) return;
-
-  go.addEventListener('click', function () {
-    if (go.disabled) return;
-    go.disabled = true;
-    go.textContent = T.admUploadDoing;
-    Promise.resolve(syncFromBar()).then(function (ok) {
-      go.disabled = false;
-      go.textContent = T.syncAskBtn;
-      hideSyncBar();
-      if (!ok) syncMuteUntil = Date.now() + SYNC_MUTE_MS;   // 这一次没成，先别追着问
-    });
-  });
-
-  later.addEventListener('click', function () {
-    syncMuteUntil = Date.now() + SYNC_MUTE_MS;
-    hideSyncBar();
-  });
-}
-
-/** 往数据仓写一份；immediate=false 时按 0.8 秒合并 */
-async function hubPush(immediate) {
-  if (!hubOn) return false;
-  clearTimeout(hubTimer);
-  if (!immediate) {
-    hubTimer = setTimeout(function () { hubPush(true); }, HUB_PUSH_DELAY);
-    return true;
-  }
-  const hadPending = unsyncedCount() > 0;   // 推之前有没有挂着「待同步」的记录
-  try {
-    const r = await hubFetch('/api/state', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rev: hubRev, savedAt: Date.now(), data: state }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    hubRev = Number(j.rev) || hubRev;
-    hubRememberAt(Number(j.savedAt) || Date.now());
-    hubErr = '';
-    hubDirty = false;
-    hideSyncBar();
-    if (hadPending) renderAll();     // 记录里那些「待同步」标该撤掉了
-    if (isAdminOpen()) renderAdmin();
-    return true;
-  } catch (e) {
-    // 主机睡了、服务关了：安静降级成本机存储，等它回来自动补推
-    hubErr = (e && e.message) ? e.message : String(e);
-    hubOn = false;
-    hubDirty = true;
-    scheduleHubRetry();
-    maybeAskSync();               // 刚存的这批没上去，问一句要不要手动同步
-    if (isAdminOpen()) renderAdmin();
-    return false;
-  }
-}
-
-/** 主机可能回来了：过一会儿再问一次（只在确实连通过的数据仓地址上试） */
-function scheduleHubRetry() {
-  if (hubRetryTimer) return;
-  hubRetryTimer = setTimeout(function () {
-    hubRetryTimer = 0;
-    hubRetry();
-  }, HUB_RETRY_MS);
-}
-
-async function hubRetry() {
-  if (hubOn) {
-    if (hubDirty) hubPush(true);
-    return;
-  }
-  if (!hubSeen) return;          // GitHub Pages 那种地址后面根本没有数据仓，别白折腾
-  const ok = await hubDetect();
-  if (!ok) { scheduleHubRetry(); return; }
-  await hubSync();               // 回来了：本地有攒着的就推，否则对一次账
-  if (isAdminOpen()) renderAdmin();
-}
-
-// 屏幕重新点亮、网络恢复时马上试一次，不必等满 45 秒
-document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible') hubRetry();
-});
-window.addEventListener('online', function () { hubRetry(); });
-window.addEventListener('focus', function () { hubRetry(); });
-
-/* 环境那一格：两个圆点单选，点哪个后台就切到哪个库 */
-function envPickHtml(info) {
-  const env = (info && info.env) || hubEnv || 'test';
-  function one(id, label) {
-    return '<button type="button" class="env-opt' + (env === id ? ' on' : '') + '" data-env="' + id + '">' +
-      '<span class="env-dot" aria-hidden="true"></span>' + esc(label) + '</button>';
-  }
-  return '<span class="env-pick">' + one('test', 'UAT') + one('prod', 'PROD') + '</span>';
-}
-
-/** 把「数据存在哪」那块画出来 */
+/** 管理页「数据存在哪」那一格 */
 function renderHubBox() {
   const rows = document.getElementById('admHubRows');
   const badge = document.getElementById('admHubBadge');
-  const tip = document.getElementById('admHubTip');
+  const tip = document.getElementById('admCloudSummary');
   if (!rows || !badge || !tip) return;
 
   if (!cloud.enabled) {
-    badge.textContent = T.admHubOffBadge;
+    badge.textContent = T.admCloudOffBadge;
     badge.className = 'adm-badge no';
     rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
-    tip.textContent = T.admCloudUnset;
+    tip.textContent = T.admCloudUnsetTip;
     return;
   }
 
@@ -1270,7 +793,7 @@ function renderHubBox() {
   const pending = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
   const waiting = pending.upserts.length + pending.deletes.length;
 
-  badge.textContent = cloudReady() ? (waiting ? T.admHubWaitBadge : T.admHubOn) : T.admHubOffBadge;
+  badge.textContent = cloudReady() ? (waiting ? T.admCloudWaitBadge : T.admCloudOn) : T.admCloudOffBadge;
   badge.className = 'adm-badge ' + (cloudReady() ? 'on' : 'no');
 
   rows.innerHTML =
@@ -1280,28 +803,12 @@ function renderHubBox() {
     admRow(T.admCloudRowWait, esc(String(waiting) + ' ' + T.admCloudRowWaitUnit)) +
     (cloudErr ? '<span class="adm-warn">' + esc(tpl(T.admWriteFail, { msg: cloudErr })) + '</span>' : '');
 
-  tip.textContent = cloudReady() ? T.admCloudTip : T.admCloudOff;
+  tip.textContent = cloudReady() ? T.admCloudOnTip : T.admCloudOffTip;
 }
 
 function cloudHost() {
   const url = (CFG.cloud && CFG.cloud.url) || '';
   return url ? url.replace(/^https?:\/\//, '') : '—';
-}
-
-/** 重新问一次服务器：备份数、体积这些会变，管理页每打开一次就刷新一遍 */
-function refreshHubInfo() {
-  if (!hubOn) return;
-  hubFetch('/api/info')
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (info) {
-      if (!info || info.app !== 'WenGu') return;
-      hubInfo = info;
-      hubRev = Number(info.rev) || hubRev;
-      hubAt = Number(info.savedAt) || hubAt;
-      applyEnvTag(info);
-      renderHubBox();
-    })
-    .catch(function () {});
 }
 
 /* ===================== 工具 ===================== */
@@ -2406,7 +1913,6 @@ function renderAdmin() {
   if (!rows) return;
 
   renderHubBox();
-  refreshHubInfo();
 
   /* ---- 1. 浏览器那份 ---- */
   let raw = '';
@@ -2435,15 +1941,6 @@ function renderAdmin() {
 }
 
 function initAdmin() {
-  // UAT / PROD 圆点：点一下就让后台换库（管理页里那一格是整页重画的，所以用委托）
-  document.addEventListener('click', function (e) {
-    const btn = e.target && e.target.closest ? e.target.closest('.env-opt') : null;
-    if (!btn) return;
-    const env = btn.getAttribute('data-env');
-    if (!env || env === ((hubInfo && hubInfo.env) || hubEnv)) return;
-    envSwitch(env);
-  });
-
   const exp = document.getElementById('admExport');
   if (exp) exp.addEventListener('click', function () {
     const b = document.getElementById('exportBtn');
@@ -2459,7 +1956,7 @@ function initAdmin() {
   const rf = document.getElementById('admRefresh');
   if (rf) rf.addEventListener('click', renderAdmin);
 
-  // 一次性：把本机缓存合并进数据仓（点两下才写）
+  // 把本机攒下的增量推到云端（点一下就开始，推的是 diff 不是整份）
   const up = document.getElementById('admUpload');
   if (up) {
     up.textContent = T.admUploadBtn;
@@ -3900,7 +3397,6 @@ function buildRecRow(r) {
     '<span class="rec-main">' +
       '<span class="rec-name">' + typeTag + esc(title) +
         (r.cut ? '<span class="rec-tag">' + esc(T.cutTag) + '</span>' : '') +
-        (isPendingRec(r) ? '<span class="rec-tag pending-tag" title="' + esc(T.pendingTagTip) + '">' + esc(T.pendingTag) + '</span>' : '') +
       '</span>' +
       '<span class="rec-time">' + esc(span) + '</span>' +
     '</span>' +
@@ -3993,8 +3489,6 @@ function buildStudyGroup(list) {
   const newest = list[0];
   const oldest = list[list.length - 1];
   const span = tpl(T.studyMeta, { n: list.length, start: fmtHM(oldest.start), end: fmtHM(newest.end) });
-  // 没进数据仓的那几段单独标出来，一眼知道哪些还只在本机
-  const pendN = list.filter(isPendingRec).length;
 
   const li = document.createElement('li');
   li.className = 'grp';
@@ -4004,7 +3498,6 @@ function buildStudyGroup(list) {
       '<span class="rec-main">' +
         '<span class="rec-name">' + esc(act.label) + '</span>' +
         '<span class="rec-time">' + esc(span) +
-          (pendN ? '<span class="rec-tag pending-tag">' + esc(tpl(T.pendingTagGrp, { n: pendN })) + '</span>' : '') +
         '</span>' +
       '</span>' +
       '<span class="rec-dur" style="color:' + act.main + ';background:' + act.tint + '">' + esc(fmtDur(total)) + '</span>' +
@@ -4024,8 +3517,7 @@ function buildStudyGroup(list) {
             return '<li class="seg" data-rec="' + r.id + '">' +
               '<span class="seg-time">' + esc(tpl(T.timeRange, { start: fmtHM(r.start), end: fmtHM(r.end) })) + '</span>' +
               '<span class="seg-name">' + esc(r.name || T.studyUntagged) +
-                (isPendingRec(r) ? '<span class="rec-tag pending-tag">' + esc(T.pendingTag) + '</span>' : '') +
-              '</span>' +
+                          '</span>' +
               '<span class="seg-dur">' + esc(fmtDur(r.seconds)) + '</span>' +
             '</li>';
           }).join('') +
@@ -9850,9 +9342,6 @@ function init() {
   buildFun();
   initTabs();
   initAdmin();
-  initSyncBar();
-  // 开机就对一次：本机还攒着没传上去的，问一句要不要现在同步（主机没开时也能问）
-  setTimeout(maybeAskSync, 1500);
   initToday();
   initWeatherPage();
   loadWeather();
