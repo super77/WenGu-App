@@ -311,6 +311,60 @@
     return list.filter(Boolean);
   }
 
+  /* ------------------------------------------------------------------ 镜像 */
+
+  /**
+   * 把云端这份「复制」到本地：云端为准。
+   *
+   * 和 mergeIntoState 的区别是「谁说了算」：
+   *   merge  —— 并集，本地多出来的留着（适合离线攒了一堆要往上推）
+   *   mirror —— 云端是唯一真相，本地独有的行丢掉（适合「有网就用云端」）
+   *
+   * 两条保护，缺一条就会把人数据清掉：
+   *   1. 云端这张表一行有效数据都没有时，本地不动 —— 新库、首次登录、
+   *      RLS 读不到，都长这样，绝不能当成「云端说全删了」
+   *   2. 本地相对顺序保留，云端新增的接在末尾（和 push 的习惯一致）
+   */
+  function mirrorIntoState(state, rows) {
+    const s = state || {};
+    const r = rows || {};
+
+    s.records = mirrorList(s.records, r.lesson_record, recFromRow, function (x) { return x.id; });
+    s.homework = mirrorList(s.homework, r.homework, hwFromRow, function (x) { return x.id; });
+    s.notes = mirrorList(s.notes, r.note, noteFromRow, function (x) { return x.id; });
+    s.school = mirrorList(s.school, r.school_day, schoolFromRow, function (x) { return x.id; });
+    s.mistakes = mirrorList(s.mistakes, r.mistake, mistakeFromRow, function (x) { return x.id; });
+    s.items = mirrorList(s.items, r.learning_item, itemFromRow, function (x) { return x.name; });
+
+    const liveK = (r.knowledge || []).filter(function (x) { return !x.deleted_at; });
+    if (liveK.length) {
+      s.knowledge = {};
+      liveK.forEach(function (row) { s.knowledge[row.point_id] = knowledgeFromRow(row); });
+    }
+
+    return s;
+  }
+
+  function mirrorList(local, rows, fromRow, keyOf) {
+    const list = Array.isArray(local) ? local : [];
+    const remote = (Array.isArray(rows) ? rows : []).filter(function (x) { return !x.deleted_at; });
+    if (!remote.length) return list;        // 云端空：别动本地
+
+    const byKey = new Map();
+    remote.forEach(function (row) {
+      const v = fromRow(row);
+      byKey.set(String(keyOf(v)), v);
+    });
+
+    const out = [];
+    list.forEach(function (item) {
+      const k = String(keyOf(item));
+      if (byKey.has(k)) { out.push(byKey.get(k)); byKey.delete(k); }   // 云端有：用云端的
+    });
+    byKey.forEach(function (v) { out.push(v); });                      // 云端新增：接在后面
+    return out;
+  }
+
   /* ------------------------------------------------------------------ 小工具 */
 
 /* 行指纹：内容一变指纹就变，用来算增量。
@@ -706,6 +760,7 @@ function diffRows(rows, snap) {
     TABLES: TABLES,
     rowsFromState: rowsFromState,
     mergeIntoState: mergeIntoState,
+    mirrorIntoState: mirrorIntoState,
     createCloud: createCloud,
     fingerprint: fingerprint,
     diffRows: diffRows,

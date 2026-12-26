@@ -454,6 +454,7 @@ let cloudPushTimer = null;
 let cloudLastAt = 0;         // 最近一次推成功的时刻，管理页要显示
 let cloudErr = '';
 let cloudBusy = false;
+let cloudLock = Promise.resolve();   // 云端请求串行队列
 
 function cloudReady() {
   return cloud.enabled && cloud.hasSession();
@@ -481,8 +482,19 @@ function cloudOps() {
 }
 
 /** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
-async function cloudFlush() {
-  if (!cloudReady() || cloudBusy) return false;
+/** 云端请求排队跑：两处同时发起时（自动同步 + 手动点同步）不会互相踩 */
+function cloudSerial(fn) {
+  const run = cloudLock.then(fn, fn);
+  cloudLock = run.then(function () {}, function () {});
+  return run;
+}
+
+function cloudFlush() {
+  return cloudSerial(cloudFlushOnce);
+}
+
+async function cloudFlushOnce() {
+  if (!cloudReady()) return false;
   cloudBusy = true;
   try {
     const ops = cloudOps();
@@ -518,33 +530,37 @@ async function cloudFlush() {
   }
 }
 
-/** 拉回来的行刚进本地，标成「已同步」，否则下一轮会原样再推一遍 */
-function cloudMarkClean(incoming) {
-  const rows = WGCloud.rowsFromState(state);      // 合并后的状态，指纹才和推送时算的一致
+/** 镜像完本地就是云端那份，快照按当前状态整份重建，比逐行打标简单也不会漏 */
+function snapRebuild() {
+  const rows = WGCloud.rowsFromState(state);
+  const next = {};
   WGCloud.TABLES.forEach(function (table) {
     const col = WGCloud.keyColumn(table);
-    const hit = {};
-    (incoming[table] || []).forEach(function (row) { hit[String(row[col])] = true; });
-
-    const snap = cloudSnap[table] || (cloudSnap[table] = {});
-    (rows[table] || []).forEach(function (row) {
-      const key = String(row[col]);
-      if (hit[key]) snap[key] = cloudFingerprint(row);
-    });
-
-    // 被别的设备删掉的行，本地也删了，快照里一起清掉
-    (incoming[table] || []).forEach(function (row) {
-      if (row.deleted_at) delete snap[String(row[col])];
-    });
+    const m = {};
+    (rows[table] || []).forEach(function (row) { m[String(row[col])] = WGCloud.fingerprint(row); });
+    next[table] = m;
   });
+  cloudSnap = next;
   snapSave();
 }
 
 /**
- * 一次完整对账，顺序很关键：先推后拉。
- * 反过来的话，本机离线期间记的东西还没上去，就会被服务器上那份旧的盖掉。
+ * 有网时以云端为准：把本机整份对齐到云端那份。
+ *
+ * 四步，顺序不能换：
+ *   ① 先拉一次  —— 只为拿到「云端删掉了哪些」。看不到删除集合就贸然推送，
+ *                  会把别的设备删掉的行又推回来（upsert 会把 deleted_at 抹成 null）
+ *   ② 照单删本机 —— 云端删的，本机也删，快照里那几行一起清掉，免得待会儿又发一遍删除
+ *   ③ 推一次    —— 本机离线攒的改动（新增/修改）现在才上去，此时不会复活已删的行
+ *   ④ 再拉一次做镜像 —— 这一份才包含刚推上去的内容，用它在本地整份对齐
+ *
+ * 推失败就整轮放弃：宁可这次不同步，也不能拿云端旧数据盖掉还没上去的东西。
  */
-async function cloudSync() {
+function cloudSync() {
+  return cloudSerial(cloudSyncOnce);
+}
+
+async function cloudSyncOnce() {
   if (!cloudReady()) return false;
 
   try {
@@ -554,30 +570,67 @@ async function cloudSync() {
     return false;
   }
 
-  await cloudFlush();          // 本机独有的、离线攒的，先上去
+  let first;
+  try {
+    first = await cloud.pull();          // ① 不传水位 = 整表拉，含软删除行
+  } catch (e) {
+    cloudErr = String((e && e.message) || e);
+    return false;
+  }
+
+  dropCloudDeleted(first);               // ②
+
+  const pushed = await cloudFlushOnce();     // ③
+  if (!pushed) return false;
 
   try {
-    const rows = await cloud.pull(cloud.watermark());
-    let maxAt = 0;
-    Object.keys(rows).forEach(function (table) {
-      (rows[table] || []).forEach(function (row) {
-        const t = Date.parse(row.updated_at);
-        if (isFinite(t) && t > maxAt) maxAt = t;
-      });
-    });
-
-    WGCloud.mergeIntoState(state, rows);
-    cloudMarkClean(rows);
-    if (maxAt) cloud.setWatermark(new Date(maxAt).toISOString());
-
+    const rows = await cloud.pull();     // ④
+    WGCloud.mirrorIntoState(state, rows);
+    snapRebuild();
     persistLocal(state);
     renderAll();
+    cloudLastAt = Date.now();
+    cloudErr = '';
   } catch (e) {
     cloudErr = String((e && e.message) || e);
   }
 
-  await cloudFlush();          // 拉完发现本机还多出来的，再补一次
   return true;
+}
+
+/** 云端标了删除的行，本机跟着删掉（连快照里那条的记录一起清） */
+function dropCloudDeleted(rows) {
+  const pairs = [
+    ['records', 'lesson_record', function (x) { return x.id; }],
+    ['homework', 'homework', function (x) { return x.id; }],
+    ['notes', 'note', function (x) { return x.id; }],
+    ['school', 'school_day', function (x) { return x.id; }],
+    ['mistakes', 'mistake', function (x) { return x.id; }],
+    ['items', 'learning_item', function (x) { return x.name; }],
+  ];
+
+  pairs.forEach(function (p) {
+    const sk = p[0];
+    const table = p[1];
+    const keyOf = p[2];
+    const dead = {};
+    (rows[table] || []).forEach(function (row) {
+      if (row.deleted_at) dead[String(row[WGCloud.keyColumn(table)])] = true;
+    });
+    if (!Object.keys(dead).length) return;
+
+    state[sk] = (state[sk] || []).filter(function (x) { return !dead[String(keyOf(x))]; });
+    const snap = cloudSnap[table];
+    if (snap) Object.keys(dead).forEach(function (k) { delete snap[k]; });
+  });
+
+  const deadK = (rows.knowledge || []).filter(function (row) { return row.deleted_at; });
+  if (deadK.length && state.knowledge) {
+    deadK.forEach(function (row) {
+      delete state.knowledge[row.point_id];
+      if (cloudSnap.knowledge) delete cloudSnap.knowledge[row.point_id];
+    });
+  }
 }
 
 /** saveState 的尾巴：攒一小会儿再推，避免连点几下就发一串请求 */
