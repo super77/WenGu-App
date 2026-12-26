@@ -30,6 +30,7 @@
   const QUEUE_KEY = 'wengu_cloud_queue_v1';
   const WATERMARK_KEY = 'wengu_cloud_wm_v1';
   const SESSION_KEY = 'wengu_cloud_session_v1';
+  const FAMILY_KEY = 'wengu_cloud_family_v1';
 
   /* ------------------------------------------------------------------ 行映射 */
 
@@ -330,7 +331,7 @@
    * @param {object} cfg
    * @param {string} cfg.url     Supabase 项目地址，如 https://xxx.supabase.co
    * @param {string} cfg.key     publishable key（可公开，安全靠 RLS）
-   * @param {string} cfg.familyId 家庭 id
+   * @param {string} [cfg.familyId] 家庭 id。不填就在登录后自己查 family_member
    * @param {function} [cfg.fetch] 注入 fetch（测试用），默认用全局 fetch
    * @param {object} [cfg.storage] 注入 localStorage（测试用）
    */
@@ -338,9 +339,9 @@
     const conf = cfg || {};
     const base = String(conf.url || '').replace(/\/+$/, '');
     const apiKey = conf.key || '';
-    const familyId = conf.familyId || '';
     const store = conf.storage || global.localStorage;
     const doFetch = conf.fetch || (typeof global.fetch === 'function' ? global.fetch.bind(global) : null);
+    let familyId = conf.familyId || '';
 
     function read(key, fallback) {
       try {
@@ -356,7 +357,7 @@
       } catch (e) { /* 存不下就算了，下次再来 */ }
     }
 
-    const enabled = !!(base && apiKey && familyId && doFetch);
+    const enabled = !!(base && apiKey && doFetch);
 
     function session() {
       return read(SESSION_KEY, null);
@@ -377,22 +378,34 @@
       return data;
     }
 
+    /* 换来的票统一从这里落盘：uid 要留住，
+       否则刷新一次 token 就查不到自己属于哪个家了。 */
+    function saveSession(data, prev) {
+      const old = prev || {};
+      const s = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || old.refresh_token,
+        expires_at: Date.now() + (num(data.expires_in) || 3600) * 1000,
+        email: (data.user && data.user.email) || old.email || '',
+        uid: (data.user && data.user.id) || old.uid || '',
+      };
+      write(SESSION_KEY, s);
+      return s;
+    }
+
     /** 邮箱 + 密码登录；成功后 token 存本地，之后 kid 视图也靠它静默同步。 */
     async function signIn(email, password) {
       const data = await authPost('password', { email: email, password: password });
-      const s = {
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-        expires_at: Date.now() + (num(data.expires_in) || 3600) * 1000,
-        email: (data.user && data.user.email) || email,
-      };
-      write(SESSION_KEY, s);
+      const s = saveSession(data);
+      s.email = s.email || email;
       return s;
     }
 
     async function signOut() {
       const s = session();
       write(SESSION_KEY, null);
+      write(FAMILY_KEY, null);
+      familyId = conf.familyId || '';
       if (!s || !s.access_token) return;
       try {
         await doFetch(base + '/auth/v1/logout', {
@@ -408,15 +421,34 @@
       if (!s || !s.refresh_token) return null;
       if (s.access_token && s.expires_at && s.expires_at - 60000 > Date.now()) return s.access_token;
 
-      const data = await authPost('refresh_token', { refresh_token: s.refresh_token });
-      const next = {
-        access_token: data.access_token,
-        refresh_token: data.refresh_token || s.refresh_token,
-        expires_at: Date.now() + (num(data.expires_in) || 3600) * 1000,
-        email: s.email,
-      };
-      write(SESSION_KEY, next);
+      const next = saveSession(await authPost('refresh_token', { refresh_token: s.refresh_token }), s);
       return next.access_token;
+    }
+
+    /**
+     * 家庭 id 不让人手填：填错了 RLS 只会返回空结果，看起来像「云端没数据」，
+     * 排查起来很费劲。登录后从 family_member 查一次，然后缓存住。
+     */
+    async function ensureFamily() {
+      if (familyId) return familyId;
+
+      const cached = read(FAMILY_KEY, null);
+      if (cached) { familyId = cached; return familyId; }
+
+      const uid = (session() || {}).uid;
+      if (!uid) throw new Error('cloud: 先登录才知道是哪个家');
+
+      const rows = await rest(
+        'GET',
+        'family_member?select=family_id&user_id=eq.' + encodeURIComponent(uid) + '&limit=1'
+      );
+      if (!Array.isArray(rows) || !rows.length) {
+        throw new Error('cloud: 这个账号还没绑到任何家庭');
+      }
+
+      familyId = rows[0].family_id;
+      write(FAMILY_KEY, familyId);
+      return familyId;
     }
 
     function authHeaders(token) {
@@ -438,13 +470,10 @@
       let res = await doFetch(base + '/rest/v1/' + path, init);
 
       if (res.status === 401) {
-        const fresh = await authPost('refresh_token', { refresh_token: (session() || {}).refresh_token });
-        write(SESSION_KEY, {
-          access_token: fresh.access_token,
-          refresh_token: fresh.refresh_token,
-          expires_at: Date.now() + (num(fresh.expires_in) || 3600) * 1000,
-          email: (session() || {}).email,
-        });
+        const fresh = saveSession(
+          await authPost('refresh_token', { refresh_token: (session() || {}).refresh_token }),
+          session()
+        );
         init.headers = Object.assign(authHeaders(fresh.access_token), extraHeaders || {});
         res = await doFetch(base + '/rest/v1/' + path, init);
       }
@@ -457,8 +486,9 @@
     /* 批量 upsert。冲突键是主键，所以不用传 on_conflict。 */
     async function upsert(table, rows) {
       if (!rows || !rows.length) return 0;
+      const fid = await ensureFamily();
       const payload = rows.map(function (row) {
-        return Object.assign({ family_id: familyId }, row);
+        return Object.assign({ family_id: fid }, row);
       });
       await rest('POST', table, payload, { Prefer: 'resolution=merge-duplicates,return=minimal' });
       return rows.length;
@@ -470,9 +500,10 @@
      */
     async function softDelete(table, keys) {
       if (!keys || !keys.length) return 0;
+      const fid = await ensureFamily();
       const column = keyColumn(table);
       const list = keys.map(function (k) { return String(k); }).join(',');
-      const path = table + '?family_id=eq.' + encodeURIComponent(familyId) +
+      const path = table + '?family_id=eq.' + encodeURIComponent(fid) +
         '&' + column + '=in.(' + list.split(',').map(encodeURIComponent).join(',') + ')';
       await rest('PATCH', path, { deleted_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
       return keys.length;
@@ -483,6 +514,7 @@
      * 注意这里带上了软删除的行 —— 删除要靠它们传播，拉完再由 mergeIntoState 剔除。
      */
     async function pull(sinceIso) {
+      const fid = await ensureFamily();
       const out = {};
       const floor = sinceIso
         ? new Date(new Date(sinceIso).getTime() - WATERMARK_SLACK_MS).toISOString()
@@ -490,7 +522,7 @@
 
       for (const table of TABLES) {
         const path = table + '?select=*' +
-          '&family_id=eq.' + encodeURIComponent(familyId) +
+          '&family_id=eq.' + encodeURIComponent(fid) +
           '&updated_at=gte.' + encodeURIComponent(floor) +
           '&order=updated_at.asc&limit=1000';
         const rows = await rest('GET', path);
@@ -502,17 +534,18 @@
 
     /** app_state：整块 jsonb，一行。只装 sound / view / calendar 这类偏好。 */
     async function getAppState() {
-      const rows = await rest('GET', 'app_state?select=data,rev&family_id=eq.' + encodeURIComponent(familyId));
+      const fid = await ensureFamily();
+      const rows = await rest('GET', 'app_state?select=data,rev&family_id=eq.' + encodeURIComponent(fid));
       if (!Array.isArray(rows) || !rows.length) return null;
       return rows[0];
     }
 
     async function putAppState(data) {
-      const now = new Date().toISOString();
-      await rest('POST', 'app_state', [{ family_id: familyId, data: data }], {
+      const fid = await ensureFamily();
+      await rest('POST', 'app_state', [{ family_id: fid, data: data }], {
         Prefer: 'resolution=merge-duplicates,return=minimal',
       });
-      return now;
+      return new Date().toISOString();
     }
 
     /* ------------------------------------------------------------- 待发队列 */
@@ -570,6 +603,7 @@
       signIn: signIn,
       signOut: signOut,
       ensureToken: ensureToken,
+      ensureFamily: ensureFamily,
       upsert: upsert,
       softDelete: softDelete,
       pull: pull,

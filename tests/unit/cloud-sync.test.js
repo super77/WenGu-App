@@ -67,13 +67,49 @@ function seedSession(store) {
   );
 }
 
-test('没配 familyId 就整个停用，不发请求', async function () {
+test('没配项目地址就整个停用，不发请求', async function () {
   const f = makeFetch(function () { return {}; });
-  const c = client(f, null, { familyId: '' });
+  const c = client(f, null, { url: '' });
 
   assert.equal(c.enabled, false);
   await assert.rejects(function () { return c.pull(null); });
   assert.equal(f.calls.length, 0);
+});
+
+test('family_id 不用手填：登录后自己查出所属家庭并缓存', async function () {
+  const store = makeStore();
+  const f = makeFetch(function (call) {
+    if (call.url.indexOf('/auth/v1/token') >= 0) {
+      return { body: { access_token: 'tok-9', refresh_token: 'ref-9', expires_in: 3600, user: { id: 'uid-9', email: 'a@b.c' } } };
+    }
+    if (call.url.indexOf('family_member') >= 0) return { body: [{ family_id: 'fam-real' }] };
+    return { body: [] };
+  });
+
+  const c = client(f, store, { familyId: '' });
+  await c.signIn('a@b.c', 'pwd');
+  await c.upsert('homework', [{ id: 1 }]);
+
+  const lookup = f.calls[0];
+  assert.equal(lookup.url, BASE + '/auth/v1/token?grant_type=password');
+
+  const findFamily = f.calls[1];
+  assert.match(findFamily.url, /\/rest\/v1\/family_member\?select=family_id&user_id=eq\.uid-9/);
+
+  const write = f.calls[2];
+  assert.equal(write.url, BASE + '/rest/v1/homework');
+  assert.equal(write.body[0].family_id, 'fam-real', '要用查出来的家庭，不是空值');
+
+  await c.upsert('homework', [{ id: 2 }]);
+  assert.equal(f.calls[3].body[0].family_id, 'fam-real', '缓存住，别每次都查');
+});
+
+test('账号没绑家庭时报清楚，不是静默返回空', async function () {
+  const store = makeStore();
+  store.setItem('wengu_cloud_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 3600000, uid: 'uid-x' }));
+  const f = makeFetch(function () { return { body: [] }; });
+
+  await assert.rejects(function () { return client(f, store, { familyId: '' }).pull(null); }, /没绑到任何家庭/);
 });
 
 test('登录：密码走 grant_type=password，token 落本地', async function () {
