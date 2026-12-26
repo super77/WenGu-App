@@ -27,6 +27,9 @@
      严格用 gt 可能漏掉并列的那条。多拉一点，按 id 去重即可。 */
   const WATERMARK_SLACK_MS = 5000;
 
+  /* 一页多少行。Supabase 默认上限也是 1000，别指望一次拿完。 */
+  const PAGE_SIZE = 1000;
+
   const QUEUE_KEY = 'wengu_cloud_queue_v1';
   const WATERMARK_KEY = 'wengu_cloud_wm_v1';
   const SESSION_KEY = 'wengu_cloud_session_v1';
@@ -555,6 +558,9 @@ function diffRows(rows, snap) {
     /**
      * 增量拉取。
      * 注意这里带上了软删除的行 —— 删除要靠它们传播，拉完再由 mergeIntoState 剔除。
+     *
+     * 每页 1000 行。第一次登录要把全部历史搬过来，超过一页就继续翻，
+     * 否则会静默截断（前 1000 条进来了，后面的永远看不见）。
      */
     async function pull(sinceIso) {
       const fid = await ensureFamily();
@@ -564,12 +570,23 @@ function diffRows(rows, snap) {
         : new Date(0).toISOString();
 
       for (const table of TABLES) {
-        const path = table + '?select=*' +
-          '&family_id=eq.' + encodeURIComponent(fid) +
-          '&updated_at=gte.' + encodeURIComponent(floor) +
-          '&order=updated_at.asc&limit=1000';
-        const rows = await rest('GET', path);
-        out[table] = Array.isArray(rows) ? rows : [];
+        const rows = [];
+        let offset = 0;
+
+        for (;;) {
+          const path = table + '?select=*' +
+            '&family_id=eq.' + encodeURIComponent(fid) +
+            '&updated_at=gte.' + encodeURIComponent(floor) +
+            '&order=updated_at.asc,' + keyColumn(table) + '.asc' +
+            '&limit=' + PAGE_SIZE + '&offset=' + offset;
+          const page = await rest('GET', path);
+          const list = Array.isArray(page) ? page : [];
+          rows.push.apply(rows, list);
+          if (list.length < PAGE_SIZE) break;
+          offset += PAGE_SIZE;
+        }
+
+        out[table] = rows;
       }
 
       return out;

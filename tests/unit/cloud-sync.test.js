@@ -193,6 +193,43 @@ test('增量拉取：每张表一次，水位线往回多看 5 秒', async funct
   });
 });
 
+test('超过一页要接着翻，不能静默截断', async function () {
+  const store = makeStore();
+  seedSession(store);
+
+  const full = [];
+  for (let i = 0; i < 1000; i += 1) full.push({ id: i, updated_at: '2026-12-26T00:00:00Z' });
+
+  const f = makeFetch(function (call) {
+    if (call.url.indexOf('homework') < 0) return { body: [] };
+    // 第一页满 1000，第二页只剩 3 条
+    return call.url.indexOf('offset=0') >= 0 ? { body: full } : { body: [{ id: 1 }, { id: 2 }, { id: 3 }] };
+  });
+
+  const rows = await client(f, store).pull(null);
+
+  assert.equal(rows.homework.length, 1003);
+  const pages = f.calls.filter(function (c) { return c.url.indexOf('homework') >= 0; });
+  assert.equal(pages.length, 2, '满了就再要一页，不满了就停');
+  assert.match(pages[1].url, /offset=1000/);
+});
+
+test('翻页时按各表自己的主键排序，别写死 id', async function () {
+  const store = makeStore();
+  seedSession(store);
+  const f = makeFetch(function () { return { body: [] }; });
+
+  await client(f, store).pull(null);
+
+  const knowledge = f.calls.find(function (c) { return c.url.indexOf('/knowledge?') >= 0; });
+  const item = f.calls.find(function (c) { return c.url.indexOf('/learning_item?') >= 0; });
+  const homework = f.calls.find(function (c) { return c.url.indexOf('/homework?') >= 0; });
+
+  assert.match(knowledge.url, /order=updated_at\.asc,point_id\.asc/, 'knowledge 没有 id 列');
+  assert.match(item.url, /order=updated_at\.asc,name\.asc/, 'learning_item 主键是 name');
+  assert.match(homework.url, /order=updated_at\.asc,id\.asc/);
+});
+
 test('断网时进队列，联网后按顺序补发', async function () {
   const store = makeStore();
   seedSession(store);
