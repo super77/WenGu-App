@@ -3490,9 +3490,11 @@
 
   .parent-body[hidden] { display: none; }
 
+  /* 三列，但列宽跟着文字走：一行四个字，按钮就那么大，别拉成一整格 */
   .habit-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
     gap: 6px;
   }
 
@@ -3510,7 +3512,11 @@
 
   .habit {
     position: relative;
-    padding: 7px 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 86px;
+    padding: 7px 12px;
     font-family: inherit;
     font-size: 12.5px;
     line-height: 1.2;
@@ -3544,7 +3550,7 @@
   .habit:disabled { opacity: 0.42; cursor: not-allowed; }
 
   .habit-count {
-    float: right;
+    margin-left: auto;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
