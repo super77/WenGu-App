@@ -3517,8 +3517,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-width: 86px;
-    padding: 7px 12px;
+    min-width: 76px;
+    padding: 7px 10px;
     font-family: inherit;
     font-size: 12.5px;
     line-height: 1.2;
