@@ -1101,7 +1101,8 @@
   .study-area .study-act.ghost { margin-right: 0; }
   .study-area .study-form { margin: 0 10px 10px; padding: 8px 10px 10px; }
   .study-area .study-form .chips { margin-top: 0; }
-  .study-area .study-form .chips + .est-row { margin-top: 8px; }
+  .study-area .study-form .est-row { margin-top: 8px; }
+  .study-area .study-form .hist-hw-fold { margin-top: 10px; padding-top: 8px; border-top-color: rgba(43, 35, 80, 0.12); }
   .study-area .study-form .study-row { margin-top: 8px; }
   .study-area .study-form .chip { padding: 6px 12px; font-size: 12.5px; }
   .study-area .study-form .est-opt { padding: 4px 9px; }
@@ -1371,22 +1372,27 @@
     border-top: 1px solid var(--line);
   }
 
-  /* 历史作业那行折叠头：跟「家长记录」一个样子 —— 标题 + 条数 + 箭头，点整行展开 */
+  /* 历史作业那行折叠头：跟「家长记录」一个样子 —— 上边一条虚线，标题 + 条数 + 箭头 */
   .hist-hw-fold {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
-    margin-top: 10px;
-    padding: 4px 0;
+    margin-top: 12px;
+    padding: 10px 0 4px;
     background: none;
     border: none;
+    border-top: 1px dashed var(--line);
     font-family: inherit;
     font-size: 12px;
     color: var(--sub);
     cursor: pointer;
     text-align: left;
+    transition: opacity 0.15s ease;
   }
+
+  .hist-hw-fold:hover { opacity: 0.72; }
+  .hist-hw-fold:active { opacity: 0.55; }
 
   .hist-hw-fold-title { font-weight: 600; }
 
@@ -3175,9 +3181,8 @@
   /* 输入框挪到最后：预设任务和预计时长排在前面 */
   .study-form .study-row { margin-top: 12px; }
 
-  .study-form .est-row { margin-top: 0; }
-
-  .study-form .chips + .est-row { margin-top: 10px; }
+  /* 预计那行前面一个是作业 chips（可能有 ocrChips 夹在中间），统一给个上距 */
+  .study-form .est-row { margin-top: 10px; }
 
   .study-input {
     flex: 1 1 auto;
@@ -3289,6 +3294,7 @@
   .study-form .est-label { color: rgba(43, 35, 80, 0.6); }
 
   .study-form .form-hint,
+  .study-form .hist-hw-fold,
   .study-form .parent-head { color: rgba(43, 35, 80, 0.72); }
 
   .study-form .parent-lock { color: rgba(43, 35, 80, 0.4); }

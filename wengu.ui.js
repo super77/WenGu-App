@@ -131,17 +131,17 @@ function buildStudyArea(a) {
     '<button class="study-review" id="studyReview" type="button" hidden></button>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="chip-groups" id="chips"></div>' +
+      '<div class="chips chips-line" id="ocrChips"></div>' +
+      '<div class="est-row">' +
+        '<span class="est-label" data-s="text.estLabel"></span>' +
+        '<div class="est-opts" id="estOpts"></div>' +
+      '</div>' +
       '<button class="hist-hw-fold" id="histHwFold" type="button" aria-expanded="false">' +
         '<span class="hist-hw-fold-title" data-s="text.hwHistTitle"></span>' +
         '<span class="hist-hw-fold-num" id="histHwNum"></span>' +
         '<span class="hist-hw-fold-arrow" aria-hidden="true">⌄</span>' +
       '</button>' +
       '<div class="hist-hw" id="histHw" hidden></div>' +
-      '<div class="chips chips-line" id="ocrChips"></div>' +
-      '<div class="est-row">' +
-        '<span class="est-label" data-s="text.estLabel"></span>' +
-        '<div class="est-opts" id="estOpts"></div>' +
-      '</div>' +
       '<div class="parts-box" id="partsBox" hidden>' +
         '<button class="parts-toggle" id="partsToggle" type="button" aria-expanded="false" aria-controls="partList">' +
           '<span data-s="text.partsTitle"></span>' +
