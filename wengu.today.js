@@ -128,10 +128,23 @@ function getPinRecord() {
 
 function hasPin() { return !!getPinRecord(); }
 
+/** 云端那份装回本机。传空或 null 就是把这台的密码清掉 */
+function setPinRecord(rec) {
+  try {
+    if (!rec || !rec.hash || !rec.salt) {
+      localStorage.removeItem(PIN_KEY);
+      return true;
+    }
+    localStorage.setItem(PIN_KEY, JSON.stringify({ v: 1, salt: rec.salt, hash: rec.hash }));
+    return true;
+  } catch (e) { return false; }
+}
+
 function savePin(pin) {
   const salt = pinSalt();
   try {
     localStorage.setItem(PIN_KEY, JSON.stringify({ v: 1, salt: salt, hash: pinHash(pin, salt) }));
+    cloudTouch();       // 密码全家共用一份：设好就往上推，别的设备刷新后也认这个
     return true;
   } catch (e) { return false; }
 }

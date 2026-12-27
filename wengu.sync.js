@@ -100,6 +100,29 @@ function calSave() {
   try { localStorage.setItem(CLOUD_CAL_KEY, cloudCalFp || ''); } catch (e) {}
 }
 
+/* ---------- 家长密码（4 位数字）----------
+ * 同步的目的只有一个：这台设过，换台设备点「家长」也得输，不用每台重设一遍。
+ * 上来的是 hash + 盐，跟这台存在 localStorage 里的那份一模一样，没有明文。
+ *
+ * 别把它当安全边界：4 位数字只有一万种，hash 又是 1500 轮 FNV（不是密码学哈希），
+ * 拿到这一行的人几秒钟就能穷举出来。它挡的是「孩子随手点进家长视图」，
+ * 不是攻击者 —— 真要把家长区锁住，得换后端会话 + 更强的口令。 */
+const CLOUD_PIN_KEY = 'wengu_cloud_pin_v1';
+let cloudPinFp = '';
+
+function pinPieces() {
+  const rec = getPinRecord();
+  return (rec && rec.hash && rec.salt) ? { v: rec.v || 1, salt: rec.salt, hash: rec.hash } : {};
+}
+
+function pinLoad() {
+  try { cloudPinFp = localStorage.getItem(CLOUD_PIN_KEY) || ''; } catch (e) { cloudPinFp = ''; }
+}
+
+function pinSave() {
+  try { localStorage.setItem(CLOUD_PIN_KEY, cloudPinFp || ''); } catch (e) {}
+}
+
 /** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
 /** 云端请求排队跑：两处同时发起时（自动同步 + 手动点同步）不会互相踩 */
 function cloudSerial(fn) {
@@ -160,6 +183,16 @@ async function cloudFlushOnce() {
         await cloud.putAppState({ calendar: cal });
         cloudCalFp = calFp;
         calSave();
+      }
+
+      // 家长密码跟着走：这台设过，另一端点「家长」也要输
+      const pin = pinPieces();
+      const pinFp = WGCloud.fingerprint(pin);
+      const pinHas = !!(pin.hash && pin.salt);
+      if (pinFp !== cloudPinFp && (pinHas || cloudPinFp)) {
+        await cloud.putAppState({ pin: pin });
+        cloudPinFp = pinFp;
+        pinSave();
       }
     } catch (e) {
       cloudErr = String((e && e.message) || e);
@@ -250,6 +283,12 @@ async function cloudSyncOnce() {
           state.calendar = d.calendar;
           cloudCalFp = WGCloud.fingerprint(d.calendar);
           calSave();
+        }
+        // 密码以云端为准：另一台设过的，这台登录后也要照着验
+        if (d.pin && typeof d.pin === 'object' && d.pin.hash && d.pin.salt) {
+          setPinRecord(d.pin);
+          cloudPinFp = WGCloud.fingerprint(d.pin);
+          pinSave();
         }
       }
     } catch (e) {
@@ -394,6 +433,7 @@ async function gateSubmit() {
     snapLoad();
     statusLoad();
     calLoad();
+    pinLoad();
     await cloudSync();
     renderAll();
     toast(T.cloudLoggedIn);
@@ -443,6 +483,7 @@ function startGate() {
   snapLoad();
   statusLoad();
   calLoad();
+  pinLoad();
 
   if (!cloud.hasSession()) { openGate(''); return Promise.resolve(); }
 
