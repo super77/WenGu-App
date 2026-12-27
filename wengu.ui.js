@@ -164,10 +164,6 @@ function buildStudyArea(a) {
           '</div>' +
           '<span class="study-hint" id="nameHint"></span>' +
           '<div class="habit-grid" id="habitGrid"></div>' +
-          '<div class="sound-row">' +
-            '<button class="sound-btn" id="soundBtn" type="button" data-on="1"></button>' +
-            '<span class="sound-tip" data-s="text.eyeEveryTip"></span>' +
-          '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
