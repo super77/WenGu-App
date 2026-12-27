@@ -25,16 +25,20 @@ function dayKeyOf(ts) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 
-/* 跟 hwTodayKeys 同一套规则：周末要把周五也算成今天（周五作业周末能编辑）。
-   这里复制一份是为了能在造数据时就避开那天；第一个用例会核对它和 app 里的一致。 */
+/* 跟 hwTodayKeys 同一套规则：周末从周五一路算到今天（周五作业周末能编辑）。
+   这里复制一份是为了能在造数据时就避开那些天；第一个用例会核对它和 app 里的一致。 */
 function todayKeysOf(ts) {
   const d = new Date(ts);
   const keys = [dayKeyOf(ts)];
   const wd = d.getDay();
   if (wd === 0 || wd === 6) {
-    const fri = new Date(ts);
-    fri.setDate(d.getDate() - (wd === 0 ? 2 : 1));
-    keys.push(dayKeyOf(fri.getTime()));
+    const back = wd === 0 ? 2 : 1;
+    for (let i = 1; i <= back; i += 1) {
+      const t = new Date(ts);
+      t.setDate(t.getDate() - i);
+      const k = dayKeyOf(t.getTime());
+      if (keys.indexOf(k) < 0) keys.push(k);
+    }
   }
   return keys;
 }

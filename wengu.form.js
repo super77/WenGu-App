@@ -9,8 +9,9 @@ const CHIPS = CFG.chips;
 /* 备选任务：今天的作业全部排前面（做完的也留着，灰一点），接着是家长起过的项目；
    两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
 function chipPool() {
+  const keys = hwTodayKeys();           // 周末把周五那批也带上，跟「今天的作业」用同一套口径
   const hw = state.homework
-    .filter(function (h) { return dayKey(h.at) === todayKey(); })
+    .filter(function (h) { return keys.indexOf(dayKey(h.at)) >= 0; })
     .map(function (h) { return h.title; })
     .filter(Boolean);
 
@@ -122,8 +123,9 @@ function renderChips() {
 
   const done = submittedNames();
   const doneHw = {};
+  const todayKeys = hwTodayKeys();
   state.homework.forEach(function (h) {
-    if (h.title && h.status === 'done' && dayKey(h.at) === todayKey()) doneHw[h.title] = true;
+    if (h.title && h.status === 'done' && todayKeys.indexOf(dayKey(h.at)) >= 0) doneHw[h.title] = true;
   });
   const cats = (CFG.chipCats && CFG.chipCats.length)
     ? CFG.chipCats

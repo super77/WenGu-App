@@ -4,16 +4,21 @@
  * 与其它文件共享全局作用域（普通 <script>，不是 ES module），加载顺序见 index.html 末尾。
  */
 /* ---------- 作业：今天的清单，状态一路往右推 ---------- */
-/* 周五留的作业，周末还得做：周六周日把它也算进「当天的作业」，照常打勾、改分类、删掉 */
+/* 周五留的作业，整个周末都算：周六周日都算进「当天的作业」，照常打勾、改分类、删掉。
+   注意要一路退到底，不能只挑"周五"那一天 —— 有人周五当晚就记，有人周六才补记，
+   只取周五那天，周六补的那批到了周日就凭空消失了。 */
 function hwTodayKeys(now) {
   const d = now ? new Date(now) : new Date();
   const keys = [dayKey(d.getTime())];
   const wd = d.getDay();
   if (wd === 0 || wd === 6) {
-    const back = wd === 0 ? 2 : 1;          // 周日退两天、周六退一天，都落到周五
-    const fri = new Date(d.getTime());
-    fri.setDate(d.getDate() - back);
-    keys.push(dayKey(fri.getTime()));
+    const back = wd === 0 ? 2 : 1;          // 周日退到周五，周六退到周五
+    for (let i = 1; i <= back; i += 1) {
+      const t = new Date(d.getTime());
+      t.setDate(d.getDate() - i);
+      const k = dayKey(t.getTime());
+      if (keys.indexOf(k) < 0) keys.push(k);
+    }
   }
   return keys;
 }
@@ -111,9 +116,10 @@ function renderHomework() {
     // 从历史里补上来的，标题后面用括号标出原来那天，免得和今天的同名作业混一起
     const fromTag = (h.fromDay && h.fromDay !== dk)
       ? '<span class="hw-from">（' + esc(shortDayKey(h.fromDay)) + '）</span>' : '';
-    // 周末带出来的周五作业单独标一下，免得以为记到今天了
+    // 周末从周五/周六带出来的作业单独标出原日期，免得以为记到今天了。
+    // 不能写死「周五」—— 周末覆盖的不止周五一天，有人周六才补记。
     const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
-      ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';
+      ? '<span class="hw-flag">' + esc(shortDayKey(dk)) + '</span>' : '';
 
     return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
       '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
