@@ -123,6 +123,13 @@ function kpGroupName(key) {
   return lk && T[lk] ? T[lk] : key;
 }
 
+/* 课次：unit 写成「第5课 铺满金色巴掌的水泥道」这种，取里面的数字用来排序。
+   同一个单元里有两篇要背的（第5课、第6课），不按课次排就会把第6课顶到前面 */
+function kpLessonNo(p) {
+  const m = String((p && p.unit) || '').match(/第(\d+)课/);
+  return m ? Number(m[1]) : 0;
+}
+
 function kpMastery(id) {
   return (state.knowledge && state.knowledge[id]) || null;
 }
@@ -533,11 +540,11 @@ function renderKp() {
   });
 
   groups.innerHTML = order.filter(function (k) { return bucket[k]; }).map(function (key) {
-    // 组内排序：今天到期的顶到最前（复习优先），其余一律按书的单元顺序，同单元再按掌握度
+    // 组内排序：今天到期的顶到最前（复习优先），其余一律按书的单元顺序，同单元再按课次
     const rows = bucket[key].slice().sort(function (a, b) {
       const da = kpIsDue(kpMastery(a.id)) ? 0 : 1;
       const db = kpIsDue(kpMastery(b.id)) ? 0 : 1;
-      return da - db || a.unitNo - b.unitNo || kpLevel(a.id) - kpLevel(b.id);
+      return da - db || a.unitNo - b.unitNo || kpLessonNo(a) - kpLessonNo(b) || kpLevel(a.id) - kpLevel(b.id);
     });
     const done = rows.filter(function (p) { return kpLevel(p.id) >= 3; }).length;
     return '<div class="kp-group">' +
