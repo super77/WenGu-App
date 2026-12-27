@@ -4401,6 +4401,13 @@
   .kp-drill .dr.s3 { color: #fff; background: #dc4b52; border-color: #dc4b52; }
   .kp-drill .dr:active { transform: scale(0.94); }
 
+  /* 课文的「抽背」：不是记状态，是去上面那张卡练一遍，所以用虚线框跟状态色分开 */
+  .kp-drill .dr.pick {
+    color: var(--accent-ink);
+    background: transparent;
+    border: 1px dashed currentColor;
+  }
+
   .kp-empty {
     display: block;
     padding: 26px 0;

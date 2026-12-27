@@ -16,11 +16,13 @@ const KP_SUBJECTS = [
 
 /* 分组顺序：语文的固定在前，其余（数学的领域、英语的单词/句型）按出现顺序跟在后面 */
 const KP_GROUPS = [
+  { key: '课文', labelKey: 'kpGroupText' },
   { key: '古诗', labelKey: 'kpGroupPoem' },
   { key: '名言', labelKey: 'kpGroupQuote' }
 ];
 
 const KP_GROUP_LABEL = {
+  '课文': 'kpGroupText',
   '古诗': 'kpGroupPoem',
   '名言': 'kpGroupQuote',
   '日积月累': 'kpGroupDaily',
@@ -348,13 +350,31 @@ const DRILLS = [
 function isPoem(p) {
   if (!p) return false;
   if (String(p.subject || '') !== '语文') return false;
+  if (isText(p)) return false;          // 课文名字里也带《》，别认成古诗
   return /《[^》]+》/.test(String(p.name || ''));
+}
+
+/* 课文：整篇或整段背，练法跟古诗不一样 —— 一个「背诵」记过没过，
+   一个「抽背」直接跳到上面那张卡，从这一篇里抽半句 */
+function isText(p) {
+  return !!p && p.type === '课文';
 }
 
 function kpDrillHtml(p, m) {
   if (isKid()) return '';
-  if (!isPoem(p)) return '';
+  if (!isPoem(p) && !isText(p)) return '';
   const d = (m && m.drill && typeof m.drill === 'object') ? m.drill : {};
+
+  if (isText(p)) {
+    const s0 = Number(d.recite) || 0;
+    return '<span class="kp-drill">' +
+      '<button class="dr s' + s0 + '" type="button" data-drill="' + esc(p.id) + ':recite"' +
+        ' aria-label="' + esc(T.drillRecite) + '" title="' + esc(T.drillRecite) + '">' + esc(T.drillRecite) + '</button>' +
+      '<button class="dr pick" type="button" data-rec="' + esc(p.id) + '"' +
+        ' title="' + esc(T.kpRecPickTip) + '">' + esc(T.kpRecPick) + '</button>' +
+    '</span>';
+  }
+
   const items = DRILLS.map(function (it) {
     const s = Number(d[it.k]) || 0;
     return '<button class="dr s' + s + '" type="button" data-drill="' + esc(p.id) + ':' + it.k + '"' +
@@ -547,6 +567,12 @@ function initKp() {
 
   // 记一次通过 / 卡住：只改掌握度，不写学习记录
   const actsClick = function (e) {
+    const pick = e.target.closest('[data-rec]');
+    if (pick) {
+      if (isKid()) { toast(T.modeLocked); return; }
+      reciteSetText(pick.dataset.rec);
+      return;
+    }
     const dr = e.target.closest('[data-drill]');
     if (dr) {
       if (isKid()) { toast(T.modeLocked); return; }
