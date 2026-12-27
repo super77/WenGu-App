@@ -92,6 +92,18 @@ function shortDayKey(dk) {
   return m ? (Number(m[2]) + '/' + Number(m[3])) : '';
 }
 
+/* 不是今天记的作业，标一下是哪天的：周五到周日都算「周五留的作业」，
+   其余标具体日期。今天的不标。 */
+function dayTagOf(dk) {
+  const today = dayKey(Date.now());
+  if (!dk || dk === today) return '';
+  const d = parseDayKey(dk);
+  if (!d) return '';
+  const wd = d.getDay();
+  if (wd === 5 || wd === 6 || wd === 0) return T.hwFriTag;
+  return shortDayKey(dk);
+}
+
 function hwStatusText(status) {
   if (status === 'doing') return T.hwStatusDoing;
   if (status === 'done') return T.hwStatusDone;
@@ -103,7 +115,6 @@ function renderHomework() {
   const tip = document.getElementById('hwMissing');
   if (!ul) return;
 
-  const todayKeys = hwShownKeys();
   const items = todayHomework();
   const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
 
@@ -129,10 +140,9 @@ function renderHomework() {
     // 从历史里补上来的，标题后面用括号标出原来那天，免得和今天的同名作业混一起
     const fromTag = (h.fromDay && h.fromDay !== dk)
       ? '<span class="hw-from">（' + esc(shortDayKey(h.fromDay)) + '）</span>' : '';
-    // 周末从周五/周六带出来的作业单独标出原日期，免得以为记到今天了。
-    // 不能写死「周五」—— 周末覆盖的不止周五一天，有人周六才补记。
-    const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
-      ? '<span class="hw-flag">' + esc(shortDayKey(dk)) + '</span>' : '';
+    // 不是今天的作业，后面标出是哪天的：周五~周日记的标「周五」，其余标日期
+    const tag = dayTagOf(dk);
+    const friTag = tag ? '<span class="hw-flag">（' + esc(tag) + '）</span>' : '';
 
     return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
       '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +

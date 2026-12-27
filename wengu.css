@@ -3281,6 +3281,13 @@
 
   .chip:active { opacity: 0.65; }
 
+  /* 备选标签后面的「（周五）」「（12/20）」：小一号、淡一点，不抢名字 */
+  .chip-day {
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(43, 35, 80, 0.45);
+  }
+
   /* 作业拍照识别 */
   .tool {
     display: inline-flex;

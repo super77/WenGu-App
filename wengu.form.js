@@ -55,6 +55,26 @@ function onChipClick(t) {
 }
 
 /* 高亮当前这一项：正在学的优先，其次是上一轮收住的，最后才是刚点的 */
+/* 这个任务名属于哪天：同名作业取最新那条；没有作业记录就退回任务库的最后使用时间。
+   今天的不标，周五~周日标「周五」，其余标日期。 */
+function chipDayTag(name) {
+  const t = String(name || '').trim();
+  if (!t) return '';
+
+  let best = null;
+  state.homework.forEach(function (h) {
+    if (String(h.title || '').trim() !== t) return;
+    if (!best || (h.at || 0) > (best.at || 0)) best = h;
+  });
+
+  let dk = best ? dayKey(best.at) : '';
+  if (!dk) {
+    const it = (state.items || []).filter(function (x) { return x.name === t; })[0];
+    if (it && it.at) dk = dayKey(it.at);
+  }
+  return dayTagOf(dk);
+}
+
 function syncChips() {
   const box = document.getElementById('chips');
   if (!box) return;
@@ -62,7 +82,8 @@ function syncChips() {
   const on = (f && f.phase === 'work' ? f.name : '') ||
     (state.paused ? state.paused.name : '') || draftName;
   Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (b) {
-    b.classList.toggle('on', b.textContent.trim() === on);
+    const nm = b.querySelector('.chip-name');
+    b.classList.toggle('on', String((nm ? nm.textContent : b.textContent) || '').trim() === on);
   });
 }
 
@@ -175,7 +196,21 @@ function renderChips() {
       b.type = 'button';
       b.className = 'chip' + (t === onName ? ' on' : '') + ((done[t] || doneHw[t]) ? ' chip-done' : '');
       b.dataset.cat = g.cat.key;
-      b.textContent = t;
+
+      const nm = document.createElement('span');
+      nm.className = 'chip-name';
+      nm.textContent = t;
+      b.appendChild(nm);
+
+      // 不是今天记的，后面缀上「（周五）」或「（12/20）」，免得和今天的同名作业看混
+      const tag = chipDayTag(t);
+      if (tag) {
+        const tg = document.createElement('span');
+        tg.className = 'chip-day';
+        tg.textContent = '（' + tag + '）';
+        b.appendChild(tg);
+      }
+
       b.addEventListener('click', function () { onChipClick(t); });
       line.appendChild(b);
     });
