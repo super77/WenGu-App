@@ -148,10 +148,13 @@
     border: 1.5px solid #e8dbe4;
     border-radius: 14px;
     background: #fff;
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: 10px;
-    text-align: center;
+    /* 16px 是 iOS 的分界：低于这个数，点输入框时 Safari 会自动放大整页。
+       以前这里是 26px + 10px 字距，那是给「4 位数字密码」摆的样子，
+       换成一整串邮箱之后就又挤又夸张 */
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-align: left;
     color: #43304a;
     outline: none;
   }
