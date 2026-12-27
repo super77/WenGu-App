@@ -369,9 +369,63 @@ function deleteHomework(id) {
   renderToday();
 }
 
+/* ===== 长按一条作业：改内容 / 标完成 =====
+ * 行内按钮是「点一下推一格」，长按是另一套路子：不动状态机，直接给两个动作。
+ */
+let hwEditId = 0;
+let hwSheetId = 0;
+let hwPress = null;
+let hwPressFired = 0;
+
+function closeHwSheet() {
+  const sheet = document.getElementById('hwSheet');
+  if (sheet) sheet.hidden = true;
+  hwSheetId = 0;
+}
+
+function openHwSheet(id) {
+  const h = findHomework(id);
+  const sheet = document.getElementById('hwSheet');
+  if (!h || !sheet) return;
+  hwSheetId = id;
+  // 已经完成的就不再给「标记完成」，免得点了没反应
+  const doneBtn = sheet.querySelector('[data-hw-act="done"]');
+  if (doneBtn) doneBtn.hidden = h.status === 'done';
+  sheet.hidden = false;
+}
+
+/* 直接改成已完成 —— 不走「未开始→在做→已完成」那一圈 */
+function markHwDone(id) {
+  const h = findHomework(id);
+  if (!h || h.status === 'done') return;
+  h.status = 'done';
+  h.updated = Date.now();
+  saveState();
+  renderToday();
+  renderChips();
+  toast(T.hwDoneToast);
+  kpHwRecite(h.title);
+}
+
+/* 拿这一条的标题和科目填进表单，保存时改它而不是新增 */
+function editHomework(id) {
+  const h = findHomework(id);
+  const form = document.getElementById('hwForm');
+  if (!h || !form) return;
+
+  hwEditId = id;
+  form.hidden = false;
+  document.getElementById('hwFormTip').textContent = T.hwEditTip;
+  document.getElementById('hwTitle').value = h.title || '';
+  document.getElementById('hwSubject').value = h.subject || '';
+  if (form.scrollIntoView) form.scrollIntoView({ block: 'center' });
+  document.getElementById('hwTitle').focus();
+}
+
 function openHwForm() {
   const form = document.getElementById('hwForm');
   if (!form) return;
+  hwEditId = 0;                       // 点「＋」永远是新增，别残留上一条的编辑态
   form.hidden = false;
   document.getElementById('hwFormTip').textContent = T.hwTip;
   document.getElementById('hwTitle').value = '';
@@ -410,6 +464,27 @@ function saveHw() {
   const sel = (typeof dayPick === 'string' && dayPick) ? dayPick : '';
   const atBase = (sel && sel !== dayKey(now)) ? onDayAt(sel, now) : now;
 
+  // 长按进来的编辑：只改那一条，日期不动，也不新增
+  if (hwEditId) {
+    const h = findHomework(hwEditId);
+    const t = lines[0].slice(0, 40);
+    hwEditId = 0;
+    if (h) {
+      h.title = t;
+      h.subject = subject;
+      h.cat = chipCatOf(t);
+      h.updated = now;
+      rememberItem(t, chipCatOf(t));
+      saveState();
+    }
+    closeHwForm();
+    renderToday();
+    renderChips();
+    renderHomework();
+    toast(T.hwSaved);
+    return;
+  }
+
   // 一行一项：每条各自成一条作业，顺序按输入的顺序排
   lines.forEach(function (title, i) {
     state.homework.push({
@@ -447,7 +522,51 @@ function initHomework() {
     saveHw();
   });
 
-  document.getElementById('hwList').addEventListener('click', function (e) {
+  const list = document.getElementById('hwList');
+
+  // 长按 480ms = 弹出「编辑内容 / 标记完成」；手指移动超过 10px 就当滑动，取消
+  list.addEventListener('pointerdown', function (e) {
+    const row = e.target.closest('.hw');
+    if (!row) return;
+    const id = Number(row.dataset.hw);
+    if (!id) return;
+    if (hwPress) clearTimeout(hwPress.timer);
+    hwPress = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: setTimeout(function () { hwPressFired = Date.now(); openHwSheet(id); }, 480)
+    };
+  });
+
+  function endPress() {
+    if (!hwPress) return;
+    clearTimeout(hwPress.timer);
+    hwPress = null;
+  }
+  list.addEventListener('pointermove', function (e) {
+    if (!hwPress) return;
+    if (Math.abs(e.clientX - hwPress.x) > 10 || Math.abs(e.clientY - hwPress.y) > 10) endPress();
+  });
+  list.addEventListener('pointerup', endPress);
+  list.addEventListener('pointercancel', endPress);
+  list.addEventListener('pointerleave', endPress);
+
+  const sheet = document.getElementById('hwSheet');
+  if (sheet) {
+    sheet.addEventListener('click', function (e) {
+      const act = e.target.closest('[data-hw-act]');
+      const id = hwSheetId;
+      const kind = act ? act.getAttribute('data-hw-act') : '';   // 点遮罩就是关掉
+      closeHwSheet();
+      if (kind === 'edit') editHomework(id);
+      else if (kind === 'done') markHwDone(id);
+    });
+  }
+
+  list.addEventListener('click', function (e) {
+    // 长按已经处理过这一下，别再顺手触发一次行内按钮
+    if (hwPressFired && Date.now() - hwPressFired < 700) { hwPressFired = 0; return; }
+
     const status = e.target.closest('[data-hw-status]');
     if (status) { cycleHomework(Number(status.dataset.hwStatus)); return; }
 

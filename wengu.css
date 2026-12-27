@@ -2750,6 +2750,50 @@
 
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+  /* 长按作业后的操作条：从底部升起的一张板，点空白处关掉 */
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(20, 16, 38, 0.34);
+  }
+
+  .sheet[hidden] { display: none; }
+
+  .sheet-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(420px, 100%);
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
+    background: #ffffff;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 28px rgba(20, 16, 38, 0.16);
+  }
+
+  .sheet-btn {
+    padding: 14px 12px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    background: rgba(43, 35, 80, 0.05);
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .sheet-btn:active { opacity: 0.7; }
+
+  .sheet-cancel {
+    font-weight: 600;
+    color: rgba(43, 35, 80, 0.6);
+    background: transparent;
+  }
+
   /* 记录里的学习名 */
   .rec-texts { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
