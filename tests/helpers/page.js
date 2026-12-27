@@ -22,7 +22,7 @@ const SCRIPTS = [
   'wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js',
   // 下面按业务域拆分，顺序与 index.html 完全一致，不能调
   'wengu.data.js', 'wengu.sync.js', 'wengu.ui.js', 'wengu.weather.js',
-  'wengu.tabs.js', 'wengu.kp.js', 'wengu.study.js', 'wengu.record.js',
+  'wengu.tabs.js', 'wengu.family.js', 'wengu.kp.js', 'wengu.study.js', 'wengu.record.js',
   'wengu.calendar.js', 'wengu.track.js', 'wengu.sound.js', 'wengu.form.js',
   'wengu.today.js', 'wengu.homework.js', 'wengu.school.js', 'wengu.report.js',
   'wengu.app.js',

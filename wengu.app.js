@@ -45,6 +45,7 @@ function init() {
   initHomework();
   initView();
   initPin();
+  initFamily();
   initHwTip();
   initCalendar();
   initDayView();

@@ -33,6 +33,7 @@ const SHELL = [
   './wengu.ui.js?v=' + VER,
   './wengu.weather.js?v=' + VER,
   './wengu.tabs.js?v=' + VER,
+  './wengu.family.js?v=' + VER,
   './wengu.kp.js?v=' + VER,
   './wengu.study.js?v=' + VER,
   './wengu.record.js?v=' + VER,

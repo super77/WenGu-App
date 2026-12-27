@@ -99,7 +99,7 @@ jobs:
           mkdir -p dist
           cp index.html 404.html wengu.config.js wengu.css .nojekyll dist/
           cp wengu.data.js wengu.sync.js wengu.ui.js wengu.weather.js dist/
-          cp wengu.tabs.js wengu.kp.js wengu.study.js wengu.record.js dist/
+          cp wengu.tabs.js wengu.family.js wengu.kp.js wengu.study.js wengu.record.js dist/
           cp wengu.calendar.js wengu.track.js wengu.sound.js wengu.form.js dist/
           cp wengu.today.js wengu.homework.js wengu.school.js wengu.report.js dist/
           cp wengu.app.js wengu.cloud.js dist/
