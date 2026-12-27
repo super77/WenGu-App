@@ -443,7 +443,10 @@ function bumpHabit(key, delta) {
   saveState();
   renderHabits();
   // 夸的话撒一把小红花；减数（长按）不撒，免得撤一次还庆祝
-  if (delta > 0 && isGoodHabit(key)) praiseFx(key);
+  if (delta > 0) {
+    if (isGoodHabit(key)) praiseFx(key);
+    else cryFx(key);
+  }
 }
 
 /* 一朵五瓣小红花，花心是黄的。用内联 SVG 而不是 emoji：
@@ -502,6 +505,68 @@ function praiseFx(key) {
 
   document.body.appendChild(layer);
   setTimeout(function () { layer.remove(); }, 1700);
+}
+
+/* 一张哭脸：淡蓝底、闭着眼、嘴往下撇，两道泪从眼角挂下来。
+   跟小红花一样用内联 SVG，线条收细一点，别抢撒花的场面 */
+const CRY_SVG =
+  '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+    '<circle cx="24" cy="24" r="20.5" fill="#dbe7ff" stroke="#7b9be0" stroke-width="2.6"/>' +
+    // 两只眼睛闭成拱形，眉毛是塌的
+    '<path d="M12.5 22.5q5.5-5.5 11 0" fill="none" stroke="#3b4a76" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<path d="M24.5 22.5q5.5-5.5 11 0" fill="none" stroke="#3b4a76" stroke-width="2.6" stroke-linecap="round"/>' +
+    // 眼角垂下来的泪
+    '<path d="M13.8 26.5q-1.8 6.2 0.4 9.4" fill="none" stroke="#7fb2f0" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<path d="M34.2 26.5q1.8 6.2-0.4 9.4" fill="none" stroke="#7fb2f0" stroke-width="2.6" stroke-linecap="round"/>' +
+    // 撇下来的嘴
+    '<path d="M18 37.5q6-5.6 12 0" fill="none" stroke="#3b4a76" stroke-width="2.6" stroke-linecap="round"/>' +
+  '</svg>';
+
+/* 一颗水珠，顶上尖、底下圆 */
+const TEAR_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M12 2.5S4.5 10.4 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.4 12 2.5 12 2.5Z" fill="#8fbcff"/>' +
+    '<ellipse cx="9.3" cy="15.2" rx="1.9" ry="2.5" fill="#e4efff" opacity=".85"/>' +
+  '</svg>';
+
+/* 记一笔坏习惯：按钮上方冒出一张哭脸，左右抽两下再沉下去，旁边掉几滴眼泪。
+   撒花是庆祝，这个要收着点，颜色和幅度都轻一些 */
+function cryFx(key) {
+  if (document.querySelectorAll('.cry-fx').length >= 2) return;
+
+  const from = document.querySelector('.habit[data-habit="' + key + '"]');
+  const r = from ? from.getBoundingClientRect() : null;
+  const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
+  const cy = r ? r.top + r.height / 2 : window.innerHeight / 2;
+
+  const layer = document.createElement('div');
+  layer.className = 'cry-fx';
+
+  const face = document.createElement('span');
+  face.className = 'cry-face';
+  face.style.left = cx + 'px';
+  face.style.top = (cy - 52) + 'px';        // 浮在按钮上方，别糊住刚点的那个
+  face.innerHTML = CRY_SVG;
+  layer.appendChild(face);
+
+  const n = 9;
+  for (let i = 0; i < n; i += 1) {
+    const t = document.createElement('span');
+    t.className = 'cry-tear';
+    // 从脸底下两侧冒出来往下掉，别从脸中间穿过去
+    t.style.left = (cx + (i % 2 ? 22 : -22) + (Math.random() - 0.5) * 10) + 'px';
+    t.style.top = (cy - 18) + 'px';
+    t.style.setProperty('--x', Math.round((Math.random() - 0.5) * 70) + 'px');
+    t.style.setProperty('--y', Math.round(80 + Math.random() * 110) + 'px');   // 往下掉
+    t.style.setProperty('--s', (0.7 + Math.random() * 0.5).toFixed(2));
+    t.style.setProperty('--r', Math.round(Math.random() * 40 - 20) + 'deg');
+    t.style.animationDelay = (Math.random() * 0.22).toFixed(2) + 's';
+    t.innerHTML = TEAR_SVG;
+    layer.appendChild(t);
+  }
+
+  document.body.appendChild(layer);
+  setTimeout(function () { layer.remove(); }, 1600);
 }
 
 /* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */

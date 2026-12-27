@@ -3598,6 +3598,61 @@
     }
   }
 
+  /* ===== 记一笔坏习惯：哭脸抽两下，眼泪往下掉 ===== */
+  .cry-fx {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .cry-face,
+  .cry-tear {
+    position: absolute;
+    display: block;
+    will-change: transform, opacity;
+  }
+
+  .cry-face svg,
+  .cry-tear svg { display: block; width: 100%; height: 100%; }
+
+  .cry-face {
+    width: 78px;
+    height: 78px;
+    margin: -39px 0 0 -39px;
+    transform-origin: 50% 56%;
+    animation: crySob 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  }
+
+  /* 先弹出来，然后左右抽两下（幅度别大，是哭不是摇头），最后往下沉走 */
+  @keyframes crySob {
+    0%   { opacity: 0; transform: scale(0.4); }
+    16%  { opacity: 1; transform: scale(1.1); }
+    30%  { opacity: 1; transform: scale(1) rotate(-6deg); }
+    44%  { opacity: 1; transform: scale(1) rotate(5deg); }
+    58%  { opacity: 1; transform: scale(1) rotate(-4deg); }
+    72%  { opacity: 1; transform: scale(1) rotate(3deg); }
+    100% { opacity: 0; transform: translateY(18px) scale(0.9); }
+  }
+
+  .cry-tear {
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    animation: cryDrop 1.05s ease-out forwards;
+  }
+
+  /* 只往下掉，不往上飞 —— 眼泪的重力方向不能错 */
+  @keyframes cryDrop {
+    0%   { opacity: 0; transform: translate(0, 0) scale(0.35); }
+    14%  { opacity: 1; }
+    100% {
+      opacity: 0;
+      transform: translate(var(--x, 0), var(--y, 0)) scale(var(--s, 1)) rotate(var(--r, 0deg));
+    }
+  }
+
   .habit-count {
     margin-left: auto;
     font-weight: 700;
