@@ -23,11 +23,19 @@ function hwTodayKeys(now) {
   return keys;
 }
 
+/* 清单跟着记录页所选日期走：选今天 = 今天（周末把那批周五作业也带上），
+   选了别的日子就只看那天，不把今天的作业混进来 */
+function hwShownKeys() {
+  const today = dayKey(Date.now());
+  const k = (typeof dayPick === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayPick)) ? dayPick : today;
+  return k === today ? hwTodayKeys() : [k];
+}
+
 function todayHomework() {
-  const keys = hwTodayKeys();
+  const keys = hwShownKeys();
   return state.homework.filter(function (h) {
     return keys.indexOf(dayKey(h.at)) >= 0;
-  }).sort(function (a, b) { return a.at - b.at; });
+  }).sort(function (a, b) { return a.at - b.at });
 }
 
 /* 历史作业开关就挂在学习卡头上：开着才把没做完的老作业翻出来 */
@@ -95,9 +103,14 @@ function renderHomework() {
   const tip = document.getElementById('hwMissing');
   if (!ul) return;
 
-  const todayKeys = hwTodayKeys();
+  const todayKeys = hwShownKeys();
   const items = todayHomework();
   const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
+
+  // 标题跟着所选日期走：看今天叫「今天的作业」，翻到别的日子叫「那天的作业」
+  const sel = (typeof dayPick === 'string' && dayPick) || dayKey(Date.now());
+  const titleEl = document.getElementById('hwSecTitle');
+  if (titleEl) titleEl.textContent = (sel === dayKey(Date.now())) ? T.todayHomework : T.daySecHw;
 
   if (tip) {
     tip.hidden = missing.length === 0;
@@ -361,6 +374,16 @@ function closeHwForm() {
   if (form) form.hidden = true;
 }
 
+/* 正在看某一天时补记作业，就记在那天 —— 否则记完立刻从当前视图里消失，
+   像是没存上 */
+function onDayAt(dk, base) {
+  const d = parseDayKey(dk);
+  if (!d) return base;
+  const b = new Date(base);
+  d.setHours(b.getHours(), b.getMinutes(), b.getSeconds(), b.getMilliseconds());
+  return d.getTime();
+}
+
 function saveHw() {
   const box = document.getElementById('hwTitle');
   const lines = String(box.value || '').split(/\r?\n/).map(function (s) {
@@ -374,6 +397,8 @@ function saveHw() {
 
   const subject = document.getElementById('hwSubject').value.trim();
   const now = Date.now();
+  const sel = (typeof dayPick === 'string' && dayPick) ? dayPick : '';
+  const atBase = (sel && sel !== dayKey(now)) ? onDayAt(sel, now) : now;
 
   // 一行一项：每条各自成一条作业，顺序按输入的顺序排
   lines.forEach(function (title, i) {
@@ -384,7 +409,7 @@ function saveHw() {
       cat: chipCatOf(title),
       status: 'todo',
       missing: false,
-      at: now + i,
+      at: atBase + i,
       updated: now
     });
     rememberItem(title, chipCatOf(title));   // 同时进学习项目库：明天、下周还是可选
@@ -435,7 +460,10 @@ function renderHwTip() {
   let show = false;
   if (!isKid()) {
     const from = safeNum(cfgValue('homework.remindFrom'), 15);
-    show = new Date().getHours() >= from && todayHomework().length === 0;
+    // 固定按「今天」算，跟记录页翻到哪天没关系
+    const keys = hwTodayKeys();
+    const n = state.homework.filter(function (h) { return keys.indexOf(dayKey(h.at)) >= 0; }).length;
+    show = new Date().getHours() >= from && n === 0;
   }
   box.hidden = !show;
 }
@@ -443,5 +471,5 @@ function renderHwTip() {
 function initHwTip() {
   const box = document.getElementById('hwTip');
   if (!box) return;
-  box.addEventListener('click', function () { setTab('today'); });
+  box.addEventListener('click', function () { setTab('records'); });
 }

@@ -262,10 +262,11 @@ function renderDayView() {
   const inp = document.getElementById('dayInput');
   if (inp && inp.value !== k) inp.value = k;
 
-  // 顶部合计 / 四格统计 / 明细列表都按所选这天来
+  // 顶部合计 / 四格统计 / 明细列表都按所选这天来；作业清单也跟着这天走
   renderSummary();
   renderStats();
   renderList();
+  renderHomework();
 }
 
 function dayShift(n) {
