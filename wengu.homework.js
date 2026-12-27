@@ -62,6 +62,9 @@ const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周�
 /* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始。
    原来那天记在 fromDay 上，今日清单里仍能看出这是补的哪天的 */
 function promoteHomework(id) {
+  // 长按已经弹过操作条，这一下别再顺手搬走
+  if (hwPressFired && Date.now() - hwPressFired < 700) { hwPressFired = 0; return; }
+
   const h = findHomework(id);
   if (!h) return;
 
@@ -391,7 +394,42 @@ function openHwSheet(id) {
   // 已经完成的就不再给「标记完成」，免得点了没反应
   const doneBtn = sheet.querySelector('[data-hw-act="done"]');
   if (doneBtn) doneBtn.hidden = h.status === 'done';
+  // 停在「在做」的那条才给「改回未开始」，其余状态给了也是白点
+  const todoBtn = sheet.querySelector('[data-hw-act="todo"]');
+  if (todoBtn) todoBtn.hidden = h.status !== 'doing';
   sheet.hidden = false;
+}
+
+/* 长按 480ms 弹操作条：手指移动超过 10px 就当滑动，取消。
+   今天清单和历史清单都走这一套，省得长按的手感两处不一致 */
+function hwBindPress(box, sel, idOf) {
+  if (!box) return;
+
+  box.addEventListener('pointerdown', function (e) {
+    const row = e.target.closest(sel);
+    if (!row) return;
+    const id = idOf(row);
+    if (!id) return;
+    if (hwPress) clearTimeout(hwPress.timer);
+    hwPress = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: setTimeout(function () { hwPressFired = Date.now(); openHwSheet(id); }, 480)
+    };
+  });
+
+  function endPress() {
+    if (!hwPress) return;
+    clearTimeout(hwPress.timer);
+    hwPress = null;
+  }
+  box.addEventListener('pointermove', function (e) {
+    if (!hwPress) return;
+    if (Math.abs(e.clientX - hwPress.x) > 10 || Math.abs(e.clientY - hwPress.y) > 10) endPress();
+  });
+  box.addEventListener('pointerup', endPress);
+  box.addEventListener('pointercancel', endPress);
+  box.addEventListener('pointerleave', endPress);
 }
 
 /* 直接改成已完成 —— 不走「未开始→在做→已完成」那一圈 */
@@ -402,9 +440,21 @@ function markHwDone(id) {
   h.updated = Date.now();
   saveState();
   renderToday();
-  renderChips();
+  renderChips();                     // 历史清单里这一项跟着消失
   toast(T.hwDoneToast);
   kpHwRecite(h.title);
+}
+
+/* 标回「未开始」：老作业挂在「在做」又不想接着做时，不用先搬成今天的再点两下 */
+function markHwTodo(id) {
+  const h = findHomework(id);
+  if (!h || h.status === 'todo') return;
+  h.status = 'todo';
+  h.updated = Date.now();
+  saveState();
+  renderToday();
+  renderChips();
+  toast(T.hwTodoToast);
 }
 
 /* 拿这一条的标题和科目填进表单，保存时改它而不是新增 */
@@ -524,32 +574,11 @@ function initHomework() {
 
   const list = document.getElementById('hwList');
 
-  // 长按 480ms = 弹出「编辑内容 / 标记完成」；手指移动超过 10px 就当滑动，取消
-  list.addEventListener('pointerdown', function (e) {
-    const row = e.target.closest('.hw');
-    if (!row) return;
-    const id = Number(row.dataset.hw);
-    if (!id) return;
-    if (hwPress) clearTimeout(hwPress.timer);
-    hwPress = {
-      x: e.clientX,
-      y: e.clientY,
-      timer: setTimeout(function () { hwPressFired = Date.now(); openHwSheet(id); }, 480)
-    };
+  // 今天的一条作业、学习卡里的历史作业，长按都是一个操作条
+  hwBindPress(list, '.hw', function (row) { return Number(row.dataset.hw); });
+  hwBindPress(document.getElementById('histHw'), '.hist-hw-item', function (row) {
+    return Number(row.dataset.histHw);
   });
-
-  function endPress() {
-    if (!hwPress) return;
-    clearTimeout(hwPress.timer);
-    hwPress = null;
-  }
-  list.addEventListener('pointermove', function (e) {
-    if (!hwPress) return;
-    if (Math.abs(e.clientX - hwPress.x) > 10 || Math.abs(e.clientY - hwPress.y) > 10) endPress();
-  });
-  list.addEventListener('pointerup', endPress);
-  list.addEventListener('pointercancel', endPress);
-  list.addEventListener('pointerleave', endPress);
 
   const sheet = document.getElementById('hwSheet');
   if (sheet) {
@@ -560,6 +589,7 @@ function initHomework() {
       closeHwSheet();
       if (kind === 'edit') editHomework(id);
       else if (kind === 'done') markHwDone(id);
+      else if (kind === 'todo') markHwTodo(id);
     });
   }
 
