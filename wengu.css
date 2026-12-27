@@ -2416,6 +2416,14 @@
     background: #dff5e7;
   }
 
+  /* 长按正在改的那条：亮一下，滚到下面的表单也知道改的是哪一行 */
+  .hw.hw-editing {
+    background: #f6f2ff;
+    border-radius: 12px;
+    box-shadow: inset 3px 0 0 #8b5cf6;
+    padding-left: 10px;
+  }
+
   .hw-main {
     flex: 1 1 auto;
     min-width: 0;

@@ -400,9 +400,9 @@ function openHwSheet(id) {
   sheet.hidden = false;
 }
 
-/* 长按 480ms 弹操作条：手指移动超过 10px 就当滑动，取消。
-   今天清单和历史清单都走这一套，省得长按的手感两处不一致 */
-function hwBindPress(box, sel, idOf) {
+/* 长按 480ms 触发：手指移动超过 10px 就当滑动，取消。
+   今天清单长按直接进编辑，历史清单弹操作条（那条要改状态只能走这里） */
+function hwBindPress(box, sel, idOf, fire) {
   if (!box) return;
 
   box.addEventListener('pointerdown', function (e) {
@@ -414,7 +414,10 @@ function hwBindPress(box, sel, idOf) {
     hwPress = {
       x: e.clientX,
       y: e.clientY,
-      timer: setTimeout(function () { hwPressFired = Date.now(); openHwSheet(id); }, 480)
+      timer: setTimeout(function () {
+        hwPressFired = Date.now();
+        (fire || openHwSheet)(id);
+      }, 480)
     };
   });
 
@@ -464,6 +467,7 @@ function editHomework(id) {
   if (!h || !form) return;
 
   hwEditId = id;
+  hwMarkEditing(id);                  // 被改的那一行亮着，滚下去也认得出
   form.hidden = false;
   document.getElementById('hwFormTip').textContent = T.hwEditTip;
   document.getElementById('hwTitle').value = h.title || '';
@@ -472,10 +476,21 @@ function editHomework(id) {
   document.getElementById('hwTitle').focus();
 }
 
+/* 编辑态标记：全清单只亮一行，换人改或者收表单就灭掉 */
+function hwMarkEditing(id) {
+  document.querySelectorAll('#hwList .hw-editing').forEach(function (el) {
+    el.classList.remove('hw-editing');
+  });
+  if (!id) return;
+  const row = document.querySelector('#hwList .hw[data-hw="' + id + '"]');
+  if (row) row.classList.add('hw-editing');
+}
+
 function openHwForm() {
   const form = document.getElementById('hwForm');
   if (!form) return;
   hwEditId = 0;                       // 点「＋」永远是新增，别残留上一条的编辑态
+  hwMarkEditing(0);
   form.hidden = false;
   document.getElementById('hwFormTip').textContent = T.hwTip;
   document.getElementById('hwTitle').value = '';
@@ -486,6 +501,8 @@ function openHwForm() {
 function closeHwForm() {
   const form = document.getElementById('hwForm');
   if (form) form.hidden = true;
+  hwMarkEditing(0);
+  hwEditId = 0;
 }
 
 /* 正在看某一天时补记作业，就记在那天 —— 否则记完立刻从当前视图里消失，
@@ -574,8 +591,9 @@ function initHomework() {
 
   const list = document.getElementById('hwList');
 
-  // 今天的一条作业、学习卡里的历史作业，长按都是一个操作条
-  hwBindPress(list, '.hw', function (row) { return Number(row.dataset.hw); });
+  // 今天的一条作业：长按直接进编辑，不弹中间那层；改状态还是点左边那颗标签
+  hwBindPress(list, '.hw', function (row) { return Number(row.dataset.hw); }, editHomework);
+  // 历史作业：那条没有行内状态按钮，还得留一个操作条
   hwBindPress(document.getElementById('histHw'), '.hist-hw-item', function (row) {
     return Number(row.dataset.histHw);
   });
