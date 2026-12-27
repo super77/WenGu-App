@@ -33,8 +33,12 @@ function hwShownKeys() {
 
 function todayHomework() {
   const keys = hwShownKeys();
+  const today = dayKey(Date.now());
+  const showToday = keys.indexOf(today) >= 0;
   return state.homework.filter(function (h) {
-    return keys.indexOf(dayKey(h.at)) >= 0;
+    if (keys.indexOf(dayKey(h.at)) >= 0) return true;
+    // 从历史里点到上面来的：原日期不动，靠 usedOn 记住「今天在用」
+    return showToday && h.usedOn === today;
   }).sort(function (a, b) { return a.at - b.at });
 }
 
@@ -59,8 +63,9 @@ function syncHwHistBtn() {
 
 const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-/* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始。
-   原来那天记在 fromDay 上，今日清单里仍能看出这是补的哪天的 */
+/* 点历史作业 = 把它拿到今天的清单里开工：原日期和状态里的那条都留着，
+   只多记一个「今天在用」，所以下面那张历史清单不会少一行。
+   状态顺手推到「在做」—— 点了就是要现在做它 */
 function promoteHomework(id) {
   // 长按已经弹过操作条，这一下别再顺手搬走
   if (hwPressFired && Date.now() - hwPressFired < 700) { hwPressFired = 0; return; }
@@ -69,12 +74,14 @@ function promoteHomework(id) {
   if (!h) return;
 
   const now = Date.now();
-  h.fromDay = dayKey(h.at);
-  h.at = now;
+  const today = dayKey(now);
+  h.usedOn = today;
+  if (h.status === 'todo') h.status = 'doing';   // 已经完成的不往回拽
   h.updated = now;
   saveState();
-  renderHomework();
-  renderChips();                     // 清单里这一项消失，名字进今日候选
+  renderHomework();                  // 上面多一行，带（12/24）这样的日期标记
+  renderChips();                     // 名字进今日候选；历史清单里这一项仍在
+  renderToday();                     // 记录页的「今天的作业」也跟着出
   toast(T.hwHistMoved);
 }
 
@@ -220,8 +227,12 @@ function ensureReviewHomework(now) {
 /* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */
 function histHomework() {
   const keys = hwTodayKeys();
+  const today = dayKey(Date.now());
   return state.homework.filter(function (h) {
-    return h.status !== 'done' && keys.indexOf(dayKey(h.at)) < 0;
+    if (h.status === 'done') return false;
+    // 今天在做的老作业：原日期还留在过去，这里照样列着
+    if (h.usedOn === today) return true;
+    return keys.indexOf(dayKey(h.at)) < 0;
   }).sort(function (a, b) { return b.at - a.at; });
 }
 
@@ -286,13 +297,19 @@ function catLabel(key) {
   return hit ? hit.label : '';
 }
 
+/* 这条算不算「今天的作业」：今天记的，或者从历史里拿到今天在做的。
+   计时、分类、补记都靠它认人，免得同一条被当成两条 */
+function isTodayHomework(h) {
+  if (!h) return false;
+  return dayKey(h.at) === todayKey() || h.usedOn === todayKey();
+}
+
 /* 这项作业今天手动设过分类就用它，没设过交给关键词去猜 */
 function hwCatOf(title) {
   const t = String(title || '').trim();
   if (!t) return '';
-  const k = todayKey();
   const hit = state.homework.filter(function (h) {
-    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+    return isTodayHomework(h) && String(h.title || '').trim() === t;
   })[0];
   return hit && CAT_KEYS.indexOf(hit.cat) >= 0 ? hit.cat : '';
 }
@@ -316,9 +333,8 @@ function ensureHomework(title) {
   const t = String(title || '').trim();
   if (!t) return null;
 
-  const k = todayKey();
   const hit = state.homework.filter(function (h) {
-    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+    return isTodayHomework(h) && String(h.title || '').trim() === t;
   })[0];
   if (hit) {                          // 已经有了，不重复记；项目库只刷一下最近使用
     rememberItem(t, hit.cat);
@@ -349,11 +365,10 @@ function setHwStatus(title, status) {
   const t = String(title || '').trim();
   if (!t) return false;
 
-  const k = todayKey();
   let hit = null;
   state.homework.forEach(function (h) {
     if (hit) return;
-    if (dayKey(h.at) === k && String(h.title || '').trim() === t) hit = h;
+    if (isTodayHomework(h) && String(h.title || '').trim() === t) hit = h;
   });
   if (!hit || hit.status === status) return false;
 
@@ -371,6 +386,7 @@ function cycleHomework(id) {
   h.updated = Date.now();
   saveState();
   renderToday();
+  renderChips();                     // 从历史拿上来的那条，两边状态得一起变
   if (h.status === 'done') {
     toast(T.hwDoneToast);
     kpHwRecite(h.title);   // 背诵类作业做完，顺手把今天的抽背打开
@@ -392,6 +408,7 @@ function deleteHomework(id) {
   state.homework = state.homework.filter(function (h) { return h.id !== id; });
   saveState();
   renderToday();
+  renderChips();                     // 从历史拿上来的那条删了，历史清单里也要少一行
 }
 
 /* ===== 长按一条作业：改内容 / 标完成 =====

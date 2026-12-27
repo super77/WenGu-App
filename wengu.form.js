@@ -145,8 +145,11 @@ function renderChips() {
   const done = submittedNames();
   const doneHw = {};
   const todayKeys = hwTodayKeys();
+  const todayK = dayKey(Date.now());
   state.homework.forEach(function (h) {
-    if (h.title && h.status === 'done' && todayKeys.indexOf(dayKey(h.at)) >= 0) doneHw[h.title] = true;
+    if (!h.title || h.status !== 'done') return;
+    // 今天记的、或者从历史里拿到今天在做的，都算今天的作业
+    if (todayKeys.indexOf(dayKey(h.at)) >= 0 || h.usedOn === todayK) doneHw[h.title] = true;
   });
   const cats = (CFG.chipCats && CFG.chipCats.length)
     ? CFG.chipCats

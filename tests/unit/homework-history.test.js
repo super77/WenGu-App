@@ -4,7 +4,7 @@
  * 学习卡里的「历史未完成作业」三件事：
  *   - histHomework：只挑不是今天、状态还没 done 的，按日期从近到远
  *   - renderHistHw：开关开着才渲染，一行一项，名字 + 一个日期小圆点
- *   - promoteHomework：点一下就把这条作业的日期改成现在，于是它变成今天的作业
+ *   - promoteHomework：点一下把它拿到今天的清单里（状态变在做），历史清单里还留着
  *
  * 开关走真实交互（点学习卡头的 #studyHist、点清单行），不直接改内部变量。
  */
@@ -156,32 +156,47 @@ test('renderHistHw：没有未完成的历史作业时给一句空提示', async
   assert.ok(box.querySelector('.hist-hw-empty'), '空清单要有兜底文案');
 });
 
-test('promoteHomework：点一下就把这条历史作业变成今天的作业', async (t) => {
+test('promoteHomework：点一下拿到今天的清单里，变成在做，历史里还留着', async (t) => {
   const { page } = await openSeeded(true);
   t.after(() => page.close());
 
   assert.deepStrictEqual(Array.from(page.window.histHomework(), (h) => h.id), [2, 3]);
 
-  page.document.querySelector('[data-hist-hw="3"]').click();
+  page.document.querySelector('[data-hist-hw="2"]').click();   // id 2 是「数学练习册 P32 应用题」，本来没开始
 
   assert.deepStrictEqual(
     Array.from(page.window.histHomework(), (h) => h.id),
-    [2],
-    '搬走的那条不再留在历史清单里'
-  );
-  assert.ok(
-    Array.from(page.window.todayHomework(), (h) => h.id).indexOf(3) >= 0,
-    '它现在出现在今天的作业里'
+    [2, 3],
+    '历史清单一行都不少，原日期还在那儿'
   );
 
+  const todayIds = Array.from(page.window.todayHomework(), (h) => h.id);
+  assert.ok(todayIds.indexOf(2) >= 0, '它同时出现在今天的作业里');
+  assert.strictEqual(todayIds[0], 2, '老作业排在上面，先做它');
+
   const hwList = page.document.getElementById('hwList');
-  assert.match(hwList.textContent, /语文生字抄写第 9 课/, '在校页的今日作业也能看到它');
-  const fromTag = hwList.querySelector('.hw-from');
-  assert.ok(fromTag, '补上来的作业要带一个原来那天的标记');
-  assert.match(fromTag.textContent, /^（\d{1,2}\/\d{1,2}）$/, '标记是括号包着的数字日期');
+  const row = hwList.querySelector('.hw[data-hw="2"]');
+  assert.ok(row, '上面的清单能看到这条');
+  assert.strictEqual(row.querySelector('.hw-status').textContent, '在做', '点一下就当成在做');
+  assert.ok(row.querySelector('.hw-flag'), '标题后面标着它是哪天的');
+  assert.match(row.querySelector('.hw-flag').textContent, /^（\d{1,2}\/\d{1,2}）$/, '标记是括号包着的数字日期');
+
   assert.strictEqual(
     page.document.querySelectorAll('#histHw .hist-hw-item').length,
-    1,
-    '清单当场就少一行，不用刷新'
+    2,
+    '下面还是两行，没被抽走'
   );
+});
+
+test('ensureHomework：今天在做的老作业不会被再记成一条新作业', async (t) => {
+  const { page } = await openSeeded(true);
+  t.after(() => page.close());
+
+  page.document.querySelector('[data-hist-hw="2"]').click();   // 拿到今天的清单里
+  const rowsBefore = page.document.querySelectorAll('#hwList .hw').length;
+
+  const added = page.window.ensureHomework('数学练习册 P32 应用题');
+
+  assert.strictEqual(added, null, '同名的今天在用，就不新建');
+  assert.strictEqual(page.document.querySelectorAll('#hwList .hw').length, rowsBefore, '清单上没有多出一行');
 });

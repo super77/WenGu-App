@@ -273,6 +273,8 @@ function normalizeHomework(h) {
   const cat = safeStr(h.cat, '');
   // 从历史里补上来的作业记着原来那天（2026-12-18），渲染时靠它出括号；白名单不能漏
   const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.fromDay, '')) ? h.fromDay : '';
+  // 今天拿到清单里在做的那条老作业：原日期不动，只记着「今天在用」，第二天自动失效
+  const usedOn = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.usedOn, '')) ? h.usedOn : '';
   // 每天自动塞的那条「回顾」带 auto 标记，靠它判断今天到底加过没有
   const auto = safeStr(h.auto, '') === 'review' ? 'review' : '';
   return {
@@ -285,6 +287,7 @@ function normalizeHomework(h) {
     at: at,
     updated: safeNum(h.updated, at),
     fromDay: fromDay,
+    usedOn: usedOn,
     auto: auto
   };
 }
