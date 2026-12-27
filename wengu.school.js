@@ -37,6 +37,28 @@ function schoolLine(k) {
   return parts.join(' · ');
 }
 
+/* 五个时段收成一块：默认展开，收起来只留一行标题，状态记在本机 */
+let slotsOpen = true;
+try { slotsOpen = localStorage.getItem(SLOTS_KEY) !== '0'; } catch (e) {}
+
+function applySlotsOpen() {
+  const box = document.getElementById('slotList');
+  const btn = document.getElementById('slotFold');
+  const sum = document.getElementById('slotFoldSum');
+  if (box) box.hidden = !slotsOpen;
+  if (btn) btn.setAttribute('aria-expanded', slotsOpen ? 'true' : 'false');
+  if (sum) {
+    const n = schoolOfDay(todayKey()).length;
+    sum.textContent = tpl(T.schoolSlotLine, { n: n, t: SCHOOL_SLOTS.length });
+  }
+}
+
+function setSlotsOpen(v) {
+  slotsOpen = !!v;
+  try { localStorage.setItem(SLOTS_KEY, slotsOpen ? '1' : '0'); } catch (e) {}
+  applySlotsOpen();
+}
+
 function renderSchool() {
   const box = document.getElementById('slotList');
   if (!box) return;
@@ -74,7 +96,9 @@ function renderSchool() {
       '</div>';
   }).join('');
 
-  document.getElementById('todayDigest').textContent = schoolLine(todayKey());
+  const dg = document.getElementById('todayDigest');
+  if (dg) dg.textContent = schoolLine(todayKey());
+  applySlotsOpen();
 }
 
 const slotForm = document.getElementById('slotForm');
@@ -321,6 +345,9 @@ function saveSlot() {
 function initSchool() {
   const box = document.getElementById('slotList');
   if (!box) return;
+
+  const fold = document.getElementById('slotFold');
+  if (fold) fold.addEventListener('click', function () { setSlotsOpen(!slotsOpen); });
 
   box.addEventListener('click', function (e) {
     const add = e.target.closest('[data-slotadd]');

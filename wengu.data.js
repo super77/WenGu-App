@@ -23,6 +23,7 @@ const TAB_KEY = CFG.storage.tab;
 const WX_KEY = CFG.storage.weather;
 const GEO_KEY = CFG.storage.geo;
 const PARTS_KEY = CFG.storage.parts;
+const SLOTS_KEY = CFG.storage.slots;
 
 /* 学习卡里的明细表格默认收起，点「明细」才展开；选择记在本机 */
 let partsOpen = false;

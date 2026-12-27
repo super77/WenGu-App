@@ -1249,6 +1249,45 @@
     margin-top: 18px;
   }
 
+  /* 可折叠的分节头：整行是一个按钮，点一下把下面那块收起来 */
+  .sec-fold {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 14px 0 4px;
+    padding: 8px 11px;
+    font-family: inherit;
+    text-align: left;
+    color: var(--ink);
+    background: rgba(43, 35, 80, 0.04);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .sec-fold:active { transform: scale(0.995); }
+
+  .sec-fold-t {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .sec-fold-n {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(43, 35, 80, 0.55);
+  }
+
+  .sec-fold-arrow {
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+  }
+
+  .sec-fold[aria-expanded="true"] .sec-fold-arrow { transform: rotate(90deg); }
+
   .sec-title {
     flex: 1 1 auto;
     font-size: 14px;
