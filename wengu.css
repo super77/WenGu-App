@@ -4401,12 +4401,6 @@
   .kp-drill .dr.s3 { color: #fff; background: #dc4b52; border-color: #dc4b52; }
   .kp-drill .dr:active { transform: scale(0.94); }
 
-  /* 课文的「抽背」：不是记状态，是去上面那张卡练一遍，所以用虚线框跟状态色分开 */
-  .kp-drill .dr.pick {
-    color: var(--accent-ink);
-    background: transparent;
-    border: 1px dashed currentColor;
-  }
 
   .kp-empty {
     display: block;
@@ -4564,125 +4558,6 @@
   .fam-input:focus { border-color: var(--accent); }
 
   .fam-join .adm-btn { flex: none; }
-
-  /* ===== 课文抽背：一次一个分句 ===== */
-  .rec-card {
-    margin-top: 12px;
-    padding: 14px 16px 16px;
-    background: var(--card);
-    border-radius: 16px;
-    box-shadow: 0 6px 18px var(--card-shadow);
-  }
-
-  /* 这些类名（rec-btn / rec-sub…）记录页早就用过了，必须限在这张卡里，
-     否则会把「语音抽背」「刷新」那两个按钮的样式一起改掉 */
-  .rec-card .rec-head {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .rec-card .rec-title {
-    font-size: 15px;
-    font-weight: 800;
-    color: var(--ink);
-  }
-
-  .rec-card .rec-sub {
-    /* 旧规则里那条 rec-sub 带 nowrap + 190px + 省略号，这里按住它：
-       课文名加段号比古诗长，截掉就分不清练的是哪一段 */
-    font-size: 12px;
-    color: var(--sub);
-    white-space: normal;
-    overflow: visible;
-    max-width: none;
-    text-overflow: clip;
-  }
-
-  .rec-card .rec-prog {
-    margin-left: auto;
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-    color: var(--accent-ink);
-  }
-
-  .rec-card .rec-stage {
-    margin-top: 12px;
-    min-height: 84px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 8px;
-    padding: 14px 16px;
-    background: #fbf7ff;
-    border-radius: 14px;
-  }
-
-  /* 要背的那半句：大一点、重一点，孩子一眼能看清 */
-  .rec-card .rec-front {
-    font-size: 19px;
-    font-weight: 700;
-    line-height: 1.55;
-    color: var(--ink);
-  }
-
-  .rec-card .rec-front.idle {
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--sub);
-  }
-
-  /* 答案：绿一点，跟题面分开，扫一眼就知道哪句是答案 */
-  .rec-card .rec-back {
-    padding-top: 8px;
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1.55;
-    color: #1f9d6b;
-    border-top: 1px dashed rgba(43, 35, 80, 0.12);
-  }
-
-  .rec-card .rec-acts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-  }
-
-  .rec-card .rec-btn {
-    padding: 9px 16px;
-    font-family: inherit;
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--accent-ink);
-    background: var(--accent-tint);
-    border: none;
-    border-radius: 12px;
-    cursor: pointer;
-  }
-
-  .rec-card .rec-btn.ok {
-    color: #fff;
-    background: var(--accent);
-  }
-
-  .rec-card .rec-btn.no {
-    color: #b8356b;
-    background: #fdeef3;
-  }
-
-  .rec-card .rec-btn[disabled] { opacity: 0.45; cursor: default; }
-
-  .rec-card .rec-btn:active { transform: scale(0.96); }
-
-  .rec-card .rec-tip {
-    display: block;
-    margin-top: 10px;
-    font-size: 11.5px;
-    line-height: 1.6;
-    color: var(--sub);
-  }
 
   /* ===== 用户管理：这个家有哪些账号 ===== */
   .adm-tag {

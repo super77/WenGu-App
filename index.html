@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my5qprxm">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5qprxm">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my5qprxm">
-<link rel="preload" as="script" href="./wengu.data.js?v=my5qprxm">
-<link rel="stylesheet" href="./wengu.css?v=my5qprxm">
+<link rel="preload" as="script" href="./wengu.config.js?v=my5r0mri">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5r0mri">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my5r0mri">
+<link rel="preload" as="script" href="./wengu.data.js?v=my5r0mri">
+<link rel="stylesheet" href="./wengu.css?v=my5r0mri">
 </head>
 <body>
 
@@ -437,26 +437,6 @@
 
       <div class="kp-subs" id="kpSubs" role="tablist"></div>
 
-      <!-- 课文抽背：一次一个分句，孩子接下一句，再点开对照 -->
-      <div class="rec-card" id="recCard">
-        <div class="rec-head">
-          <span class="rec-title" id="recTitle"></span>
-          <span class="rec-sub" id="recSub"></span>
-          <span class="rec-prog" id="recProg"></span>
-        </div>
-        <div class="rec-stage">
-          <div class="rec-front idle" id="recFront"></div>
-          <div class="rec-back" id="recBack" hidden></div>
-        </div>
-        <div class="rec-acts">
-          <button class="rec-btn" id="recDraw" type="button"></button>
-          <button class="rec-btn" id="recShow" type="button"></button>
-          <button class="rec-btn ok" id="recOk" type="button"></button>
-          <button class="rec-btn no" id="recNo" type="button"></button>
-        </div>
-        <span class="rec-tip" id="recTip"></span>
-      </div>
-
       <!-- 年级 / 学期 / 教材版本：现在只有三年级上册，先只展示不给切 -->
       <div class="kp-book" id="kpBook">
         <button class="kp-book-chip" id="kpBookGrade" type="button"></button>
@@ -787,28 +767,27 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my5qprxm"></script>
-<script src="./wengu.knowledge.js?v=my5qprxm"></script>
-<script src="./wengu.cloud.js?v=my5qprxm"></script>
+<script src="./wengu.config.js?v=my5r0mri"></script>
+<script src="./wengu.knowledge.js?v=my5r0mri"></script>
+<script src="./wengu.cloud.js?v=my5r0mri"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my5qprxm"></script>
-<script src="./wengu.sync.js?v=my5qprxm"></script>
-<script src="./wengu.ui.js?v=my5qprxm"></script>
-<script src="./wengu.weather.js?v=my5qprxm"></script>
-<script src="./wengu.tabs.js?v=my5qprxm"></script>
-<script src="./wengu.family.js?v=my5qprxm"></script>
-<script src="./wengu.kp.js?v=my5qprxm"></script>
-<script src="./wengu.recite.js?v=my5qprxm"></script>
-<script src="./wengu.study.js?v=my5qprxm"></script>
-<script src="./wengu.record.js?v=my5qprxm"></script>
-<script src="./wengu.calendar.js?v=my5qprxm"></script>
-<script src="./wengu.track.js?v=my5qprxm"></script>
-<script src="./wengu.sound.js?v=my5qprxm"></script>
-<script src="./wengu.form.js?v=my5qprxm"></script>
-<script src="./wengu.today.js?v=my5qprxm"></script>
-<script src="./wengu.homework.js?v=my5qprxm"></script>
-<script src="./wengu.school.js?v=my5qprxm"></script>
-<script src="./wengu.report.js?v=my5qprxm"></script>
-<script src="./wengu.app.js?v=my5qprxm"></script>
+<script src="./wengu.data.js?v=my5r0mri"></script>
+<script src="./wengu.sync.js?v=my5r0mri"></script>
+<script src="./wengu.ui.js?v=my5r0mri"></script>
+<script src="./wengu.weather.js?v=my5r0mri"></script>
+<script src="./wengu.tabs.js?v=my5r0mri"></script>
+<script src="./wengu.family.js?v=my5r0mri"></script>
+<script src="./wengu.kp.js?v=my5r0mri"></script>
+<script src="./wengu.study.js?v=my5r0mri"></script>
+<script src="./wengu.record.js?v=my5r0mri"></script>
+<script src="./wengu.calendar.js?v=my5r0mri"></script>
+<script src="./wengu.track.js?v=my5r0mri"></script>
+<script src="./wengu.sound.js?v=my5r0mri"></script>
+<script src="./wengu.form.js?v=my5r0mri"></script>
+<script src="./wengu.today.js?v=my5r0mri"></script>
+<script src="./wengu.homework.js?v=my5r0mri"></script>
+<script src="./wengu.school.js?v=my5r0mri"></script>
+<script src="./wengu.report.js?v=my5r0mri"></script>
+<script src="./wengu.app.js?v=my5r0mri"></script>
 </body>
 </html>

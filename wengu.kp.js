@@ -361,8 +361,8 @@ function isPoem(p) {
   return /《[^》]+》/.test(String(p.name || ''));
 }
 
-/* 课文：整篇或整段背，练法跟古诗不一样 —— 一个「背诵」记过没过，
-   一个「抽背」直接跳到上面那张卡，从这一篇里抽半句 */
+/* 课文：整篇或整段背，练法跟古诗不一样 —— 只有「背诵」一项，
+   默写/注释/翻译对整段课文没意义 */
 function isText(p) {
   return !!p && p.type === '课文';
 }
@@ -377,8 +377,6 @@ function kpDrillHtml(p, m) {
     return '<span class="kp-drill">' +
       '<button class="dr s' + s0 + '" type="button" data-drill="' + esc(p.id) + ':recite"' +
         ' aria-label="' + esc(T.drillRecite) + '" title="' + esc(T.drillRecite) + '">' + esc(T.drillRecite) + '</button>' +
-      '<button class="dr pick" type="button" data-rec="' + esc(p.id) + '"' +
-        ' title="' + esc(T.kpRecPickTip) + '">' + esc(T.kpRecPick) + '</button>' +
     '</span>';
   }
 
@@ -574,12 +572,6 @@ function initKp() {
 
   // 记一次通过 / 卡住：只改掌握度，不写学习记录
   const actsClick = function (e) {
-    const pick = e.target.closest('[data-rec]');
-    if (pick) {
-      if (isKid()) { toast(T.modeLocked); return; }
-      reciteSetText(pick.dataset.rec);
-      return;
-    }
     const dr = e.target.closest('[data-drill]');
     if (dr) {
       if (isKid()) { toast(T.modeLocked); return; }
