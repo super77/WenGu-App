@@ -551,6 +551,65 @@ function diffRows(rows, snap) {
       return familyId;
     }
 
+    /** 调数据库里的函数（create_family_invite / join_family / my_family_id 那几个） */
+    async function rpc(name, args) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const token = await ensureToken();
+      if (!token) throw new Error('cloud: 没登录');
+
+      const body = JSON.stringify(args || {});
+      const go = function (tk) {
+        return doFetch(base + '/rest/v1/rpc/' + name, {
+          method: 'POST',
+          headers: authHeaders(tk),
+          body: body,
+        });
+      };
+
+      let res = await go(token);
+      if (res.status === 401) {
+        const fresh = saveSession(
+          await authPost('refresh_token', { refresh_token: (session() || {}).refresh_token }),
+          session()
+        );
+        res = await go(fresh.access_token);
+      }
+
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errText(data, res.status));
+      return data;
+    }
+
+    /** 我在哪个家。没加入过就返回 null —— 界面要拿这个 null 去提示「先绑家庭」 */
+    async function myFamily(force) {
+      if (familyId && !force) return familyId;
+      if (!force) {
+        const cached = read(FAMILY_KEY, null);
+        if (cached) { familyId = cached; return familyId; }
+      }
+
+      const fid = await rpc('my_family_id', {});
+      familyId = fid || '';
+      write(FAMILY_KEY, familyId || null);
+      return familyId || null;
+    }
+
+    /** 摇一个邀请码，另一台设备输进去就绑进这个家 */
+    async function createInvite(hours) {
+      const code = await rpc('create_family_invite', { ttl_hours: hours || 24 });
+      return String(code || '');
+    }
+
+    /** 凭邀请码把当前账号绑进那个家，返回家庭 id */
+    async function joinFamily(code) {
+      const fid = await rpc('join_family', { p_code: String(code || '').trim() });
+      if (fid) {
+        familyId = fid;
+        write(FAMILY_KEY, fid);
+      }
+      return fid || '';
+    }
+
     function authHeaders(token) {
       const h = { apikey: apiKey, 'Content-Type': 'application/json' };
       if (token) h.Authorization = 'Bearer ' + token;
@@ -721,6 +780,10 @@ function diffRows(rows, snap) {
       signOut: signOut,
       ensureToken: ensureToken,
       ensureFamily: ensureFamily,
+      myFamily: myFamily,
+      createInvite: createInvite,
+      joinFamily: joinFamily,
+      rpc: rpc,
       upsert: upsert,
       softDelete: softDelete,
       pull: pull,
