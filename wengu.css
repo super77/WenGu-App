@@ -1458,6 +1458,14 @@
     font-weight: 600;
   }
 
+  /* 历史作业里的学科胶囊：跟记录页同色，尺寸压小一档，别把作业名挤没 */
+  .hist-hw-item .hw-cat {
+    min-height: 0;
+    margin-left: 7px;
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+
   /* 历史作业也带状态：跟记录页那颗标签一个规矩，点一下推一格 */
   .hist-hw-status {
     flex: 0 0 auto;

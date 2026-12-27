@@ -90,14 +90,32 @@ function syncChips() {
 /* 任务认科目：先按配置里的关键词匹配，一个都不中就落到「其他」 */
 function chipCatOf(name) {
   const s = String(name || '').toLowerCase();
+  // U6 / u8 这种单元编号是英语教辅的叫法，先认它，省得被「作文」抢去算语文
+  if (/(^|[^a-z])u\d/.test(s)) return 'eng';
   const cats = CFG.chipCats || [];
+  // 第一轮只认整词：命中率高，英语卷不会因为有个「语」被算成语文
   for (let i = 0; i < cats.length; i += 1) {
     const words = cats[i].words || [];
     for (let j = 0; j < words.length; j += 1) {
       if (s.indexOf(String(words[j]).toLowerCase()) >= 0) return cats[i].key;
     }
   }
+  // 第二轮才用兜底单字：改英卷 / 改数本 / 语卷 这类缩写靠它归位
+  for (let i = 0; i < cats.length; i += 1) {
+    const chars = cats[i].chars || [];
+    for (let j = 0; j < chars.length; j += 1) {
+      if (s.indexOf(String(chars[j]).toLowerCase()) >= 0) return cats[i].key;
+    }
+  }
   return 'other';
+}
+
+/* 一条作业最终算哪一科：家长挑过语文/数学/英语就听家长的；
+   停在「其他」的多半是当初没猜出来，按名字再猜一次，免得一堆老作业全挂在其他 */
+function resolveCat(cat, title) {
+  const c = CAT_KEYS.indexOf(cat) >= 0 ? cat : '';
+  if (c && c !== 'other') return c;
+  return chipCatOf(title) || 'other';
 }
 
 /* ===== 学习项目库：家长起过的任务名留下来，下次还是可选 =====
@@ -753,11 +771,13 @@ function initStudyForm() {
   });
 
   // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时；
-  // 点在状态标签上就只改状态，不搬
+  // 点在状态标签上就只改状态，点在学科上就只换学科，都不搬
   const studyForm = document.getElementById('studyForm');
   if (studyForm) studyForm.addEventListener('click', function (e) {
     const st = e.target.closest('[data-hist-status]');
     if (st) { cycleHistHw(Number(st.dataset.histStatus)); return; }
+    const cat = e.target.closest('[data-hist-cat]');
+    if (cat) { cycleHomeworkCat(Number(cat.dataset.histCat)); return; }
     const row = e.target.closest('[data-hist-hw]');
     if (row) promoteHomework(Number(row.dataset.histHw));
   });

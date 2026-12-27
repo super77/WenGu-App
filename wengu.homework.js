@@ -154,7 +154,7 @@ function renderHomework() {
 
   ul.innerHTML = items.map(function (h) {
     const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
-    const cat = h.cat || chipCatOf(h.title);
+    const cat = resolveCat(h.cat, h.title);
     const dk = dayKey(h.at);
     // 从历史里补上来的，标题后面用括号标出原来那天，免得和今天的同名作业混一起
     const fromTag = (h.fromDay && h.fromDay !== dk)
@@ -262,12 +262,16 @@ function renderHistHw() {
   box.innerHTML = items.map(function (h) {
       const d = new Date(h.at);
       const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
-      // 一项历史作业 = 状态 + 作业内容 + 那天的日期；状态那颗标签点一下推一格，和记录页一样
+      const cat = resolveCat(h.cat, h.title);
+      // 一项历史作业 = 状态 + 作业内容 + 学科 + 那天的日期；
+      // 状态和学科都能点，点状态推进进度，点学科换科目，都不算「拿到今天」
       return '<div class="hist-hw-item" role="button" tabindex="0" data-hist-hw="' + h.id + '">' +
         '<button class="hist-hw-status s-' + h.status + '" type="button" data-hist-status="' + h.id + '">' +
           esc(hwStatusText(h.status)) +
         '</button>' +
         '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
+        '<button class="hw-cat" type="button" data-hist-cat="' + h.id + '" data-cat="' + esc(cat) + '" ' +
+          'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
         '<span class="hist-hw-when">' +
           '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
           '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
@@ -319,7 +323,7 @@ function hwCatOf(title) {
   const hit = state.homework.filter(function (h) {
     return isTodayHomework(h) && String(h.title || '').trim() === t;
   })[0];
-  return hit && CAT_KEYS.indexOf(hit.cat) >= 0 ? hit.cat : '';
+  return hit ? resolveCat(hit.cat, hit.title) : '';
 }
 
 function cycleHomeworkCat(id) {
@@ -327,7 +331,7 @@ function cycleHomeworkCat(id) {
   const h = findHomework(id);
   if (!h) return;
 
-  const cur = CAT_KEYS.indexOf(h.cat || chipCatOf(h.title));
+  const cur = CAT_KEYS.indexOf(resolveCat(h.cat, h.title));
   h.cat = CAT_KEYS[(cur < 0 ? 0 : cur + 1) % CAT_KEYS.length];
   h.updated = Date.now();
   saveState();
