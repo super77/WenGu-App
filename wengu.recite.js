@@ -10,9 +10,8 @@ const RECITE_TEXTS = [
     id: 'dzrdsy',
     pointId: 'chn-3a-u7-t1',
     title: '《大自然的声音》',
-    sub: '三上 · 第21课',
+    sub: '三上 · 第21课 · 第2～3自然段',
     paras: [
-      ['大自然有许多美妙的声音。'],
       [
         '风，是大自然的音乐家。',
         '他会在森林里演奏他的手风琴。',
@@ -30,14 +29,6 @@ const RECITE_TEXTS = [
         '当小雨滴汇聚起来，他们便一起唱着歌：',
         '小溪淙淙，流向河流；河流潺潺，流向大海；大海哗哗，汹涌澎湃。',
         '从一首轻快的山中小曲，唱到波澜壮阔的海洋大合唱。'
-      ],
-      [
-        '动物是大自然的歌手。',
-        '走在公园里，听听树上叽叽喳喳的鸟叫；',
-        '坐在一棵树下，听听唧哩哩唧哩哩的虫鸣；',
-        '在水塘边散步，听听青蛙的歌唱。',
-        '你知道他们唱的是什么吗？',
-        '他们的歌声好像告诉我们：“我在歌唱，我很快乐！”'
       ]
     ]
   },
@@ -68,6 +59,51 @@ const RECITE_TEXTS = [
         '众皆弃去，光持石击瓮破之，水迸，儿得活。'
       ]
     ]
+  },
+  {
+    id: 'symst',
+    pointId: 'chn-3a-u2-t2',
+    title: '《铺满金色巴掌的水泥道》',
+    sub: '三上 · 第5课 · 全文（选背）',
+    paras: [
+      [
+        '一夜秋风，一夜秋雨。',
+        '我背着书包去上学时，天开始放晴了。',
+        '啊！多么明朗的天空。',
+        '可是，地面还是潮湿的，不时还能看见一个亮晶晶的水洼，映着一角小小的蓝天。',
+        '道路两旁的法国梧桐树，掉下了一片片金黄金黄的叶子。',
+        '这一片片闪着雨珠的叶子，一掉下来，便紧紧地粘在湿漉漉的水泥道上了。',
+        '我走在院墙外的水泥道上。',
+        '水泥道像铺上了一块彩色的地毯。',
+        '这是一块印着落叶图案的、闪闪发光的地毯，从脚下一直铺到很远很远的地方，一直到路的尽头……',
+        '每一片法国梧桐树的落叶，都像一个金色的小巴掌，熨帖地、平展地粘在水泥道上。',
+        '它们排列得并不规则，甚至有些凌乱，然而，这更增添了水泥道的美。',
+        '我一步一步小心地走着，一片一片仔细地数着。',
+        '我穿着一双棕红色的小雨靴。',
+        '你瞧，这多像两只棕红色的小鸟，在秋天金黄的叶丛间，愉快地蹦跳着，歌唱着……',
+        '要不是怕上课迟到，我会走得很慢很慢的。',
+        '一夜秋风，一夜秋雨。',
+        '当我背着书包去上学时，第一回觉得，门前的水泥道真美啊！'
+      ]
+    ]
+  },
+  {
+    id: 'jsdcd',
+    pointId: 'chn-3a-u5-t1',
+    title: '《金色的草地》',
+    sub: '三上 · 第16课 · 第3自然段（选背）',
+    paras: [
+      [
+        '有一天，我起得很早去钓鱼，发现草地并不是金色的，而是绿色的。',
+        '中午回家的时候，我看见草地是金色的。',
+        '傍晚的时候，草地又变绿了。',
+        '这是为什么呢？',
+        '我来到草地上，仔细观察，发现蒲公英的花瓣是合拢的。',
+        '原来，蒲公英的花就像我们的手掌，可以张开、合上。',
+        '花朵张开时，花瓣是金色的，草地也是金色的；',
+        '花朵合拢时，金色的花瓣被包住了，草地就变成绿色的了。'
+      ]
+    ]
   }
 ];
 
@@ -94,6 +130,39 @@ function reciteUnits(text) {
   return out;
 }
 
+const RECITE_STORE_V = 2;
+
+/* 老记录按「全文四段」存的下标，删掉第 1、4 段之后整体前移一句，
+   落在被删段里的（末尾那些）直接丢掉，否则进度会虚高 */
+function reciteMigrate(all) {
+  const v = Number(all._v) || 1;
+  if (v >= RECITE_STORE_V) return false;
+
+  const total = reciteUnits(RECITE_TEXTS[0]).length;
+  const fix = function (i) {
+    const n = Number(i) - 1;
+    return (n >= 0 && n < total) ? n : -1;
+  };
+
+  const one = all.dzrdsy;
+  if (one && typeof one === 'object') {
+    if (Array.isArray(one.ok)) {
+      one.ok = one.ok.map(fix).filter(function (n) { return n >= 0; });
+    }
+    if (one.bad && typeof one.bad === 'object') {
+      const nb = {};
+      Object.keys(one.bad).forEach(function (k) {
+        const n = fix(k);
+        if (n >= 0) nb[n] = one.bad[k];
+      });
+      one.bad = nb;
+    }
+  }
+
+  all._v = RECITE_STORE_V;
+  return true;
+}
+
 function reciteLoad() {
   if (recStore) return recStore;
   try {
@@ -101,6 +170,7 @@ function reciteLoad() {
     recStore = raw ? JSON.parse(raw) : {};
   } catch (e) { recStore = {}; }
   if (!recStore || typeof recStore !== 'object') recStore = {};
+  if (reciteMigrate(recStore)) reciteSave();
   return recStore;
 }
 
