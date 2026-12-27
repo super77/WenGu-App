@@ -51,12 +51,21 @@ function hwHistSave() {
   try { localStorage.setItem(HW_HIST_KEY, hwHistOn ? '1' : '0'); } catch (e) {}
 }
 
-function syncHwHistBtn() {
-  const btn = document.getElementById('studyHist');
+/* 历史作业现在是一行折叠头（跟「家长记录」一个样子）：标题 + 条数 + 箭头，
+   点整行展开/收起，不再占学习卡右上角那颗小胶囊 */
+function syncHwHistFold() {
+  const btn = document.getElementById('histHwFold');
   if (!btn) return;
-  btn.textContent = hwHistOn ? T.hwHistHide : T.hwHistShow;
   btn.dataset.on = hwHistOn ? '1' : '0';
-  btn.setAttribute('aria-pressed', hwHistOn ? 'true' : 'false');
+  btn.setAttribute('aria-expanded', hwHistOn ? 'true' : 'false');
+
+  const num = document.getElementById('histHwNum');
+  if (num) {
+    const n = histHomework().length;
+    num.textContent = n ? String(n) : '';
+    num.hidden = n === 0;
+  }
+
   const box = document.getElementById('histHw');
   if (box) box.hidden = !hwHistOn;
 }
@@ -250,8 +259,7 @@ function renderHistHw() {
     return;
   }
 
-  box.innerHTML = '<span class="hist-hw-head">' + esc(T.hwHistHead) + '</span>' +
-    items.map(function (h) {
+  box.innerHTML = items.map(function (h) {
       const d = new Date(h.at);
       const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
       // 一项历史作业 = 状态 + 作业内容 + 那天的日期；状态那颗标签点一下推一格，和记录页一样
@@ -592,8 +600,8 @@ function initHomework() {
 
   add.addEventListener('click', openHwForm);
 
-  // 作业上方的历史开关已经搬去学习卡头，这里只管今天的清单
-  syncHwHistBtn();
+  // 历史作业的折叠头在学习卡里，这里只管今天的清单
+  syncHwHistFold();
   document.getElementById('hwCancel').addEventListener('click', closeHwForm);
   form.addEventListener('submit', function (e) {
     e.preventDefault();

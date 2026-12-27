@@ -127,11 +127,15 @@ function buildStudyArea(a) {
           '<span class="name">' + a.label + '</span>' +
         '</span>' +
       '</button>' +
-      '<button class="study-hist" id="studyHist" type="button" aria-pressed="false"></button>' +
     '</div>' +
     '<button class="study-review" id="studyReview" type="button" hidden></button>' +
     '<div class="study-form" id="studyForm">' +
       '<div class="chip-groups" id="chips"></div>' +
+      '<button class="hist-hw-fold" id="histHwFold" type="button" aria-expanded="false">' +
+        '<span class="hist-hw-fold-title" data-s="text.hwHistTitle"></span>' +
+        '<span class="hist-hw-fold-num" id="histHwNum"></span>' +
+        '<span class="hist-hw-fold-arrow" aria-hidden="true">⌄</span>' +
+      '</button>' +
       '<div class="hist-hw" id="histHw" hidden></div>' +
       '<div class="chips chips-line" id="ocrChips"></div>' +
       '<div class="est-row">' +

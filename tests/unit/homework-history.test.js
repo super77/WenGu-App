@@ -118,17 +118,23 @@ test('histHomework：只收不是今天、还没做完的，按日期倒序', as
   );
 });
 
-test('renderHistHw：开关关着不渲染，点开卡头才排清单并带日期圆点', async (t) => {
+test('renderHistHw：折叠头关着不渲染，点开才排清单并带日期圆点', async (t) => {
   const { page } = await openSeeded(false);
   t.after(() => page.close());
 
   const box = page.document.getElementById('histHw');
-  assert.strictEqual(box.hidden, true, '默认只看今天，容器藏着');
+  assert.strictEqual(box.hidden, true, '默认收起，容器藏着');
   assert.strictEqual(box.innerHTML, '', '关着也不留残影');
 
-  page.document.getElementById('studyHist').click();
+  const fold = page.document.getElementById('histHwFold');
+  assert.ok(fold, '学习卡里有一行「历史作业」折叠头');
+  assert.strictEqual(fold.getAttribute('aria-expanded'), 'false', '收起时箭头朝下');
+  assert.strictEqual(fold.querySelector('.hist-hw-fold-num').textContent, '2', '头上一开始就写着有几条');
 
-  assert.strictEqual(box.hidden, false, '点一下卡头就摊开');
+  fold.click();
+
+  assert.strictEqual(box.hidden, false, '点一下折叠头就摊开');
+  assert.strictEqual(fold.getAttribute('aria-expanded'), 'true', '展开时状态跟着变');
   const rows = Array.from(box.querySelectorAll('.hist-hw-item'));
   assert.deepStrictEqual(Array.from(rows, (el) => el.dataset.histHw), ['2', '3']);
 

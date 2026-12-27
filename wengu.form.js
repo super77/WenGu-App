@@ -140,7 +140,7 @@ function renderChips() {
   const box = document.getElementById('chips');
   if (!box) return;
 
-  syncHwHistBtn();                       // 卡头上的历史开关跟着状态走
+  syncHwHistFold();                      // 历史作业那行折叠头跟着状态走
 
   const done = submittedNames();
   const doneHw = {};
@@ -744,12 +744,12 @@ function initStudyForm() {
 
   renderChips();
 
-  // 学习卡头上的「看历史作业」：开着才把没做完的老作业翻出来
-  const histBtn = document.getElementById('studyHist');
+  // 历史作业那行折叠头（跟家长记录一个样子）：点一下展开没做完的老作业
+  const histBtn = document.getElementById('histHwFold');
   if (histBtn) histBtn.addEventListener('click', function () {
     hwHistOn = !hwHistOn;
     hwHistSave();
-    renderChips();                       // 按钮状态和清单一起刷
+    renderChips();                       // 箭头、条数和清单一起刷
   });
 
   // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时；

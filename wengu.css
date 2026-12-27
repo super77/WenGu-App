@@ -1371,44 +1371,60 @@
     border-top: 1px solid var(--line);
   }
 
-  /* 学习卡头上的「看历史作业」小胶囊：默认只看今天，点一下翻出没做完的老作业 */
-  .study-hist {
-    flex: 0 0 auto;
-    padding: 5px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent-ink);
-    background: var(--accent-tint);
+  /* 历史作业那行折叠头：跟「家长记录」一个样子 —— 标题 + 条数 + 箭头，点整行展开 */
+  .hist-hw-fold {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 4px 0;
+    background: none;
     border: none;
-    border-radius: 999px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--sub);
     cursor: pointer;
-    white-space: nowrap;
+    text-align: left;
   }
 
-  .study-hist[data-on="1"] {
-    color: #fff;
-    background: var(--accent);
+  .hist-hw-fold-title { font-weight: 600; }
+
+  .hist-hw-fold-num {
+    padding: 0 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border-radius: 999px;
   }
+
+  .hist-hw-fold-arrow {
+    margin-left: auto;
+    font-size: 13px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+  }
+
+  .hist-hw-fold[data-on="1"] .hist-hw-fold-arrow { transform: rotate(180deg); }
 
   /* 学习卡里的历史作业清单：名字占左边，右边一个圆点 + 那天的日期 */
   .hist-hw {
     display: flex;
     flex-direction: column;
-    margin-top: 10px;
+    margin-top: 8px;
     padding: 10px 10px 4px;
     background: var(--bg);
     border-radius: 14px;
   }
 
-  .hist-hw-head,
-  .hist-hw-empty {
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--sub);
-  }
+  .hist-hw[hidden] { display: none; }
 
   .hist-hw-empty {
+    font-size: 11.5px;
     font-weight: 600;
+    color: var(--sub);
     padding-bottom: 6px;
   }
 
