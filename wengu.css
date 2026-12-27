@@ -3490,17 +3490,16 @@
 
   .parent-body[hidden] { display: none; }
 
-  /* 三列，但列宽跟着文字走：一行四个字，按钮就那么大，别拉成一整格 */
+  /* 一行排开，放不下才换行：桌面和平板上六个好习惯正好一行 */
   .habit-grid {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: start;
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
 
   /* 两组的小标题：好习惯薄荷绿，要改的淡紫灰 */
   .habit-head {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
     margin-top: 2px;
     font-size: 11px;
     line-height: 1.3;
