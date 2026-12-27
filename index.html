@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my5d0r3l">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5d0r3l">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my5d0r3l">
-<link rel="preload" as="script" href="./wengu.data.js?v=my5d0r3l">
-<link rel="stylesheet" href="./wengu.css?v=my5d0r3l">
+<link rel="preload" as="script" href="./wengu.config.js?v=my5d8bio">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5d8bio">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my5d8bio">
+<link rel="preload" as="script" href="./wengu.data.js?v=my5d8bio">
+<link rel="stylesheet" href="./wengu.css?v=my5d8bio">
 </head>
 <body>
 
@@ -153,7 +153,25 @@
       <ul class="rec-list" id="recList"></ul>
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
 
-      <!-- ===== 在校：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
+      <!-- ===== 今天的作业：回来先看这个，所以摆在最前 ===== -->
+      <div class="sec-head">
+        <span class="sec-title" data-s="text.todayHomework"></span>
+        <button class="sec-add" id="hwAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
+      </div>
+      <span class="hw-missing" id="hwMissing" hidden></span>
+      <ul class="hw-list" id="hwList"></ul>
+
+      <form class="note-form" id="hwForm" hidden>
+        <span class="note-form-tip" id="hwFormTip"></span>
+        <textarea class="note-input hw-input" id="hwTitle" rows="3" maxlength="600" data-s-attr="placeholder" data-s="text.hwTitlePh"></textarea>
+        <input class="note-input" id="hwSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.hwSubjectPh">
+        <div class="form-actions">
+          <button class="btn-skip" id="hwCancel" type="button" data-s="text.noteCancel"></button>
+          <button class="btn-ok" id="hwSave" type="submit" data-s="text.noteSave"></button>
+        </div>
+      </form>
+
+      <!-- ===== 在校：上课 / 自习课 / 午休 / 课后辅导 + 考试、试卷、错题 ===== -->
       <div class="records-head">
         <div class="records-title-box">
           <span class="records-title" data-s="text.schoolTitle"></span>
@@ -187,23 +205,6 @@
         <div class="form-actions">
           <button class="btn-skip" id="slotCancel" type="button" data-s="text.noteCancel"></button>
           <button class="btn-ok" id="slotSave" type="submit" data-s="text.noteSave"></button>
-        </div>
-      </form>
-
-      <div class="sec-head">
-        <span class="sec-title" data-s="text.todayHomework"></span>
-        <button class="sec-add" id="hwAdd" type="button" data-s-attr="aria-label" data-s="text.noteAdd">＋</button>
-      </div>
-      <span class="hw-missing" id="hwMissing" hidden></span>
-      <ul class="hw-list" id="hwList"></ul>
-
-      <form class="note-form" id="hwForm" hidden>
-        <span class="note-form-tip" id="hwFormTip"></span>
-        <textarea class="note-input hw-input" id="hwTitle" rows="3" maxlength="600" data-s-attr="placeholder" data-s="text.hwTitlePh"></textarea>
-        <input class="note-input" id="hwSubject" type="text" maxlength="12" data-s-attr="placeholder" data-s="text.hwSubjectPh">
-        <div class="form-actions">
-          <button class="btn-skip" id="hwCancel" type="button" data-s="text.noteCancel"></button>
-          <button class="btn-ok" id="hwSave" type="submit" data-s="text.noteSave"></button>
         </div>
       </form>
 
@@ -702,26 +703,26 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my5d0r3l"></script>
-<script src="./wengu.knowledge.js?v=my5d0r3l"></script>
-<script src="./wengu.cloud.js?v=my5d0r3l"></script>
+<script src="./wengu.config.js?v=my5d8bio"></script>
+<script src="./wengu.knowledge.js?v=my5d8bio"></script>
+<script src="./wengu.cloud.js?v=my5d8bio"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my5d0r3l"></script>
-<script src="./wengu.sync.js?v=my5d0r3l"></script>
-<script src="./wengu.ui.js?v=my5d0r3l"></script>
-<script src="./wengu.weather.js?v=my5d0r3l"></script>
-<script src="./wengu.tabs.js?v=my5d0r3l"></script>
-<script src="./wengu.kp.js?v=my5d0r3l"></script>
-<script src="./wengu.study.js?v=my5d0r3l"></script>
-<script src="./wengu.record.js?v=my5d0r3l"></script>
-<script src="./wengu.calendar.js?v=my5d0r3l"></script>
-<script src="./wengu.track.js?v=my5d0r3l"></script>
-<script src="./wengu.sound.js?v=my5d0r3l"></script>
-<script src="./wengu.form.js?v=my5d0r3l"></script>
-<script src="./wengu.today.js?v=my5d0r3l"></script>
-<script src="./wengu.homework.js?v=my5d0r3l"></script>
-<script src="./wengu.school.js?v=my5d0r3l"></script>
-<script src="./wengu.report.js?v=my5d0r3l"></script>
-<script src="./wengu.app.js?v=my5d0r3l"></script>
+<script src="./wengu.data.js?v=my5d8bio"></script>
+<script src="./wengu.sync.js?v=my5d8bio"></script>
+<script src="./wengu.ui.js?v=my5d8bio"></script>
+<script src="./wengu.weather.js?v=my5d8bio"></script>
+<script src="./wengu.tabs.js?v=my5d8bio"></script>
+<script src="./wengu.kp.js?v=my5d8bio"></script>
+<script src="./wengu.study.js?v=my5d8bio"></script>
+<script src="./wengu.record.js?v=my5d8bio"></script>
+<script src="./wengu.calendar.js?v=my5d8bio"></script>
+<script src="./wengu.track.js?v=my5d8bio"></script>
+<script src="./wengu.sound.js?v=my5d8bio"></script>
+<script src="./wengu.form.js?v=my5d8bio"></script>
+<script src="./wengu.today.js?v=my5d8bio"></script>
+<script src="./wengu.homework.js?v=my5d8bio"></script>
+<script src="./wengu.school.js?v=my5d8bio"></script>
+<script src="./wengu.report.js?v=my5d8bio"></script>
+<script src="./wengu.app.js?v=my5d8bio"></script>
 </body>
 </html>
