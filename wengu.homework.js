@@ -243,15 +243,37 @@ function renderHistHw() {
     items.map(function (h) {
       const d = new Date(h.at);
       const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
-      // 一项历史作业 = 作业内容 + 那天的日期，点就是分隔，别拆成两个能认错的词
-      return '<button class="hist-hw-item" type="button" data-hist-hw="' + h.id + '">' +
+      // 一项历史作业 = 状态 + 作业内容 + 那天的日期；状态那颗标签点一下推一格，和记录页一样
+      return '<div class="hist-hw-item" role="button" tabindex="0" data-hist-hw="' + h.id + '">' +
+        '<button class="hist-hw-status s-' + h.status + '" type="button" data-hist-status="' + h.id + '">' +
+          esc(hwStatusText(h.status)) +
+        '</button>' +
         '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
         '<span class="hist-hw-when">' +
           '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
           '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
         '</span>' +
-      '</button>';
+      '</div>';
     }).join('');
+}
+
+/* 历史清单里的状态标签：和记录页那颗一样点一下推一格（未开始→在做→已完成），
+   做到已完成就从历史里消失 —— 历史本来就只列没做完的 */
+function cycleHistHw(id) {
+  const h = findHomework(id);
+  if (!h) return;
+  const i = HW_STATUS.indexOf(h.status);
+  h.status = HW_STATUS[(i + 1) % HW_STATUS.length];
+  h.updated = Date.now();
+  saveState();
+  renderChips();                     // 历史清单跟着刷
+  renderHomework();
+  if (h.status === 'done') {
+    toast(T.hwDoneToast);
+    kpHwRecite(h.title);             // 背诵类作业做完，顺手把今天的抽背打开
+  } else {
+    toast(hwStatusText(h.status));
+  }
 }
 
 function findHomework(id) {
@@ -391,17 +413,11 @@ function openHwSheet(id) {
   const sheet = document.getElementById('hwSheet');
   if (!h || !sheet) return;
   hwSheetId = id;
-  // 已经完成的就不再给「标记完成」，免得点了没反应
-  const doneBtn = sheet.querySelector('[data-hw-act="done"]');
-  if (doneBtn) doneBtn.hidden = h.status === 'done';
-  // 停在「在做」的那条才给「改回未开始」，其余状态给了也是白点
-  const todoBtn = sheet.querySelector('[data-hw-act="todo"]');
-  if (todoBtn) todoBtn.hidden = h.status !== 'doing';
   sheet.hidden = false;
 }
 
 /* 长按 480ms 触发：手指移动超过 10px 就当滑动，取消。
-   今天清单长按直接进编辑，历史清单弹操作条（那条要改状态只能走这里） */
+   今天清单长按直接进编辑；历史清单那条的表单在记录页，先弹一层问一句 */
 function hwBindPress(box, sel, idOf, fire) {
   if (!box) return;
 
@@ -435,36 +451,14 @@ function hwBindPress(box, sel, idOf, fire) {
   box.addEventListener('pointerleave', endPress);
 }
 
-/* 直接改成已完成 —— 不走「未开始→在做→已完成」那一圈 */
-function markHwDone(id) {
-  const h = findHomework(id);
-  if (!h || h.status === 'done') return;
-  h.status = 'done';
-  h.updated = Date.now();
-  saveState();
-  renderToday();
-  renderChips();                     // 历史清单里这一项跟着消失
-  toast(T.hwDoneToast);
-  kpHwRecite(h.title);
-}
-
-/* 标回「未开始」：老作业挂在「在做」又不想接着做时，不用先搬成今天的再点两下 */
-function markHwTodo(id) {
-  const h = findHomework(id);
-  if (!h || h.status === 'todo') return;
-  h.status = 'todo';
-  h.updated = Date.now();
-  saveState();
-  renderToday();
-  renderChips();
-  toast(T.hwTodoToast);
-}
-
-/* 拿这一条的标题和科目填进表单，保存时改它而不是新增 */
+/* 拿这一条的标题和科目填进表单，保存时改它而不是新增。
+   历史作业的表单在记录页，先把人带过去，别让人对着首页干等 */
 function editHomework(id) {
   const h = findHomework(id);
   const form = document.getElementById('hwForm');
   if (!h || !form) return;
+
+  if (typeof setTab === 'function') setTab('records');   // 表单在记录页，先把人带过去
 
   hwEditId = id;
   hwMarkEditing(id);                  // 被改的那一行亮着，滚下去也认得出
@@ -606,8 +600,6 @@ function initHomework() {
       const kind = act ? act.getAttribute('data-hw-act') : '';   // 点遮罩就是关掉
       closeHwSheet();
       if (kind === 'edit') editHomework(id);
-      else if (kind === 'done') markHwDone(id);
-      else if (kind === 'todo') markHwTodo(id);
     });
   }
 

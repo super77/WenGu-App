@@ -749,9 +749,12 @@ function initStudyForm() {
     renderChips();                       // 按钮状态和清单一起刷
   });
 
-  // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时
+  // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时；
+  // 点在状态标签上就只改状态，不搬
   const studyForm = document.getElementById('studyForm');
   if (studyForm) studyForm.addEventListener('click', function (e) {
+    const st = e.target.closest('[data-hist-status]');
+    if (st) { cycleHistHw(Number(st.dataset.histStatus)); return; }
     const row = e.target.closest('[data-hist-hw]');
     if (row) promoteHomework(Number(row.dataset.histHw));
   });

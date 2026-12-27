@@ -1436,6 +1436,27 @@
     font-weight: 600;
   }
 
+  /* 历史作业也带状态：跟记录页那颗标签一个规矩，点一下推一格 */
+  .hist-hw-status {
+    flex: 0 0 auto;
+    margin-right: 7px;
+    padding: 3px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--sub);
+    background: #f4f1fb;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hist-hw-status.s-doing { color: #b26a00; background: #fff1dc; }
+  .hist-hw-status.s-done { color: #1b7f4d; background: #dff5e7; }
+  .hist-hw-status:active { transform: scale(0.94); }
+
   .hist-hw-when {
     flex: 0 0 auto;
     display: flex;
