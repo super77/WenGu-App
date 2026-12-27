@@ -3280,8 +3280,7 @@
   .study-form .est-label { color: rgba(43, 35, 80, 0.6); }
 
   .study-form .form-hint,
-  .study-form .parent-head,
-  .study-form .cut-unit { color: rgba(43, 35, 80, 0.72); }
+  .study-form .parent-head { color: rgba(43, 35, 80, 0.72); }
 
   .study-form .parent-lock { color: rgba(43, 35, 80, 0.4); }
 
@@ -3500,46 +3499,6 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-
-  .cut-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 10px;
-  }
-
-  .cut-input {
-    flex: 0 0 96px;
-    padding: 8px 10px;
-    font-size: 12px;
-    font-family: inherit;
-    color: var(--ink);
-    background: #f6f1fd;
-    border: 1.5px solid transparent;
-    border-radius: 10px;
-    outline: none;
-  }
-
-  .cut-input:focus { border-color: var(--accent2); background: #ffffff; }
-
-  .cut-input.cut-memo { flex: 1 1 auto; min-width: 0; }
-
-  .cut-unit { font-size: 11px; color: var(--sub); white-space: nowrap; }
-
-  .cut-btn {
-    flex: 0 0 auto;
-    padding: 8px 14px;
-    font-size: 12px;
-    font-weight: 600;
-    font-family: inherit;
-    color: #ffffff;
-    background: linear-gradient(135deg, var(--accent2, #7b5cff), var(--accent, #ff4d8d));
-    border: none;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-
-  .cut-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   .form-actions button {
     flex: 1;

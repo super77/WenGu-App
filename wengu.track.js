@@ -387,8 +387,6 @@ function buildHabits() {
     box.classList.toggle('open', open);
     this.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
-
-  document.getElementById('cutBtn').addEventListener('click', doCut);
 }
 
 /* 点一下 +1，长按 -1 */
@@ -447,55 +445,6 @@ function renderHabits() {
     btn.disabled = !usable;
   });
 
-  const cutBtn = document.getElementById('cutBtn');
-  if (cutBtn) cutBtn.disabled = !usable;
-
   const lock = document.getElementById('parentLock');
   if (lock) lock.textContent = usable ? '' : T.parentLocked;
-}
-
-/* 向前截一段，拆成玩耍；前段封存，接着重新计时 */
-async function doCut() {
-  const f = state.focus;
-  if (!f || f.phase !== 'work') return;
-
-  const minEl = document.getElementById('cutMin');
-  const memoEl = document.getElementById('cutMemo');
-  const mins = Number(minEl.value);
-
-  if (!mins || mins <= 0) {
-    toast(T.cutNeedMin);
-    return;
-  }
-
-  const now = Date.now();
-  const studied = now - f.start;
-  let cutMs = Math.round(mins * 60000);
-
-  if (cutMs >= studied) {
-    const all = await ask(tpl(T.cutTooLong, { dur: fmtDur(Math.round(studied / 1000)) }),
-                          T.cutTooLongTip, T.cutAll, T.cutCancel);
-    if (!all) return;
-    cutMs = studied;
-  }
-
-  const cutStart = now - cutMs;
-  const memo = memoEl.value.trim().slice(0, CFG.ocr.nameMax);
-
-  // 前面真正学到的部分留下来；整段都截走就不用留了
-  if (cutStart > f.start) {
-    pushRecord('study', f.start, cutStart, f.name, { sess: f.sess, habits: f.habits, est: f.est });
-  }
-  pushRecord('play', cutStart, now, memo, { cut: true });
-
-  state.focus = {
-    phase: 'work', start: now, name: f.name, sess: f.sess,
-    habits: {}, est: f.est, estHit: false
-  };
-  saveState();
-
-  minEl.value = '';
-  memoEl.value = '';
-  renderAll();
-  toast(tpl(T.toastCut, { dur: fmtDur(Math.round(cutMs / 1000)) }));
 }

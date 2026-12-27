@@ -160,12 +160,6 @@ function buildStudyArea(a) {
           '</div>' +
           '<span class="study-hint" id="nameHint"></span>' +
           '<div class="habit-grid" id="habitGrid"></div>' +
-          '<div class="cut-row">' +
-            '<input class="cut-input" id="cutMin" type="number" min="1" max="600" step="1" inputmode="numeric" data-s-attr="placeholder" data-s="text.cutMinPh">' +
-            '<span class="cut-unit" data-s="text.cutUnit"></span>' +
-            '<input class="cut-input cut-memo" id="cutMemo" type="text" maxlength="20" data-s-attr="placeholder" data-s="text.cutMemo">' +
-            '<button class="cut-btn" id="cutBtn" type="button" data-s="text.cutBtn"></button>' +
-          '</div>' +
           '<div class="sound-row">' +
             '<button class="sound-btn" id="soundBtn" type="button" data-on="1"></button>' +
             '<span class="sound-tip" data-s="text.eyeEveryTip"></span>' +
