@@ -1,0 +1,441 @@
+/* 温故 WenGu · 作业
+ * 扣分表、今日作业清单、历史作业、回顾作业。
+ * 由 tools/split-app.js 从 wengu.app.js 按业务域拆出，请勿在两处同时改。
+ * 与其它文件共享全局作用域（普通 <script>，不是 ES module），加载顺序见 index.html 末尾。
+ */
+/* ---------- 作业：今天的清单，状态一路往右推 ---------- */
+/* 周五留的作业，周末还得做：周六周日把它也算进「当天的作业」，照常打勾、改分类、删掉 */
+function hwTodayKeys(now) {
+  const d = now ? new Date(now) : new Date();
+  const keys = [dayKey(d.getTime())];
+  const wd = d.getDay();
+  if (wd === 0 || wd === 6) {
+    const back = wd === 0 ? 2 : 1;          // 周日退两天、周六退一天，都落到周五
+    const fri = new Date(d.getTime());
+    fri.setDate(d.getDate() - back);
+    keys.push(dayKey(fri.getTime()));
+  }
+  return keys;
+}
+
+function todayHomework() {
+  const keys = hwTodayKeys();
+  return state.homework.filter(function (h) {
+    return keys.indexOf(dayKey(h.at)) >= 0;
+  }).sort(function (a, b) { return a.at - b.at; });
+}
+
+/* 历史作业开关就挂在学习卡头上：开着才把没做完的老作业翻出来 */
+const HW_HIST_KEY = 'wengu_hw_hist_v1';
+let hwHistOn = false;
+try { hwHistOn = localStorage.getItem(HW_HIST_KEY) === '1'; } catch (e) {}
+
+function hwHistSave() {
+  try { localStorage.setItem(HW_HIST_KEY, hwHistOn ? '1' : '0'); } catch (e) {}
+}
+
+function syncHwHistBtn() {
+  const btn = document.getElementById('studyHist');
+  if (!btn) return;
+  btn.textContent = hwHistOn ? T.hwHistHide : T.hwHistShow;
+  btn.dataset.on = hwHistOn ? '1' : '0';
+  btn.setAttribute('aria-pressed', hwHistOn ? 'true' : 'false');
+  const box = document.getElementById('histHw');
+  if (box) box.hidden = !hwHistOn;
+}
+
+const HW_WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/* 点历史作业 = 把它当今天的作业：日期改成现在，立刻进「今天的作业」，状态还是没开始。
+   原来那天记在 fromDay 上，今日清单里仍能看出这是补的哪天的 */
+function promoteHomework(id) {
+  const h = findHomework(id);
+  if (!h) return;
+
+  const now = Date.now();
+  h.fromDay = dayKey(h.at);
+  h.at = now;
+  h.updated = now;
+  saveState();
+  renderHomework();
+  renderChips();                     // 清单里这一项消失，名字进今日候选
+  toast(T.hwHistMoved);
+}
+
+function hwDayLabel(ts) {
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + HW_WD[d.getDay()];
+}
+
+/* 历史作业是「内容 + 日期」合起来的一项，日期只用数字，省得一行放不下 */
+function hwShortDay(ts) {
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+/* dayKey('2026-11-21') 也照上面的格式写回 11/21：补上来的作业要认得出是哪天的 */
+function shortDayKey(dk) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dk || ''));
+  return m ? (Number(m[2]) + '/' + Number(m[3])) : '';
+}
+
+function hwStatusText(status) {
+  if (status === 'doing') return T.hwStatusDoing;
+  if (status === 'done') return T.hwStatusDone;
+  return T.hwStatusTodo;
+}
+
+function renderHomework() {
+  const ul = document.getElementById('hwList');
+  const tip = document.getElementById('hwMissing');
+  if (!ul) return;
+
+  const todayKeys = hwTodayKeys();
+  const items = todayHomework();
+  const missing = items.filter(function (h) { return h.missing && h.status !== 'done'; });
+
+  if (tip) {
+    tip.hidden = missing.length === 0;
+    tip.textContent = tpl(T.hwMissingLine, { n: missing.length });
+  }
+
+  if (!items.length) {
+    ul.innerHTML = '<li class="note-empty">' + esc(T.hwEmpty) + '</li>';
+    return;
+  }
+
+  ul.innerHTML = items.map(function (h) {
+    const sub = h.subject ? '<span class="hw-sub">' + esc(h.subject) + '</span>' : '';
+    const cat = h.cat || chipCatOf(h.title);
+    const dk = dayKey(h.at);
+    // 从历史里补上来的，标题后面用括号标出原来那天，免得和今天的同名作业混一起
+    const fromTag = (h.fromDay && h.fromDay !== dk)
+      ? '<span class="hw-from">（' + esc(shortDayKey(h.fromDay)) + '）</span>' : '';
+    // 周末带出来的周五作业单独标一下，免得以为记到今天了
+    const friTag = (todayKeys.indexOf(dk) >= 0 && dk !== dayKey(Date.now()))
+      ? '<span class="hw-flag">' + esc(T.hwFriTag) + '</span>' : '';
+
+    return '<li class="hw s-' + h.status + '" data-hw="' + h.id + '">' +
+      '<button class="hw-status s-' + h.status + '" type="button" data-hw-status="' + h.id + '">' +
+        esc(hwStatusText(h.status)) +
+      '</button>' +
+      '<span class="hw-main">' +
+        '<span class="hw-title">' + esc(h.title) + fromTag + '</span>' +
+        sub +
+      '</span>' +
+      friTag +
+      '<button class="hw-cat" type="button" data-hw-cat="' + h.id + '" data-cat="' + cat + '" ' +
+        'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
+      '<button class="hw-miss' + (h.missing ? ' on' : '') + '" type="button" data-hw-miss="' + h.id + '" ' +
+        'aria-label="' + esc(h.missing ? T.hwNeedOff : T.hwNeedOn) + '">' + esc(T.hwNeed) + '</button>' +
+      '<button class="hw-del" type="button" data-hw-del="' + h.id + '" aria-label="' + esc(T.hwDel) + '">×</button>' +
+    '</li>';
+  }).join('');
+}
+
+/* 某天算不算上学日：跟学习日历同一套判据 —— 周末、法定假日、手动放假不算，
+   串休和手动补课算。日历配置没覆盖到的学年（比如还没填的那一年）退回周一到周五，
+   免得配置缺一段就把回顾作业整个掐掉。 */
+function isSchoolDay(k) {
+  const y = Number(String(k).slice(0, 4));
+  const m = Number(String(k).slice(5, 7)) || 1;
+  const ay = m >= 9 ? y : y - 1;                 // 学年按秋季开学那年算
+  const days = schoolDaysOf(ay, calSettings());
+  if (!days.length) {
+    const wd = parseDayKey(k).getDay();
+    return wd >= 1 && wd <= 5;
+  }
+  return days.indexOf(k) >= 0;
+}
+
+/* 默认作业「回顾」：一天只加一次，家长自己删了当天也不再补；周末和假期不加 */
+const HW_REVIEW_KEY = 'wengu_review_day_v1';
+let hwReviewDay = '';
+
+function ensureReviewHomework(now) {
+  const ts = now || Date.now();
+  const k = dayKey(ts);
+  if (k === hwReviewDay) return false;
+  hwReviewDay = k;
+  if (!isSchoolDay(k)) return false;
+
+  // 别的设备可能已经加过：今天已经有「回顾」就不再添第二条
+  const has = state.homework.some(function (h) {
+    return h.auto === 'review' && dayKey(h.at) === k;
+  });
+  let marked = '';
+  try { marked = localStorage.getItem(HW_REVIEW_KEY) || ''; } catch (e) {}
+  if (has || marked === k) {
+    try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
+    return false;
+  }
+
+  state.homework.push({
+    id: ts,
+    title: T.hwReview,
+    subject: '',
+    status: 'todo',
+    missing: false,
+    cat: '',
+    at: ts,
+    updated: ts,
+    auto: 'review'
+  });
+  try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
+  return true;
+}
+
+/* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */
+function histHomework() {
+  const keys = hwTodayKeys();
+  return state.homework.filter(function (h) {
+    return h.status !== 'done' && keys.indexOf(dayKey(h.at)) < 0;
+  }).sort(function (a, b) { return b.at - a.at; });
+}
+
+/* 学习卡里的历史清单：一行一项，名字 + 一个日期小圆点，点一下就当今天的作业 */
+function renderHistHw() {
+  const box = document.getElementById('histHw');
+  if (!box) return;
+
+  box.hidden = !hwHistOn;
+  if (!hwHistOn) { box.innerHTML = ''; return; }
+
+  const items = histHomework();
+  if (!items.length) {
+    box.innerHTML = '<span class="hist-hw-empty">' + esc(T.hwHistEmpty) + '</span>';
+    return;
+  }
+
+  box.innerHTML = '<span class="hist-hw-head">' + esc(T.hwHistHead) + '</span>' +
+    items.map(function (h) {
+      const d = new Date(h.at);
+      const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
+      // 一项历史作业 = 作业内容 + 那天的日期，点就是分隔，别拆成两个能认错的词
+      return '<button class="hist-hw-item" type="button" data-hist-hw="' + h.id + '">' +
+        '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
+        '<span class="hist-hw-when">' +
+          '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
+          '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+}
+
+function findHomework(id) {
+  return state.homework.filter(function (h) { return h.id === id; })[0] || null;
+}
+
+/* 科目分类：显示名 + 手动改（点一下轮换语文→数学→英语→其他） */
+function catLabel(key) {
+  const hit = (CFG.chipCats || []).filter(function (c) { return c.key === key; })[0];
+  return hit ? hit.label : '';
+}
+
+/* 这项作业今天手动设过分类就用它，没设过交给关键词去猜 */
+function hwCatOf(title) {
+  const t = String(title || '').trim();
+  if (!t) return '';
+  const k = todayKey();
+  const hit = state.homework.filter(function (h) {
+    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+  })[0];
+  return hit && CAT_KEYS.indexOf(hit.cat) >= 0 ? hit.cat : '';
+}
+
+function cycleHomeworkCat(id) {
+  if (isKid()) { toast(T.modeLocked); return; }
+  const h = findHomework(id);
+  if (!h) return;
+
+  const cur = CAT_KEYS.indexOf(h.cat || chipCatOf(h.title));
+  h.cat = CAT_KEYS[(cur < 0 ? 0 : cur + 1) % CAT_KEYS.length];
+  h.updated = Date.now();
+  saveState();
+  renderHomework();
+  renderChips();                     // 首页任务分组跟着换
+  toast(catLabel(h.cat));
+}
+
+/* 学习区里新写的任务（打字/语音/拍照/截取都可能出现）：没记过就补一条今日作业，返回新条目 */
+function ensureHomework(title) {
+  const t = String(title || '').trim();
+  if (!t) return null;
+
+  const k = todayKey();
+  const hit = state.homework.filter(function (h) {
+    return dayKey(h.at) === k && String(h.title || '').trim() === t;
+  })[0];
+  if (hit) {                          // 已经有了，不重复记；项目库只刷一下最近使用
+    rememberItem(t, hit.cat);
+    return null;
+  }
+
+  const now = Date.now();
+  let id = now;
+  while (findHomework(id)) id += 1;   // 同一毫秒连着记两条也别撞 id
+
+  state.homework.push({
+    id: id,
+    title: t.slice(0, 40),
+    subject: '',
+    cat: chipCatOf(t),                // 按关键词先归到语文/数学/英语/其他
+    status: 'todo',
+    missing: false,
+    at: now,
+    updated: now
+  });
+
+  rememberItem(t, chipCatOf(t));      // 起过的名字进项目库，明天还能直接点
+  return t;
+}
+
+/* 作业状态跟着居家学习走：开始学它 = 在做，这一轮学完 = 已完成 */
+function setHwStatus(title, status) {
+  const t = String(title || '').trim();
+  if (!t) return false;
+
+  const k = todayKey();
+  let hit = null;
+  state.homework.forEach(function (h) {
+    if (hit) return;
+    if (dayKey(h.at) === k && String(h.title || '').trim() === t) hit = h;
+  });
+  if (!hit || hit.status === status) return false;
+
+  hit.status = status;
+  hit.updated = Date.now();
+  return true;
+}
+
+/* 未开始 → 在做 → 已完成 → 未开始，点一下推一格 */
+function cycleHomework(id) {
+  const h = findHomework(id);
+  if (!h) return;
+  const i = HW_STATUS.indexOf(h.status);
+  h.status = HW_STATUS[(i + 1) % HW_STATUS.length];
+  h.updated = Date.now();
+  saveState();
+  renderToday();
+  if (h.status === 'done') {
+    toast(T.hwDoneToast);
+    kpHwRecite(h.title);   // 背诵类作业做完，顺手把今天的抽背打开
+  }
+}
+
+function toggleHomeworkMissing(id) {
+  const h = findHomework(id);
+  if (!h) return;
+  h.missing = !h.missing;
+  h.updated = Date.now();
+  saveState();
+  renderHomework();
+  toast(h.missing ? T.hwMissingToast : T.hwReadyToast);
+}
+
+function deleteHomework(id) {
+  if (isKid()) { toast(T.modeLocked); return; }
+  state.homework = state.homework.filter(function (h) { return h.id !== id; });
+  saveState();
+  renderToday();
+}
+
+function openHwForm() {
+  const form = document.getElementById('hwForm');
+  if (!form) return;
+  form.hidden = false;
+  document.getElementById('hwFormTip').textContent = T.hwTip;
+  document.getElementById('hwTitle').value = '';
+  document.getElementById('hwSubject').value = '';
+  document.getElementById('hwTitle').focus();
+}
+
+function closeHwForm() {
+  const form = document.getElementById('hwForm');
+  if (form) form.hidden = true;
+}
+
+function saveHw() {
+  const box = document.getElementById('hwTitle');
+  const lines = String(box.value || '').split(/\r?\n/).map(function (s) {
+    return s.trim();
+  }).filter(Boolean).slice(0, 30);
+
+  if (!lines.length) {
+    box.focus();
+    return;
+  }
+
+  const subject = document.getElementById('hwSubject').value.trim();
+  const now = Date.now();
+
+  // 一行一项：每条各自成一条作业，顺序按输入的顺序排
+  lines.forEach(function (title, i) {
+    state.homework.push({
+      id: now + i,
+      title: title.slice(0, 40),
+      subject: subject,
+      cat: chipCatOf(title),
+      status: 'todo',
+      missing: false,
+      at: now + i,
+      updated: now
+    });
+    rememberItem(title, chipCatOf(title));   // 同时进学习项目库：明天、下周还是可选
+  });
+
+  saveState();
+  closeHwForm();
+  renderHomework();
+  renderToday();
+  toast(lines.length > 1 ? tpl(T.hwAddedN, { n: lines.length }) : T.hwAdded);
+}
+
+function initHomework() {
+  const add = document.getElementById('hwAdd');
+  const form = document.getElementById('hwForm');
+  if (!add || !form) return;
+
+  add.addEventListener('click', openHwForm);
+
+  // 作业上方的历史开关已经搬去学习卡头，这里只管今天的清单
+  syncHwHistBtn();
+  document.getElementById('hwCancel').addEventListener('click', closeHwForm);
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveHw();
+  });
+
+  document.getElementById('hwList').addEventListener('click', function (e) {
+    const status = e.target.closest('[data-hw-status]');
+    if (status) { cycleHomework(Number(status.dataset.hwStatus)); return; }
+
+    const cat = e.target.closest('[data-hw-cat]');
+    if (cat) { cycleHomeworkCat(Number(cat.dataset.hwCat)); return; }
+
+    const miss = e.target.closest('[data-hw-miss]');
+    if (miss) { toggleHomeworkMissing(Number(miss.dataset.hwMiss)); return; }
+
+    const del = e.target.closest('[data-hw-del]');
+    if (del) { deleteHomework(Number(del.dataset.hwDel)); return; }
+  });
+}
+
+/* 今天还没记作业 → 首页亮一条提醒，点一下跳到「今日」 */
+function renderHwTip() {
+  const box = document.getElementById('hwTip');
+  if (!box) return;
+
+  let show = false;
+  if (!isKid()) {
+    const from = safeNum(cfgValue('homework.remindFrom'), 15);
+    show = new Date().getHours() >= from && todayHomework().length === 0;
+  }
+  box.hidden = !show;
+}
+
+function initHwTip() {
+  const box = document.getElementById('hwTip');
+  if (!box) return;
+  box.addEventListener('click', function () { setTab('today'); });
+}

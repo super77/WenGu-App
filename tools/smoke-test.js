@@ -46,12 +46,17 @@ if (errors.length) {
 const html = read(HTML);
 const cfg = require(PLAIN);
 
-// 主程序和样式已经从 index.html 拆出去了（tools/split-assets.js），有就一起查
-const APP = path.join(ROOT, 'wengu.app.js');
+// 主程序和样式已经从 index.html 拆出去了（tools/split-assets.js），按业务域又拆了一层（tools/split-app.js）
 const CSS = path.join(ROOT, 'wengu.css');
-const hasApp = fs.existsSync(APP);
-if (hasApp && !fs.existsSync(CSS)) fail('有 wengu.app.js 但缺 wengu.css：拆文件要一起拆');
-if (hasApp && !/wengu\.app\.js/.test(html)) fail('index.html 没有引用 wengu.app.js');
+const EXTERNALS = [];
+const srcRe = /<script\s+src="\.\/([\w.\-]+\.js)(?:\?v=[\w]*)?"/g;
+let se;
+while ((se = srcRe.exec(html))) EXTERNALS.push(se[1]);
+if (!EXTERNALS.length) fail('index.html 里没有 <script src>，页面跑不起来');
+if (EXTERNALS.indexOf('wengu.app.js') < 0) fail('index.html 没有引用 wengu.app.js');
+EXTERNALS.forEach(function (f) {
+  if (!fs.existsSync(path.join(ROOT, f))) fail('index.html 引用了不存在的脚本：' + f);
+});
 if (fs.existsSync(CSS) && !/wengu\.css/.test(html)) fail('index.html 没有引用 wengu.css');
 
 /* ---------- 2. 密文 ↔ 明文 同步 ---------- */
@@ -109,8 +114,11 @@ while ((m = re.exec(html))) {
   if (/\btype=/.test(attrs) && !/type="(text\/javascript|module)"/.test(attrs)) continue;
   scripts.push(m[2]);
 }
-if (hasApp) scripts.push(read(APP));
-if (!scripts.length) fail('既没有 wengu.app.js，index.html 里也没有内联脚本');
+if (EXTERNALS.length) {
+  // 全部外链脚本按页面顺序拼起来查：文案 key、getElementById 都在这堆代码里
+  scripts.push(EXTERNALS.map(function (f) { return read(path.join(ROOT, f)); }).join('\n'));
+}
+if (!scripts.length) fail('既没有外链脚本，index.html 里也没有内联脚本');
 scripts.forEach(function (code, i) {
   try {
     new vm.Script(code, { filename: 'index-inline-' + i + '.js' });
@@ -119,7 +127,6 @@ scripts.forEach(function (code, i) {
   }
 });
 const inlineJs = scripts.join('\n;\n');
-const scriptCount = hasApp ? (scripts.length - 1) : scripts.length;
 
 if (!/wg\.config\.js|wengu\.config\.js/.test(html)) fail('index.html 没有引用 wengu.config.js');
 if (!/window\.WG/.test(enc)) fail('wengu.config.js 没有挂 window.WG');
@@ -220,6 +227,6 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('冒烟通过：配置 ' + keys + ' 组、知识点 ' + points.length + ' 条 / 母题 ' + patterns.length + ' 个、' +
-  (hasApp ? '外链脚本 1 段（wengu.app.js）' : '内联脚本 ' + scriptCount + ' 段') +
+  '外链脚本 ' + EXTERNALS.length + ' 段' +
   '、文案 key ' + used.size + ' 个' +
   (warns.length ? '、告警 ' + warns.length + ' 条' : ''));

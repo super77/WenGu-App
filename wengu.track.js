@@ -1,0 +1,501 @@
+/* 温故 WenGu · 计时与切换
+ * 跨天收尾、开始/结束、每秒 tick、预计时长、家长记录面板。
+ * 由 tools/split-app.js 从 wengu.app.js 按业务域拆出，请勿在两处同时改。
+ * 与其它文件共享全局作用域（普通 <script>，不是 ES module），加载顺序见 index.html 末尾。
+ */
+/* ===================== 跨天：昨天的计时收尾，今天的清单重来 ===================== */
+let lastDay = todayKey();
+
+function settleCrossDayRuns() {
+  const boundary = new Date().setHours(0, 0, 0, 0);   // 今天 00:00
+  let changed = false;
+
+  if (state.running && state.running.start < boundary) {
+    const end = Math.max(boundary - 1, state.running.start + 1000);
+    pushRecord(state.running.key, state.running.start, end, '', state.running.interrupt ? { interrupt: true } : null);
+    state.running = null;
+    state.paused = null;
+    changed = true;
+  }
+
+  if (state.focus && state.focus.start < boundary) {
+    const end = Math.max(boundary - 1, state.focus.start + 1000);
+    pushRecord(
+      state.focus.phase === 'break' ? 'break' : 'study',
+      state.focus.start, end,
+      state.focus.phase === 'break' ? '' : state.focus.name,
+      { sess: state.focus.sess, habits: state.focus.habits, est: state.focus.est }
+    );
+    state.focus = null;
+    changed = true;
+  }
+
+  return changed;
+}
+
+/* 页面一直开着跨过 0 点：换掉日期、清掉临时筛选、重画当天数据 */
+function rolloverIfNewDay() {
+  const k = todayKey();
+  if (k === lastDay) return false;
+  lastDay = k;
+
+  settleCrossDayRuns();
+  mistakeFilter = '';
+  ensureReviewHomework();                // 新的一天先摆上那条默认的「回顾」
+  saveState();
+
+  const dateEl = document.getElementById('dateText');
+  if (dateEl) dateEl.textContent = new Date().toLocaleDateString(CFG.locale.date, CFG.locale.dateParts);
+
+  renderAll();
+  idleStudyPanel();
+  toast(T.toastNewDay);
+  return true;
+}
+
+function stopRunning(silent) {
+  if (!state.running) return;
+  const end = Date.now();
+  const ended = state.running;
+  pushRecord(ended.key, ended.start, end, '', ended.interrupt ? { interrupt: true } : null);
+  state.running = null;
+
+  // 刚才那趟是「上厕所打断学习」：回来自动接着学同一项；去得久（超过 5 分钟）就算新的一轮
+  if (ended.key === TOILET_KEY && state.paused) {
+    const fresh = backToWork(end);
+    toast(fresh ? tpl(T.toastRoundNew, { round: studyTimesToday() }) : T.toastBackToStudy);
+    renderAll();
+    return;
+  }
+
+  saveState();
+  if (!silent) renderAll();
+}
+
+/* 今天第几次学习：按「段」算，一段里换几次任务都还是同一次 */
+function maxSessToday() {
+  let max = 0;
+  todayRecords().forEach(function (r) {
+    if (r.key === 'study') max = Math.max(max, safeNum(r.sess, 0));
+  });
+  return max;
+}
+
+/* 已经开始的段数：新数据看 sess，老数据没有 sess 就用学习段数近似 */
+function sessionsToday() {
+  const max = maxSessToday();
+  return max > 0 ? max : countStudySegmentsToday();
+}
+
+function studyTimesToday() {
+  const n = roundCountToday();
+  if (n > 0) return n;
+  return Math.max(1, sessionsToday());
+}
+
+/* 今天学了几段：和「记录」里学习块的段数一致 */
+function countStudySegmentsToday() {
+  return todayRecords().filter(function (r) { return r.key === 'study'; }).length;
+}
+
+/* 面板里选的预计分钟数，没选就是 0（不提醒） */
+function estValue() {
+  return estDraft > 0 ? Math.min(600, Math.round(estDraft)) : 0;
+}
+
+/* ---------- 预计时长：5/10/15/20/25 分点选，再点一次取消 ---------- */
+let estDraft = 0;
+let estDelegated = false;
+
+/* 卡面上选中的任务（一次只选一个），点「确定」才真正开始 */
+let draftName = '';
+
+/* 按钮上的分钟数（data-min 是字符串，safeNum 只认数字，这里直接用 Number） */
+function estMinOf(el) {
+  const n = Number(el.getAttribute('data-min'));
+  return isFinite(n) && n > 0 ? n : 0;
+}
+
+function buildEstOpts() {
+  const box = document.getElementById('estOpts');
+  if (!box) return;
+
+  box.innerHTML = (CFG.timing.estOptions || []).map(function (n) {
+    return '<button class="est-opt" type="button" data-min="' + n + '">' +
+      esc(tpl(T.estOpt, { n: n })) + '</button>';
+  }).join('');
+
+  // 挂在 document 上：面板重绘后按钮换了也不会丢点击
+  if (!estDelegated) {
+    estDelegated = true;
+    document.addEventListener('click', function (e) {
+      const b = e.target && e.target.closest ? e.target.closest('.est-opt') : null;
+      if (!b) return;
+      const n = estMinOf(b);
+      if (!n) return;
+      pickEst(estDraft === n ? 0 : n);
+    });
+  }
+
+  syncEstOpts();
+}
+
+function pickEst(n) {
+  estDraft = n;
+  if (state.focus) {
+    state.focus.est = n;
+    if (!n) state.focus.estHit = false;
+    saveState();
+  }
+  syncEstOpts();
+}
+
+function syncEstOpts() {
+  const box = document.getElementById('estOpts');
+  if (!box) return;
+  const hit = !!(state.focus && state.focus.estHit);
+  Array.prototype.forEach.call(box.querySelectorAll('.est-opt'), function (b) {
+    const n = estMinOf(b);
+    b.classList.toggle('on', n === estDraft);
+    b.classList.toggle('hit', hit && n === estDraft);
+  });
+}
+
+/* 开始一次学习：名字和预计时长由卡面上选好的带进来 */
+function startFocus(name) {
+  const nm = String(name || '').slice(0, CFG.ocr.nameMax);
+
+  // 正在吃午饭、上厕所这些：点作业就是要开始学了，先把那趟活动结算掉，
+  // 不然卡头还挂着「吃午饭」，一边跑吃饭一边跑学习，两套状态打架
+  let closedNote = '';
+  if (state.running) {
+    const ended = state.running;
+    const prev = ALL[ended.key] || null;
+    const dur = Math.max(0, Math.round((Date.now() - ended.start) / 1000));
+    pushRecord(ended.key, ended.start, Date.now(), '', ended.interrupt ? { interrupt: true } : null);
+    state.running = null;
+    if (prev) closedNote = tpl(T.toastActClosed, { act: prev.label, dur: fmtDur(dur) });
+  }
+
+  const fresh = ensureHomework(nm);   // 学习区里新写的内容，直接记进「在校 · 今日作业」
+  state.focus = {
+    phase: 'work', start: Date.now(), name: nm,
+    sess: sessionsToday() + 1, habits: {}, est: estDraft || 0, estHit: false, part: 1
+  };
+  setHwStatus(nm, 'doing');           // 学的是哪项作业，作业状态跟着变「在做」
+  saveState();
+  renderHomework();
+  syncStudyBtns();                    // 卡头立刻变「完成」，同时亮出「一会再写」和「分次」
+  if (fresh) toast(tpl(T.toastHwAuto, { name: nm }));
+  const startNote = tpl(T.toastStudyStart, { round: studyTimesToday() });
+  toast(closedNote ? (closedNote + ' · ' + startNote) : startNote);
+  if (closedNote) renderAll();        // 刚才那趟活动已经结算，卡头和网格跟着换过来
+}
+
+/* 分次：这一项再切一段。上一段封存进记录，计时从 0 重新走，作业还是「在做」 */
+function splitStudy() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const now = Date.now();
+  const part = safeNum(f.part, 1);
+  pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits, part: part, est: f.est });
+
+  state.focus = {
+    phase: 'work', start: now, name: f.name, sess: f.sess,
+    habits: {}, est: f.est || 0, estHit: false, part: part + 1
+  };
+  saveState();
+  renderAll();                        // 明细里那行会显示第几次，计时显示归零
+  renderHomework();
+  syncStudyBtns();
+  toast(tpl(T.toastPart, { n: part + 1 }));
+}
+
+/* 计时后面那个按钮：学习中按一下开始休息，休息中按一下接着学 */
+function onRestClick() {
+  if (!state.focus) return;
+
+  const f = state.focus;
+  const now = Date.now();
+  const part = safeNum(f.part, 1);
+
+  if (f.phase === 'work') {
+    pushRecord('study', f.start, now, f.name, { sess: f.sess, habits: f.habits, part: part });
+    state.focus = { phase: 'break', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit, part: part };
+    toast(T.toastRest);
+  } else {
+    pushRecord('break', f.start, now, '', { sess: f.sess });
+    state.focus = { phase: 'work', start: now, name: f.name, sess: f.sess, habits: {}, est: f.est, estHit: f.estHit, part: part };
+    toast(tpl(T.toastResume, { round: studyTimesToday() }));
+  }
+
+  saveState();
+  renderAll();
+}
+
+/* 学完停下＝开始休息：这一轮封存，紧接着起一段休息，计时跑起来并累计到今日休息 */
+function endFocus(silent) {
+  if (!state.focus) return;
+
+  const f = state.focus;
+  const end = Date.now();
+
+  if (f.phase === 'break') {          // 本来就是休息段，收掉就完事
+    pushRecord('break', f.start, end, '', { sess: f.sess });
+    state.focus = null;
+    saveState();
+    renderAll();
+    return;
+  }
+
+  pushRecord('study', f.start, end, f.name, { sess: f.sess, habits: f.habits, est: f.est, part: safeNum(f.part, 1) });
+  setHwStatus(f.name, 'done');        // 这一轮收尾：这项作业标成已完成
+
+  // 学完接着休息：这段休息从停下那一刻开始算，回来「继续」就能接着写同一项
+  if (f.name) state.paused = { name: f.name, sess: f.sess, est: f.est, endAt: end, later: false };
+  state.focus = { phase: 'break', start: end, name: '', sess: f.sess, habits: {}, rest: true };
+
+  saveState();
+  idleStudyPanel();                 // 面板常驻，结束时清空输入回到默认样子
+  renderHomework();
+  renderAll();
+  if (!silent) {
+    toast(T.toastRestStart);
+    chime('soft');
+    speak(T.speakRest);
+  }
+}
+
+/* 结束这段休息（开始学、去干别的、按停止都会走这里），超过上限就按上限记 */
+function endRest() {
+  const f = state.focus;
+  if (!f || f.phase !== 'break') return false;
+
+  const now = Date.now();
+  const cap = safeNum(CFG.timing.restMaxMin, 30) * 60 * 1000;
+  pushRecord('break', f.start, Math.min(now, f.start + cap), '', { sess: f.sess, rest: true });
+  state.focus = null;
+  saveState();
+  return true;
+}
+
+/* 每秒刷新计时显示：不再自动切换，学多久、歇多久都由按钮决定 */
+function tick() {
+  rolloverIfNewDay();
+  renderLive();
+  checkEst();
+  checkEyes();
+  checkRestCap();
+}
+
+/* 连着学太久：隔一会儿喊一声「看窗外」，提醒靠听，不用盯屏 */
+function checkEyes() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const every = safeNum(CFG.timing.eyeEveryMin, 20);
+  if (every <= 0) return;
+
+  const base = Number(f.eyeAt) || f.start;
+  if (Date.now() - base < every * 60000) return;
+
+  f.eyeAt = Date.now();
+  saveState();
+  toast(T.toastEyes);
+  chime('soft');
+  speak(T.speakEyes);
+  if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
+}
+
+/* 休息超过上限就不再往上累计，自动收掉这一段 */
+function checkRestCap() {
+  const f = state.focus;
+  if (!f || f.phase !== 'break') return;
+
+  const cap = safeNum(CFG.timing.restMaxMin, 30) * 60000;
+  if (Date.now() - f.start < cap) return;
+
+  endRest();
+  renderAll();
+  toast(tpl(T.toastRestOver, { n: safeNum(CFG.timing.restMaxMin, 30) }));
+}
+
+/* 预估时长到点：先响一下；还不收，隔几分钟再轻催一两句，别一直响 */
+function checkEst() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work' || !f.est) return;
+
+  const passed = Math.floor((Date.now() - f.start) / 1000);
+
+  if (!f.estHit) {
+    if (passed < f.est * 60) return;
+
+    f.estHit = true;
+    f.estNudge = 0;
+    f.estNudgeAt = Date.now();
+    saveState();
+    toast(T.toastEst);
+    chime('clock');
+    speak((f.name ? f.name + '，' : '') + T.speakEst);
+    if (navigator.vibrate) { try { navigator.vibrate(CFG.timing.tickMs); } catch (e) {} }
+    syncEstOpts();
+    return;
+  }
+
+  // 到点了还在写：隔 nudgeEveryMin 再提醒一句，最多 nudgeMax 次，之后就安静
+  const every = safeNum(CFG.timing.nudgeEveryMin, 5) * 60000;
+  const max = safeNum(CFG.timing.nudgeMax, 2);
+  const sent = safeNum(f.estNudge, 0);
+  if (every <= 0 || sent >= max) return;
+
+  const base = safeNum(f.estNudgeAt, 0) || (f.start + f.est * 60000);
+  if (Date.now() - base < every) return;
+
+  f.estNudge = sent + 1;
+  f.estNudgeAt = Date.now();
+  saveState();
+  toast(T.toastEstNudge);
+  chime('soft');
+  speak((f.name ? f.name + '，' : '') + T.speakEstNudge);
+}
+
+/* ===================== 家长记录面板：坏习惯 + 时段截取 ===================== */
+function parentUsable() {
+  return !!state.focus && state.focus.phase === 'work';
+}
+
+function buildHabits() {
+  const grid = document.getElementById('habitGrid');
+  if (!grid) return;
+
+  CFG.habits.forEach(function (h) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'habit';
+    btn.dataset.habit = h.key;
+    btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
+    bindHabitBtn(btn, h.key);
+    grid.appendChild(btn);
+  });
+
+  document.getElementById('parentToggle').addEventListener('click', function () {
+    const box = document.getElementById('parent');
+    const body = document.getElementById('parentBody');
+    const open = body.hidden;
+    body.hidden = !open;
+    box.classList.toggle('open', open);
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  document.getElementById('cutBtn').addEventListener('click', doCut);
+}
+
+/* 点一下 +1，长按 -1 */
+function bindHabitBtn(btn, key) {
+  let timer = null;
+  let longpressed = false;
+
+  const start = function () {
+    longpressed = false;
+    if (!parentUsable()) return;
+    timer = setTimeout(function () {
+      timer = null;
+      longpressed = true;
+      bumpHabit(key, -1);
+    }, CFG.timing.longPressMs);
+  };
+  const stop = function () {
+    if (timer) { clearTimeout(timer); timer = null; }
+  };
+
+  btn.addEventListener('pointerdown', start);
+  btn.addEventListener('pointerup', stop);
+  btn.addEventListener('pointerleave', stop);
+  btn.addEventListener('pointercancel', stop);
+  btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  btn.addEventListener('click', function () {
+    if (longpressed) { longpressed = false; return; }
+    bumpHabit(key, 1);
+  });
+}
+
+function bumpHabit(key, delta) {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+  if (!f.habits) f.habits = {};
+  const next = Math.max(0, (safeNum(f.habits[key], 0)) + delta);
+  if (next === 0) delete f.habits[key];
+  else f.habits[key] = next;
+  saveState();
+  renderHabits();
+}
+
+/* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */
+function renderHabits() {
+  const grid = document.getElementById('habitGrid');
+  if (!grid) return;
+
+  const f = state.focus;
+  const usable = !!f && f.phase === 'work';
+
+  grid.querySelectorAll('[data-habit]').forEach(function (btn) {
+    const n = (f && f.habits) ? safeNum(f.habits[btn.dataset.habit], 0) : 0;
+    btn.querySelector('[data-count]').textContent = n > 0 ? String(n) : '';
+    btn.classList.toggle('has', n > 0);
+    btn.disabled = !usable;
+  });
+
+  const cutBtn = document.getElementById('cutBtn');
+  if (cutBtn) cutBtn.disabled = !usable;
+
+  const lock = document.getElementById('parentLock');
+  if (lock) lock.textContent = usable ? '' : T.parentLocked;
+}
+
+/* 向前截一段，拆成玩耍；前段封存，接着重新计时 */
+async function doCut() {
+  const f = state.focus;
+  if (!f || f.phase !== 'work') return;
+
+  const minEl = document.getElementById('cutMin');
+  const memoEl = document.getElementById('cutMemo');
+  const mins = Number(minEl.value);
+
+  if (!mins || mins <= 0) {
+    toast(T.cutNeedMin);
+    return;
+  }
+
+  const now = Date.now();
+  const studied = now - f.start;
+  let cutMs = Math.round(mins * 60000);
+
+  if (cutMs >= studied) {
+    const all = await ask(tpl(T.cutTooLong, { dur: fmtDur(Math.round(studied / 1000)) }),
+                          T.cutTooLongTip, T.cutAll, T.cutCancel);
+    if (!all) return;
+    cutMs = studied;
+  }
+
+  const cutStart = now - cutMs;
+  const memo = memoEl.value.trim().slice(0, CFG.ocr.nameMax);
+
+  // 前面真正学到的部分留下来；整段都截走就不用留了
+  if (cutStart > f.start) {
+    pushRecord('study', f.start, cutStart, f.name, { sess: f.sess, habits: f.habits, est: f.est });
+  }
+  pushRecord('play', cutStart, now, memo, { cut: true });
+
+  state.focus = {
+    phase: 'work', start: now, name: f.name, sess: f.sess,
+    habits: {}, est: f.est, estHit: false
+  };
+  saveState();
+
+  minEl.value = '';
+  memoEl.value = '';
+  renderAll();
+  toast(tpl(T.toastCut, { dur: fmtDur(Math.round(cutMs / 1000)) }));
+}

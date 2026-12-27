@@ -18,7 +18,15 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const ROOT = path.resolve(__dirname, '..', '..');
 
 /** 页面按这个顺序加载脚本，见 index.html 末尾 */
-const SCRIPTS = ['wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js', 'wengu.app.js'];
+const SCRIPTS = [
+  'wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js',
+  // 下面按业务域拆分，顺序与 index.html 完全一致，不能调
+  'wengu.data.js', 'wengu.sync.js', 'wengu.ui.js', 'wengu.weather.js',
+  'wengu.tabs.js', 'wengu.kp.js', 'wengu.study.js', 'wengu.record.js',
+  'wengu.calendar.js', 'wengu.track.js', 'wengu.sound.js', 'wengu.form.js',
+  'wengu.today.js', 'wengu.homework.js', 'wengu.school.js', 'wengu.report.js',
+  'wengu.app.js',
+];
 
 function readAsset(name) {
   return fs.readFileSync(path.join(ROOT, name), 'utf8');
@@ -125,17 +133,20 @@ async function loadPage(options = {}) {
     window.indexedDB = makeFakeIndexedDB(options.dirHandle);
   }
 
-  SCRIPTS.forEach(function (f) {
-    window.eval(readAsset(f));
-    // 配置刚解出来、app.js 还没跑：这时覆盖云端地址最干净，
+  // 全部脚本拼成一段再 eval：浏览器里多个 <script> 共享同一个全局词法环境，
+  // 顶层 const 之间能互相看见；而连续 eval 是各算各的，拆着 eval 会报 "CFG is not defined"。
+  const chunks = SCRIPTS.map(function (f) {
+    let code = readAsset(f);
+    // 配置刚解出来、后面的文件还没跑：这时覆盖云端地址最干净，
     // 用例不用依赖仓库里那份密文到底填了什么。
     // 解出来的 WG 是冻结的，只能整体换一个对象，改不动它的属性。
     if (f === 'wengu.config.js' && options.cloud) {
-      window.WG = Object.assign({}, window.WG, {
-        cloud: Object.assign({}, window.WG.cloud, options.cloud),
-      });
+      code += '\n;window.WG = Object.assign({}, window.WG, {'
+        + ' cloud: Object.assign({}, window.WG.cloud, ' + JSON.stringify(options.cloud) + ') });';
     }
+    return code;
   });
+  window.eval(chunks.join('\n;\n'));
 
   return {
     window,

@@ -77,7 +77,23 @@ cloudSync()           → 先推后拉（反过来会被服务器旧数据盖掉
 ```
 WenGu-App/
 ├── index.html                  # 只留结构，文案/配置全部从配置层读
-├── wengu.app.js                # 全部业务逻辑（约 8600 行，没有框架、没有构建）
+├── wengu.data.js               # 配置引用、常量、旧数据规范化、本地存档
+├── wengu.sync.js               # 直连 Supabase：同步、登录闸门、离线、上传下载
+├── wengu.ui.js                 # 格式化工具、记录写入、按钮网格、学习卡
+├── wengu.weather.js            # 天气卡、穿衣建议、地点切换
+├── wengu.tabs.js               # tab 切换与数据管理页
+├── wengu.kp.js                 # 学习进度：知识点、复习节奏、掌握度、抽背
+├── wengu.study.js              # 按轮分段计时、当前状态卡、今日汇总
+├── wengu.record.js             # 记录编辑弹窗、活动点击
+├── wengu.calendar.js           # 上学日推算、日历热力格、单日回看
+├── wengu.track.js              # 跨天收尾、开始/结束、tick、预计时长
+├── wengu.sound.js              # 提示条、合成铃声、念给孩子听
+├── wengu.form.js               # 学习命名、语音识别、项目库、拍照 OCR
+├── wengu.today.js              # 在校内容、考试、卷子、家长密码、视图
+├── wengu.homework.js           # 扣分表、今日作业、历史作业、回顾作业
+├── wengu.school.js             # 上课 / 自习 / 午休 / 课后辅导
+├── wengu.report.js             # 学习日报：统计、时间轴、圆环、出图
+├── wengu.app.js                # 浮窗与启动，最后调用 init()
 ├── wengu.cloud.js              # 云端数据层：行映射、Auth、REST、断网队列、分页拉取
 ├── wengu.css                   # 全部样式
 ├── wengu.config.js             # 生成的加密配置（勿手改）
@@ -91,11 +107,17 @@ WenGu-App/
 │   ├── config.plain.js         # 配置明文源（gitignore，不进仓库）
 │   ├── knowledge.plain.js      # 知识点明文源（gitignore）
 │   ├── encode-config.js        # 生成上面两个加密文件 + 刷新所有 ?v=
+│   ├── split-app.js            # 把 wengu.app.js 按业务域拆成上面那 17 个文件
 │   ├── smoke-test.js           # 冒烟：配置同步、语法、文案 key
 │   └── check-deploy.js         # 部署前自检（含 sw.js 清单核对）
 ├── tests/
 │   ├── helpers/page.js         # 把真页面装进 jsdom 的工具
-│   └── unit/*.test.js          # 9 个文件、52 个用例
+│   └── unit/*.test.js          # 12 个文件、67 个用例
+├── docs/学习进度.md
+└── .github/workflows/          # deploy.yml（推 main / init-tabs 发布）+ ci.yml（PR 检查）
+```
+
+那 17 个文件都是**普通 `<script>`、共享同一个全局作用域**（不是 ES module），所以顶层函数跨文件照常调用，零构建不变。代价是**加载顺序不能调**：后面文件的顶层代码依赖前面文件已经执行完，`index.html` 末尾的顺序就是执行顺序。
 ├── docs/学习进度.md
 └── .github/workflows/          # deploy.yml（推 main / init-tabs 发布）+ ci.yml（PR 检查）
 ```
@@ -134,7 +156,8 @@ node tools/encode-config.js --dump   # 需要时把密文解回明文查看
 ## 日常工作流
 
 ```powershell
-node --check wengu.app.js          # 语法（sw.js / wengu.cloud.js 同理）
+node --check wengu.app.js          # 语法；拆开后每个文件都要过一遍：
+                                   # Get-ChildItem wengu.*.js | % { node --check $_.Name }
 node tools/encode-config.js        # 重生成配置 + 刷 ?v=（漏了会吃旧缓存）
 node tools/smoke-test.js           # 配置同步、文案 key、外链脚本
 node tools/check-deploy.js         # 部署前自检
@@ -148,7 +171,9 @@ npm test              # 全部
 npm run test:unit     # 只跑 tests/unit
 ```
 
-做法是 `tests/helpers/page.js` 用 jsdom 把**真页面**装起来（`index.html` + 四个脚本，顺序和浏览器一致），脚本里都是顶层函数声明，所以 `window.fmtClock` 这类能直接调；交互类用例走真实 DOM 点击，不直接改内部变量。注入的 `fetch` 一律 reject——用例不许碰真网络。
+做法是 `tests/helpers/page.js` 用 jsdom 把**真页面**装起来（`index.html` + 二十个脚本，顺序和浏览器一致），脚本里都是顶层函数声明，所以 `window.fmtClock` 这类能直接调；交互类用例走真实 DOM 点击，不直接改内部变量。注入的 `fetch` 一律 reject——用例不许碰真网络。
+
+拆成多文件后，加载器把二十个脚本**拼成一段再 eval**：浏览器里多个 `<script>` 共享同一个全局词法环境（顶层 `const` 互相可见），而连续 eval 是各算各的，拆着 eval 会报 `CFG is not defined`。
 
 | 文件 | 覆盖什么 |
 | --- | --- |
@@ -178,7 +203,7 @@ npm run test:unit     # 只跑 tests/unit
 2. `git push` 到 `main` 或 `init-tabs` → Actions 里 `Deploy to GitHub Pages` 跑两段：校验打包 → 发布
 3. 地址形如 `https://<用户名>.github.io/WenGu-App/`
 
-打包只把 `index.html`、`404.html`、`wengu.config.js`、`wengu.knowledge.js`、`wengu.css`、`wengu.app.js`、`wengu.cloud.js`、`sw.js`、`manifest.webmanifest`、图标和 `.nojekyll` 复制进 `dist/`，`tools/`、`tests/` 和 README 都不进站点。`check-deploy.js` 会核对「页面引用的文件都在 cp 白名单里」和「`sw.js` 清单带上了所有 `?v=` 资源」，漏一个就直接失败，不会上线成白屏。
+打包只把 `index.html`、`404.html`、`wengu.config.js`、`wengu.knowledge.js`、`wengu.css`、那 17 个业务脚本、`wengu.cloud.js`、`sw.js`、`manifest.webmanifest`、图标和 `.nojekyll` 复制进 `dist/`，`tools/`、`tests/` 和 README 都不进站点。`check-deploy.js` 会核对「页面引用的文件都在 cp 白名单里」和「`sw.js` 清单带上了所有 `?v=` 资源」，漏一个就直接失败，不会上线成白屏。
 
 > Pages 是纯静态的，没有后端——正因为如此才把数据库放在 Supabase，登录和同步都不需要自己的服务器。
 

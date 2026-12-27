@@ -26,7 +26,15 @@ function fail(m) { console.log('  FAIL ' + m); bad++; }
 function soft(m) { console.log('  warn ' + m); warn++; }
 
 /* ---------- 1. 语法 ---------- */
-['wengu.config.js', 'wengu.knowledge.js', 'wengu.cloud.js', 'wengu.app.js'].forEach((f) => {
+/* 脚本清单从 index.html 里取：加一个文件不用回来改这里 */
+const html0 = read('index.html');
+const scriptFiles = [];
+const srcRe = /<script src="\.\/([\w.\-]+\.js)(?:\?v=[\w]*)?"/g;
+let sm;
+while ((sm = srcRe.exec(html0))) scriptFiles.push(sm[1]);
+
+if (!scriptFiles.length) fail('index.html 里没找到任何 <script src>');
+scriptFiles.forEach((f) => {
   if (!fs.existsSync(path.join(ROOT, f))) { fail(f + ' 不存在'); return; }
   try {
     new vm.Script(read(f), { filename: f });
