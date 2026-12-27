@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my5cqwts">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5cqwts">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my5cqwts">
-<link rel="preload" as="script" href="./wengu.data.js?v=my5cqwts">
-<link rel="stylesheet" href="./wengu.css?v=my5cqwts">
+<link rel="preload" as="script" href="./wengu.config.js?v=my5d0r3l">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5d0r3l">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my5d0r3l">
+<link rel="preload" as="script" href="./wengu.data.js?v=my5d0r3l">
+<link rel="stylesheet" href="./wengu.css?v=my5d0r3l">
 </head>
 <body>
 
@@ -153,28 +153,7 @@
       <ul class="rec-list" id="recList"></ul>
       <span class="empty" id="emptyTip" data-s="text.emptyTip"></span>
 
-      <div class="sec-head">
-        <span class="sec-title" data-s="text.todayStudy"></span>
-      </div>
-      <ul class="rec-list" id="dayNoteList"></ul>
-
-      <div class="sec-head">
-        <span class="sec-title" data-s="text.daySecHw"></span>
-      </div>
-      <ul class="rec-list" id="dayHwList"></ul>
-
-      <div class="sec-head">
-        <span class="sec-title" data-s="text.mistakeSec"></span>
-      </div>
-      <ul class="rec-list" id="dayMissList"></ul>
-    </section>
-
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button></span>
-  </div>
-
-  <!-- ===== 在校 tab：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
-  <div class="page" id="pageToday" hidden>
-    <section class="records">
+      <!-- ===== 在校：上课 / 自习课 / 午休 / 课后辅导 + 作业、考试、试卷、错题 ===== -->
       <div class="records-head">
         <div class="records-title-box">
           <span class="records-title" data-s="text.schoolTitle"></span>
@@ -278,6 +257,8 @@
         </div>
       </form>
     </section>
+
+    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button></span>
   </div>
 
   <!-- ===== 天气 tab：当前温度 + 今日高低温/降水/紫外线 + 出门提醒 ===== -->
@@ -460,10 +441,6 @@
     <button class="tab on" data-tab="home" type="button" role="tab" aria-selected="true" aria-controls="pageHome">
       <span class="tab-ico" aria-hidden="true">⏱️</span>
       <span class="tab-label" data-s="text.tabHome"></span>
-    </button>
-    <button class="tab" data-tab="today" type="button" role="tab" aria-selected="false" aria-controls="pageToday">
-      <span class="tab-ico" aria-hidden="true">🏫</span>
-      <span class="tab-label" data-s="text.tabToday"></span>
     </button>
     <button class="tab" data-tab="records" type="button" role="tab" aria-selected="false" aria-controls="pageRecords">
       <span class="tab-ico" aria-hidden="true">📋</span>
@@ -725,26 +702,26 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my5cqwts"></script>
-<script src="./wengu.knowledge.js?v=my5cqwts"></script>
-<script src="./wengu.cloud.js?v=my5cqwts"></script>
+<script src="./wengu.config.js?v=my5d0r3l"></script>
+<script src="./wengu.knowledge.js?v=my5d0r3l"></script>
+<script src="./wengu.cloud.js?v=my5d0r3l"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my5cqwts"></script>
-<script src="./wengu.sync.js?v=my5cqwts"></script>
-<script src="./wengu.ui.js?v=my5cqwts"></script>
-<script src="./wengu.weather.js?v=my5cqwts"></script>
-<script src="./wengu.tabs.js?v=my5cqwts"></script>
-<script src="./wengu.kp.js?v=my5cqwts"></script>
-<script src="./wengu.study.js?v=my5cqwts"></script>
-<script src="./wengu.record.js?v=my5cqwts"></script>
-<script src="./wengu.calendar.js?v=my5cqwts"></script>
-<script src="./wengu.track.js?v=my5cqwts"></script>
-<script src="./wengu.sound.js?v=my5cqwts"></script>
-<script src="./wengu.form.js?v=my5cqwts"></script>
-<script src="./wengu.today.js?v=my5cqwts"></script>
-<script src="./wengu.homework.js?v=my5cqwts"></script>
-<script src="./wengu.school.js?v=my5cqwts"></script>
-<script src="./wengu.report.js?v=my5cqwts"></script>
-<script src="./wengu.app.js?v=my5cqwts"></script>
+<script src="./wengu.data.js?v=my5d0r3l"></script>
+<script src="./wengu.sync.js?v=my5d0r3l"></script>
+<script src="./wengu.ui.js?v=my5d0r3l"></script>
+<script src="./wengu.weather.js?v=my5d0r3l"></script>
+<script src="./wengu.tabs.js?v=my5d0r3l"></script>
+<script src="./wengu.kp.js?v=my5d0r3l"></script>
+<script src="./wengu.study.js?v=my5d0r3l"></script>
+<script src="./wengu.record.js?v=my5d0r3l"></script>
+<script src="./wengu.calendar.js?v=my5d0r3l"></script>
+<script src="./wengu.track.js?v=my5d0r3l"></script>
+<script src="./wengu.sound.js?v=my5d0r3l"></script>
+<script src="./wengu.form.js?v=my5d0r3l"></script>
+<script src="./wengu.today.js?v=my5d0r3l"></script>
+<script src="./wengu.homework.js?v=my5d0r3l"></script>
+<script src="./wengu.school.js?v=my5d0r3l"></script>
+<script src="./wengu.report.js?v=my5d0r3l"></script>
+<script src="./wengu.app.js?v=my5d0r3l"></script>
 </body>
 </html>

@@ -262,55 +262,10 @@ function renderDayView() {
   const inp = document.getElementById('dayInput');
   if (inp && inp.value !== k) inp.value = k;
 
-  const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; })
-    .sort(function (a, b) { return a.at - b.at; });
-  const notes = state.notes.filter(function (n) { return dayKey(n.at) === k; })
-    .sort(function (a, b) { return a.at - b.at; });
-  const miss = state.mistakes.filter(function (m) { return dayKey(m.at) === k; })
-    .sort(function (a, b) { return a.at - b.at; });
-  const school = state.school.filter(function (s) { return dayKey(s.at) === k; })
-    .sort(function (a, b) { return a.at - b.at; });
-
   // 顶部合计 / 四格统计 / 明细列表都按所选这天来
   renderSummary();
   renderStats();
   renderList();
-
-  // 在校内容：先列「上课/自习/午休/课后辅导」，再列学习内容、考试、试卷
-  const noteBox = document.getElementById('dayNoteList');
-  if (noteBox) {
-    const schoolRows = school.map(function (s) {
-      const main = [s.subject, s.what].filter(Boolean).join(' · ');
-      return dayRow(main || slotLabel(s.slot), fmtHM(s.at), slotLabel(s.slot));
-    });
-    const noteRows = notes.map(function (n) {
-      const typeLabel = n.type === 'exam' ? T.todayExams
-        : (n.type === 'paper' ? T.todayPapers : T.todayStudy);
-      const sub = [n.extra, n.memo].filter(Boolean).join(' · ') || fmtHM(n.at);
-      return dayRow(n.name, sub, typeLabel);
-    });
-    const rows = schoolRows.concat(noteRows);
-    noteBox.innerHTML = rows.length ? rows.join('') : dayRow(T.dayNoNotes, '', '');
-  }
-
-  // 作业
-  const hwBox = document.getElementById('dayHwList');
-  if (hwBox) {
-    hwBox.innerHTML = hw.length ? hw.map(function (h) {
-      const st = h.status === 'done' ? T.hwStatusDone
-        : (h.status === 'doing' ? T.hwStatusDoing : T.hwStatusTodo);
-      return dayRow(h.title, h.subject || '', h.missing ? T.dayMissingTag : st);
-    }).join('') : dayRow(T.dayNoHw, '', '');
-  }
-
-  // 错题
-  const missBox = document.getElementById('dayMissList');
-  if (missBox) {
-    missBox.innerHTML = miss.length ? miss.map(function (m) {
-      return dayRow(m.title, [m.subject, m.why].filter(Boolean).join(' · '),
-        m.fixed ? T.mistakeFixed : T.mistakeTodo);
-    }).join('') : dayRow(T.dayNoMiss, '', '');
-  }
 }
 
 function dayShift(n) {

@@ -4,7 +4,7 @@
  * 与其它文件共享全局作用域（普通 <script>，不是 ES module），加载顺序见 index.html 末尾。
  */
 /* ===================== tab 切换 ===================== */
-const PAGES = { home: 'pageHome', records: 'pageRecords', today: 'pageToday', cal: 'pageCal', kp: 'pageKp', wx: 'pageWx', admin: 'pageAdmin' };
+const PAGES = { home: 'pageHome', records: 'pageRecords', cal: 'pageCal', kp: 'pageKp', wx: 'pageWx', admin: 'pageAdmin' };
 
 function setTab(name) {
   if (!PAGES[name]) name = 'home';
@@ -21,9 +21,8 @@ function setTab(name) {
 
   localStorage.setItem(TAB_KEY, name);
 
-  // 切到记录页时按当前日期重刷一遍（在校页记的内容也要出现在这里）
-  if (name === 'records') renderDayView();
-  if (name === 'today') renderToday();
+  // 切到记录页时重刷：上半是那天的时间轴，下半是今天在校记的东西，两块一起刷
+  if (name === 'records') { renderDayView(); renderToday(); }
   if (name === 'kp') renderKp();
   if (name === 'wx') { renderWxPlaces(); loadWeather(false); }
   if (name === 'admin') renderAdmin();
