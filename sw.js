@@ -102,12 +102,21 @@ async function navFirst(req) {
 
 async function cacheFirst(req) {
   const cache = await caches.open(CACHE);
-  // 版本号可能已经往前走了：先按原地址找，找不到再忽略查询串兜一次
-  const hit = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true }));
+  // ?v= 就是内容指纹：这个地址命中，说明缓存里就是这一版，直接给
+  const hit = await cache.match(req);
   if (hit) return hit;
-  const r = await fetch(req);
-  if (r && r.ok) cache.put(req, r.clone()).catch(function () {});
-  return r;
+
+  try {
+    const r = await fetch(req);
+    if (r && r.ok) cache.put(req, r.clone()).catch(function () {});
+    return r;
+  } catch (e) {
+    // 离线时才退："同一文件的旧版本"也比什么都没有强。
+    // 不能反过来先于网络兜 —— 那样版本号一改就永远命中旧缓存，页面看着像没更新。
+    const old = await cache.match(req, { ignoreSearch: true });
+    if (old) return old;
+    throw e;
+  }
 }
 
 async function staleWhileRevalidate(req) {
