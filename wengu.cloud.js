@@ -610,6 +610,22 @@ function diffRows(rows, snap) {
       return fid || '';
     }
 
+    /** 这个家有哪些账号。邮箱只有库里的 security definer 函数读得到 */
+    async function listMembers() {
+      const rows = await rpc('list_family_members', {});
+      return Array.isArray(rows) ? rows : [];
+    }
+
+    /** 给另一个账号开/关管理员。只有管理员能调 */
+    async function setMemberAdmin(uid, admin) {
+      await rpc('set_family_admin', { p_user: uid, p_admin: !!admin });
+    }
+
+    /** 把一个账号移出家庭。删的是成员关系，不是账号，也不是孩子的历史数据 */
+    async function removeMember(uid) {
+      await rpc('remove_family_member', { p_user: uid });
+    }
+
     function authHeaders(token) {
       const h = { apikey: apiKey, 'Content-Type': 'application/json' };
       if (token) h.Authorization = 'Bearer ' + token;
@@ -783,6 +799,9 @@ function diffRows(rows, snap) {
       myFamily: myFamily,
       createInvite: createInvite,
       joinFamily: joinFamily,
+      listMembers: listMembers,
+      setMemberAdmin: setMemberAdmin,
+      removeMember: removeMember,
       rpc: rpc,
       upsert: upsert,
       softDelete: softDelete,
