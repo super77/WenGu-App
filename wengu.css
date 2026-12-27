@@ -3561,9 +3561,9 @@
   .praise-flower {
     position: absolute;
     display: block;
-    width: 34px;
-    height: 34px;
-    margin: -17px 0 0 -17px;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
     will-change: transform, opacity;
   }
 
@@ -3571,21 +3571,21 @@
   .praise-flower svg { display: block; width: 100%; height: 100%; }
 
   .praise-big {
-    width: 92px;
-    height: 92px;
-    margin: -46px 0 0 -46px;
-    animation: praiseBloom 1.15s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+    width: 136px;
+    height: 136px;
+    margin: -68px 0 0 -68px;
+    animation: praiseBloom 1.4s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
   }
 
   @keyframes praiseBloom {
     0%   { opacity: 0; transform: scale(0.2) rotate(-30deg); }
-    30%  { opacity: 1; transform: scale(1.12) rotate(8deg); }
-    62%  { opacity: 1; transform: scale(1) rotate(0deg); }
-    100% { opacity: 0; transform: scale(1.3) rotate(0deg); }
+    26%  { opacity: 1; transform: scale(1.14) rotate(8deg); }
+    58%  { opacity: 1; transform: scale(1) rotate(0deg); }
+    100% { opacity: 0; transform: scale(1.32) rotate(0deg); }
   }
 
   .praise-flower {
-    animation: praiseFly 1.2s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+    animation: praiseFly 1.55s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
   }
 
   @keyframes praiseFly {
@@ -3618,11 +3618,11 @@
   .cry-tear svg { display: block; width: 100%; height: 100%; }
 
   .cry-face {
-    width: 78px;
-    height: 78px;
-    margin: -39px 0 0 -39px;
+    width: 108px;
+    height: 108px;
+    margin: -54px 0 0 -54px;
     transform-origin: 50% 56%;
-    animation: crySob 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+    animation: crySob 1.55s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
   }
 
   /* 先弹出来，然后左右抽两下（幅度别大，是哭不是摇头），最后往下沉走 */
@@ -3637,10 +3637,10 @@
   }
 
   .cry-tear {
-    width: 20px;
-    height: 20px;
-    margin: -10px 0 0 -10px;
-    animation: cryDrop 1.05s ease-out forwards;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    animation: cryDrop 1.3s ease-out forwards;
   }
 
   /* 只往下掉，不往上飞 —— 眼泪的重力方向不能错 */

@@ -481,30 +481,32 @@ function praiseFx(key) {
   const big = document.createElement('span');
   big.className = 'praise-big';
   big.style.left = cx + 'px';
-  big.style.top = (cy - 44) + 'px';        // 飘在按钮上方，别糊住刚点的那个和它的计数
+  big.style.top = (cy - 78) + 'px';        // 飘在按钮上方，别糊住刚点的那个和它的计数
   big.innerHTML = FLOWER_SVG;
   layer.appendChild(big);
 
-  const n = 16;
+  // 撒满整屏：按屏幕对角线算半径，大屏也不会只挤在按钮周围
+  const diag = Math.sqrt(window.innerWidth * window.innerWidth + window.innerHeight * window.innerHeight);
+  const n = 26;
   for (let i = 0; i < n; i += 1) {
     const f = document.createElement('span');
     f.className = 'praise-flower';
-    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.6;
-    const dist = 120 + Math.random() * 240;      // 飞得远一点，才像撒满整屏
-    const size = 0.45 + Math.random() * 0.65;
+    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.5;
+    const dist = diag * (0.16 + Math.random() * 0.32);
+    const size = 0.55 + Math.random() * 1.0;
     f.style.left = cx + 'px';
     f.style.top = cy + 'px';
     f.style.setProperty('--x', Math.round(Math.cos(ang) * dist) + 'px');
     f.style.setProperty('--y', Math.round(Math.sin(ang) * dist) + 'px');
     f.style.setProperty('--s', size.toFixed(2));
     f.style.setProperty('--r', Math.round(Math.random() * 300 - 150) + 'deg');
-    f.style.animationDelay = (Math.random() * 0.1).toFixed(2) + 's';
+    f.style.animationDelay = (Math.random() * 0.18).toFixed(2) + 's';
     f.innerHTML = FLOWER_SVG;
     layer.appendChild(f);
   }
 
   document.body.appendChild(layer);
-  setTimeout(function () { layer.remove(); }, 1700);
+  setTimeout(function () { layer.remove(); }, 2100);
 }
 
 /* 一张哭脸：淡蓝底、闭着眼、嘴往下撇，两道泪从眼角挂下来。
@@ -545,28 +547,31 @@ function cryFx(key) {
   const face = document.createElement('span');
   face.className = 'cry-face';
   face.style.left = cx + 'px';
-  face.style.top = (cy - 52) + 'px';        // 浮在按钮上方，别糊住刚点的那个
+  face.style.top = (cy - 70) + 'px';        // 浮在按钮上方，别糊住刚点的那个
   face.innerHTML = CRY_SVG;
   layer.appendChild(face);
 
-  const n = 9;
+  // 眼泪要落满一屏：往下掉的距离按屏高算，横着也散开一点
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const n = 14;
   for (let i = 0; i < n; i += 1) {
     const t = document.createElement('span');
     t.className = 'cry-tear';
     // 从脸底下两侧冒出来往下掉，别从脸中间穿过去
-    t.style.left = (cx + (i % 2 ? 22 : -22) + (Math.random() - 0.5) * 10) + 'px';
-    t.style.top = (cy - 18) + 'px';
-    t.style.setProperty('--x', Math.round((Math.random() - 0.5) * 70) + 'px');
-    t.style.setProperty('--y', Math.round(80 + Math.random() * 110) + 'px');   // 往下掉
-    t.style.setProperty('--s', (0.7 + Math.random() * 0.5).toFixed(2));
+    t.style.left = (cx + (i % 2 ? 32 : -32) + (Math.random() - 0.5) * 16) + 'px';
+    t.style.top = (cy - 22) + 'px';
+    t.style.setProperty('--x', Math.round((Math.random() - 0.5) * W * 0.22) + 'px');
+    t.style.setProperty('--y', Math.round(H * (0.18 + Math.random() * 0.42)) + 'px');
+    t.style.setProperty('--s', (0.7 + Math.random() * 0.65).toFixed(2));
     t.style.setProperty('--r', Math.round(Math.random() * 40 - 20) + 'deg');
-    t.style.animationDelay = (Math.random() * 0.22).toFixed(2) + 's';
+    t.style.animationDelay = (Math.random() * 0.3).toFixed(2) + 's';
     t.innerHTML = TEAR_SVG;
     layer.appendChild(t);
   }
 
   document.body.appendChild(layer);
-  setTimeout(function () { layer.remove(); }, 1600);
+  setTimeout(function () { layer.remove(); }, 2100);
 }
 
 /* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */
