@@ -25,6 +25,17 @@ function cloudResetLocal() {
   cloudPinFp = '';
 }
 
+/* 缓存里的家庭 id。cloud.js 把它捂在模块里，只留了这个键，读它比再发一次请求快。
+   注意存进去的是 JSON 字符串（"uuid" 带引号），不 parse 会原样把引号显示出来 */
+function famCachedId() {
+  try {
+    const raw = localStorage.getItem('wengu_cloud_family_v1');
+    if (!raw) return '';
+    const v = JSON.parse(raw);
+    return typeof v === 'string' ? v : '';
+  } catch (e) { return ''; }
+}
+
 /* 管理页那张「家庭成员」卡片：说清楚现在绑没绑、怎么把另一个账号拉进来 */
 function renderFamilyBox() {
   const rows = document.getElementById('famRows');
@@ -36,7 +47,8 @@ function renderFamilyBox() {
   if (!rows) return;
 
   const ready = cloud.enabled && cloud.hasSession();
-  const signed = ready ? (cloud.session() || {}).email || '' : '';
+  const ses = ready ? (cloud.session() || {}) : {};
+  const signed = ses.email || '';
 
   if (!ready) {
     rows.innerHTML = admRow(T.admCloudRowUser, '—') +
@@ -48,7 +60,12 @@ function renderFamilyBox() {
     return;
   }
 
-  rows.innerHTML = admRow(T.admCloudRowUser, esc(signed || '—'));
+  // 三行把「这个账号是谁、属于哪个家」说全，不用再去翻浏览器的本地存储
+  const fid = famCachedId();
+  rows.innerHTML =
+    admRow(T.admCloudRowUser, esc(signed || '—')) +
+    admRow(T.famRowUid, ses.uid ? '<code>' + esc(ses.uid) + '</code>' : esc('—')) +
+    admRow(T.famRowFid, fid ? '<code>' + esc(fid) + '</code>' : esc(T.famRowFidNone));
 
   if (tip) tip.textContent = T.admFamilyTip;
   if (gen) gen.disabled = famBusy;
