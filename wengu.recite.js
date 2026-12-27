@@ -1,0 +1,228 @@
+/* 温故 WenGu · 课文抽背
+ * 进度页顶上那张卡：一次抽一个分句，孩子把下一句说出来，再点开对照。
+ * 为什么按「分句」而不是按「句」抽：《大自然的声音》第 2 段有一句 90 多字，
+ * 整句背下来是任务，不是练习。按逗号切成半句，正好一次一口。
+ * 与其它文件共享全局作用域（普通 <script>，不是 ES module），加载顺序见 index.html 末尾。
+ */
+
+const RECITE_TEXTS = [
+  {
+    id: 'dzrdsy',
+    title: '《大自然的声音》',
+    sub: '三上 · 第21课',
+    paras: [
+      ['大自然有许多美妙的声音。'],
+      [
+        '风，是大自然的音乐家。',
+        '他会在森林里演奏他的手风琴。',
+        '当他翻动树叶，树叶便像歌手一样，唱出各种不同的歌曲。',
+        '不一样的树叶，有不一样的声音；不一样的季节，有不一样的音乐。',
+        '当微风拂过，那声音轻轻柔柔的，好像呢喃细语，让人感受到大自然的温柔；',
+        '当狂风吹起，整座森林都激动起来，合奏出一首雄伟的乐曲，那声音充满力量，令人感受到大自然的威力。'
+      ],
+      [
+        '水，也是大自然的音乐家。',
+        '下雨的时候，他喜欢玩打击乐器。',
+        '小雨滴敲敲打打，一场热闹的音乐会便开始了。',
+        '滴滴答答……叮叮咚咚……',
+        '所有的树林，树林里的每片树叶；所有的房子，房子的屋顶和窗户，都发出不同的声音。',
+        '当小雨滴汇聚起来，他们便一起唱着歌：',
+        '小溪淙淙，流向河流；河流潺潺，流向大海；大海哗哗，汹涌澎湃。',
+        '从一首轻快的山中小曲，唱到波澜壮阔的海洋大合唱。'
+      ],
+      [
+        '动物是大自然的歌手。',
+        '走在公园里，听听树上叽叽喳喳的鸟叫；',
+        '坐在一棵树下，听听唧哩哩唧哩哩的虫鸣；',
+        '在水塘边散步，听听青蛙的歌唱。',
+        '你知道他们唱的是什么吗？',
+        '他们的歌声好像告诉我们：“我在歌唱，我很快乐！”'
+      ]
+    ]
+  }
+];
+
+const RECITE_KEY = 'wengu_recite_v1';
+
+let recTextIdx = 0;
+let recUnits = [];      // 切好的分句
+let recCur = -1;        // 当前抽到的下标
+let recShown = false;   // 答案是不是已经点开了
+let recStore = null;    // { [textId]: { ok: [..], bad: {idx:n} } }
+
+/* 按标点切分句，标点留在句尾 —— 背的时候标点也是要背的 */
+function reciteUnits(text) {
+  const out = [];
+  (text.paras || []).forEach(function (par, pi) {
+    (par || []).forEach(function (line) {
+      const parts = String(line).match(/[^，；：。？！]+[，；：。？！”’]?/g) || [line];
+      parts.forEach(function (s) {
+        const t = String(s).trim();
+        if (t) out.push({ s: t, p: pi });
+      });
+    });
+  });
+  return out;
+}
+
+function reciteLoad() {
+  if (recStore) return recStore;
+  try {
+    const raw = localStorage.getItem(RECITE_KEY);
+    recStore = raw ? JSON.parse(raw) : {};
+  } catch (e) { recStore = {}; }
+  if (!recStore || typeof recStore !== 'object') recStore = {};
+  return recStore;
+}
+
+function reciteSave() {
+  try { localStorage.setItem(RECITE_KEY, JSON.stringify(recStore || {})); } catch (e) {}
+}
+
+function reciteBook(id) {
+  const all = reciteLoad();
+  const one = all[id];
+  if (!one || typeof one !== 'object') {
+    all[id] = { ok: [], bad: {} };
+    return all[id];
+  }
+  if (!Array.isArray(one.ok)) one.ok = [];
+  if (!one.bad || typeof one.bad !== 'object') one.bad = {};
+  return one;
+}
+
+function reciteText() {
+  return RECITE_TEXTS[recTextIdx] || RECITE_TEXTS[0];
+}
+
+function renderRecite() {
+  const card = document.getElementById('recCard');
+  if (!card) return;
+
+  const text = reciteText();
+  const book = reciteBook(text.id);
+  const total = recUnits.length;
+
+  const title = document.getElementById('recTitle');
+  const sub = document.getElementById('recSub');
+  const front = document.getElementById('recFront');
+  const back = document.getElementById('recBack');
+  const tip = document.getElementById('recTip');
+  const prog = document.getElementById('recProg');
+  const show = document.getElementById('recShow');
+  const ok = document.getElementById('recOk');
+  const no = document.getElementById('recNo');
+  const draw = document.getElementById('recDraw');
+
+  if (title) title.textContent = T.recTitle;
+  if (sub) sub.textContent = text.title + ' · ' + text.sub;
+  if (prog) prog.textContent = tpl(T.recProgress, { a: String(book.ok.length), n: String(total) });
+
+  const has = recCur >= 0 && recCur < total;
+  if (draw) draw.textContent = has ? T.recDrawNext : T.recDraw;
+
+  if (!has) {
+    if (front) { front.textContent = T.recIdle; front.className = 'rec-front idle'; }
+    if (back) { back.hidden = true; back.textContent = ''; }
+    if (tip) tip.textContent = T.recTip;
+    [show, ok, no].forEach(function (b) { if (b) b.disabled = true; });
+    return;
+  }
+
+  const cur = recUnits[recCur];
+  const next = recUnits[recCur + 1];
+  if (front) {
+    front.className = 'rec-front';
+    front.textContent = cur.s;
+  }
+  if (back) {
+    back.hidden = !recShown;
+    back.textContent = next ? next.s : T.recLastTip;
+  }
+  if (tip) tip.textContent = T.recTip;
+
+  [show, ok, no].forEach(function (b) { if (b) b.disabled = false; });
+  if (show) show.disabled = recShown || !next;
+}
+
+/* 抽一句：先把没背对的挑出来，再挑没背过的，最后才是背对过的 */
+function reciteDraw() {
+  const text = reciteText();
+  const book = reciteBook(text.id);
+  const total = recUnits.length;
+  if (!total) return;
+
+  const okSet = {};
+  book.ok.forEach(function (i) { okSet[i] = 1; });
+
+  const pool = [];
+  for (let i = 0; i < total - 1; i++) {       // 最后一句没有「下一句」，不抽
+    let w = 1;
+    if (book.bad[i]) w = 4;                    // 没背下来的，权重高，常回来
+    else if (okSet[i]) w = 0.25;               // 背对过的，偶尔抽查
+    for (let k = 0; k < Math.round(w * 4); k++) pool.push(i);
+  }
+  if (!pool.length) return;
+
+  let pick = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && pick === recCur) pick = pool[(pool.indexOf(pick) + 7) % pool.length];
+
+  recCur = pick;
+  recShown = false;
+  renderRecite();
+}
+
+function reciteAnswer() {
+  recShown = true;
+  renderRecite();
+}
+
+function reciteMark(good) {
+  if (recCur < 0) return;
+  const text = reciteText();
+  const book = reciteBook(text.id);
+
+  if (good) {
+    if (book.ok.indexOf(recCur) < 0) book.ok.push(recCur);
+    delete book.bad[recCur];
+  } else {
+    book.bad[recCur] = (Number(book.bad[recCur]) || 0) + 1;
+    const at = book.ok.indexOf(recCur);
+    if (at >= 0) book.ok.splice(at, 1);
+    recShown = true;                           // 没背下来就把答案摊开
+  }
+  reciteSave();
+
+  toast(good ? T.recOkToast : T.recNoToast);
+  if (good) {
+    renderRecite();
+    reciteDraw();
+  } else {
+    renderRecite();
+  }
+}
+
+function initRecite() {
+  const card = document.getElementById('recCard');
+  if (!card) return;
+
+  recUnits = reciteUnits(reciteText());
+  reciteLoad();
+
+  const draw = document.getElementById('recDraw');
+  const show = document.getElementById('recShow');
+  const ok = document.getElementById('recOk');
+  const no = document.getElementById('recNo');
+
+  if (draw) draw.addEventListener('click', reciteDraw);
+  if (show) show.addEventListener('click', reciteAnswer);
+  if (ok) ok.addEventListener('click', function () { reciteMark(true); });
+  if (no) no.addEventListener('click', function () { reciteMark(false); });
+
+  // 四个按钮的字也来自配置，别只绑事件不写字 —— 那样界面上就是四块空白
+  if (show) show.textContent = T.recShow;
+  if (ok) ok.textContent = T.recOk;
+  if (no) no.textContent = T.recNo;
+
+  renderRecite();
+}

@@ -104,6 +104,7 @@ function init() {
   initKp();
   initKpMiss();
   initKpSpeak();
+  initRecite();
   initGate();
   initOffline();
 
