@@ -173,4 +173,125 @@ function initFamily() {
   }
 
   renderFamilyBox();
+  initMemberBox();
+}
+
+/* ===================== 用户管理 =====================
+ * 这张卡只给管理员看：家里有哪些账号、谁被提成了管理员、把谁请出去。
+ * 没有管理员标记的账号连卡片都不渲染 —— 少一个入口就少一次误操作。
+ */
+
+let memRows = null;     // null = 还没拉过
+let memBusy = '';       // 正在等哪一行，避免连点
+
+function memSelf() {
+  const s = cloud.session() || {};
+  return s.uid || '';
+}
+
+/* 列表里的时间只到「几月几号」，不需要精确到分 */
+function memDay(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+function memMailOf(uid) {
+  const hit = (memRows || []).filter(function (r) { return r.user_id === uid; })[0];
+  return (hit && hit.email) || uid;
+}
+
+function renderMemberBox() {
+  const card = document.getElementById('memCard');
+  const box = document.getElementById('memList');
+  if (!card || !box) return;
+
+  const me = memSelf();
+  const rows = memRows || [];
+  const mine = rows.filter(function (r) { return r.user_id === me; })[0];
+  const amAdmin = !!(mine && mine.is_admin);
+
+  if (!me || !amAdmin) { card.hidden = true; box.innerHTML = ''; return; }
+  card.hidden = false;
+
+  if (!rows.length) {
+    box.innerHTML = '<div class="mem-row"><div class="mem-main"><span class="mem-meta">' +
+      esc(T.memEmpty) + '</span></div></div>';
+    return;
+  }
+
+  box.innerHTML = rows.map(function (r) {
+    const self = r.user_id === me;
+    const meta = [r.is_admin ? T.memRoleAdmin : T.memRoleMember];
+    if (r.joined_at) meta.push(tpl(T.memJoined, { d: memDay(r.joined_at) }));
+    if (self) meta.push(T.memSelf);
+
+    const dis = memBusy ? ' disabled' : '';
+    const acts = self ? '' :
+      '<button class="mem-btn' + (r.is_admin ? ' on' : '') + '" data-uid="' + esc(r.user_id) +
+        '" data-act="' + (r.is_admin ? 'demote' : 'promote') + '"' + dis + '>' +
+        (r.is_admin ? T.memSetMember : T.memSetAdmin) + '</button>' +
+      '<button class="mem-btn danger" data-uid="' + esc(r.user_id) + '" data-act="kick"' + dis + '>' +
+        T.memKick + '</button>';
+
+    return '<div class="mem-row' + (self ? ' me' : '') + '">' +
+      '<div class="mem-main">' +
+        '<b class="mem-mail">' + esc(r.email || r.user_id) + '</b>' +
+        '<span class="mem-meta">' + esc(meta.join(' · ')) + '</span>' +
+      '</div>' +
+      (acts ? '<div class="mem-acts">' + acts + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+/* 名单是异步拿的：渲染先跑（卡片可能还是隐藏的），拿到再补一次 */
+function loadMembers() {
+  if (!cloud.enabled || !cloud.hasSession()) { memRows = null; renderMemberBox(); return; }
+  cloud
+    .listMembers()
+    .then(function (rows) { memRows = rows || []; renderMemberBox(); })
+    .catch(function () { memRows = null; renderMemberBox(); });
+}
+
+function onMemAct(e) {
+  const btn = e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!btn || memBusy) return;
+
+  const uid = btn.getAttribute('data-uid');
+  const act = btn.getAttribute('data-act');
+  const mail = memMailOf(uid);
+
+  if (act === 'kick' && !window.confirm(tpl(T.memKickAsk, { m: mail }))) return;
+
+  memBusy = act;
+  renderMemberBox();
+
+  const job = act === 'kick'
+    ? cloud.removeMember(uid).then(function () { toast(T.memKickDone); })
+    : cloud.setMemberAdmin(uid, act === 'promote').then(function () {
+        toast(act === 'promote' ? T.memSetAdminDone : T.memSetMemberDone);
+      });
+
+  job
+    .catch(function (err) {
+      toast(tpl(T.memFail, { msg: String((err && err.message) || err) }));
+    })
+    .then(function () {
+      memBusy = '';
+      // 改完重新拉一遍：权限变了，按钮该跟着变
+      return cloud.listMembers().then(function (rows) { memRows = rows || []; }).catch(function () {});
+    })
+    .then(function () {
+      renderMemberBox();
+      // 管理员身份可能被自己改了 → 家庭卡片那三行的可见性也跟着重画
+      renderFamilyBox();
+    });
+}
+
+function initMemberBox() {
+  const box = document.getElementById('memList');
+  if (box) box.addEventListener('click', onMemAct);
+  renderMemberBox();
+  loadMembers();
 }
