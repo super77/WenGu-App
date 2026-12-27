@@ -369,14 +369,28 @@ function buildHabits() {
   const grid = document.getElementById('habitGrid');
   if (!grid) return;
 
-  CFG.habits.forEach(function (h) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'habit';
-    btn.dataset.habit = h.key;
-    btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
-    bindHabitBtn(btn, h.key);
-    grid.appendChild(btn);
+  /* 好习惯在上（先夸），坏习惯在下，两组各带一个小标题和各自颜色 */
+  [
+    { kind: 'good', label: T.habitGoodGroup },
+    { kind: 'bad',  label: T.habitBadGroup }
+  ].forEach(function (g) {
+    const list = CFG.habits.filter(function (h) { return (h.kind || 'bad') === g.kind; });
+    if (!list.length) return;
+
+    const head = document.createElement('div');
+    head.className = 'habit-head is-' + g.kind;
+    head.textContent = g.label;
+    grid.appendChild(head);
+
+    list.forEach(function (h) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'habit habit-' + g.kind;
+      btn.dataset.habit = h.key;
+      btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
+      bindHabitBtn(btn, h.key);
+      grid.appendChild(btn);
+    });
   });
 
   document.getElementById('parentToggle').addEventListener('click', function () {
@@ -431,6 +445,12 @@ function bumpHabit(key, delta) {
 }
 
 /* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */
+/* 这一条是「夸」还是「要改」；老数据里没有 kind，一律当坏习惯 */
+function isGoodHabit(key) {
+  const h = CFG.habits.filter(function (x) { return x.key === key; })[0];
+  return !!h && h.kind === 'good';
+}
+
 function renderHabits() {
   const grid = document.getElementById('habitGrid');
   if (!grid) return;

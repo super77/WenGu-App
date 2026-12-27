@@ -31,9 +31,15 @@ function statsOfDay(k) {
   const study = list.filter(function (r) { return r.key === 'study'; });
 
   let habits = 0;
+  let praise = 0;
   study.forEach(function (r) {
     if (!r.habits) return;
-    Object.keys(r.habits).forEach(function (key) { habits += safeNum(r.habits[key], 0); });
+    Object.keys(r.habits).forEach(function (key) {
+      const n = safeNum(r.habits[key], 0);
+      // 好习惯算「夸」，坏习惯算「提醒」，分开记
+      if (isGoodHabit(key)) praise += n;
+      else habits += n;
+    });
   });
 
   const hw = state.homework.filter(function (h) { return dayKey(h.at) === k; });
@@ -43,6 +49,7 @@ function statsOfDay(k) {
     segs: study.length,
     interrupts: list.filter(function (r) { return r.key === TOILET_KEY && r.interrupt === true; }).length,
     habits: habits,
+    praise: praise,
     hwDone: hw.filter(function (h) { return h.status === 'done'; }).length,
     hwAll: hw.length,
     playSec: sumBy(list, 'play')
@@ -62,6 +69,7 @@ function renderStats() {
     { label: T.statsPlay, value: s.playSec > 0 ? fmtDur(s.playSec) : T.statsNone },
     { label: T.statsBreak, value: s.interrupts > 0 ? tpl(T.statsTimes, { n: s.interrupts }) : T.statsNone, hot: s.interrupts > 0 },
     { label: T.statsHabit, value: s.habits > 0 ? tpl(T.statsTimes, { n: s.habits }) : T.statsNone, hot: s.habits > 0 },
+    { label: T.statsPraise, value: s.praise > 0 ? tpl(T.statsTimes, { n: s.praise }) : T.statsNone, good: s.praise > 0 },
     { label: T.statsHw, value: s.hwAll > 0 ? s.hwDone + '/' + s.hwAll : T.statsNone, good: s.hwAll > 0 && s.hwDone === s.hwAll }
   ];
 
@@ -431,6 +439,7 @@ function buildReport() {
     segs: st.segs,
     brk: st.interrupts,
     habit: st.habits,
+    praise: st.praise,
     hw: st.hwAll > 0 ? st.hwDone + '/' + st.hwAll : T.statsNone
   });
   ctx.fillStyle = 'rgba(255,255,255,' + R.alpha.date + ')';

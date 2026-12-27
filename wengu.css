@@ -1798,6 +1798,8 @@
   .stat:nth-child(4) { --dopa: var(--dopa4); background: var(--dopaT4); }
   .stat:nth-child(5) { --dopa: var(--dopa5); background: var(--dopaT5); }
   .stat:nth-child(6) { --dopa: var(--dopa6); background: var(--dopaT6); }
+  /* 七格时最后一行只剩作业，让它横跨两列，别孤零零占三分之一 */
+  .stat:nth-child(7) { --dopa: var(--dopa2); background: var(--dopaT2); grid-column: span 2; }
 
   /* ===== 回看：挑一天看当天明细 ===== */
   .day-pick {
@@ -3480,6 +3482,17 @@
     gap: 8px;
   }
 
+  /* 两组的小标题：好习惯薄荷绿，要改的淡紫灰 */
+  .habit-head {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+
+  .habit-head.is-good { color: #17845a; }
+  .habit-head.is-bad  { color: var(--sub); margin-top: 10px; }
+
   .habit {
     position: relative;
     padding: 9px 10px;
@@ -3497,6 +3510,19 @@
     color: var(--accent-ink);
     background: var(--accent-tint);
     border-color: #ffd0e4;
+  }
+
+  /* 好习惯：薄荷绿底，夸一次就更实一点 */
+  .habit-good {
+    color: #16794f;
+    background: #eafaf1;
+    border-color: #d0f0de;
+  }
+
+  .habit-good.has {
+    color: #0d6b41;
+    background: #cdf3dd;
+    border-color: #8fdbb5;
   }
 
   .habit:disabled { opacity: 0.42; cursor: not-allowed; }
