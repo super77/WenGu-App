@@ -8,6 +8,7 @@
 const RECITE_TEXTS = [
   {
     id: 'dzrdsy',
+    pointId: 'chn-3a-u7-t1',
     title: '《大自然的声音》',
     sub: '三上 · 第21课',
     paras: [
@@ -37,6 +38,34 @@ const RECITE_TEXTS = [
         '在水塘边散步，听听青蛙的歌唱。',
         '你知道他们唱的是什么吗？',
         '他们的歌声好像告诉我们：“我在歌唱，我很快乐！”'
+      ]
+    ]
+  },
+  {
+    id: 'qtdy',
+    pointId: 'chn-3a-u2-t1',
+    title: '《秋天的雨》',
+    sub: '三上 · 第6课 · 第2自然段',
+    paras: [
+      [
+        '秋天的雨，有一盒五彩缤纷的颜料。',
+        '你看，它把黄色给了银杏树，黄黄的叶子像一把把小扇子，扇哪扇哪，扇走了夏天的炎热。',
+        '它把红色给了枫树，红红的枫叶像一枚枚邮票，飘哇飘哇，邮来了秋天的凉爽。',
+        '金黄色是给田野的，看，田野像金色的海洋。',
+        '橙红色是给果树的，橘子、柿子你挤我碰，争着要人们去摘呢！',
+        '菊花仙子得到的颜色就更多了，紫红的、淡黄的、雪白的……美丽的菊花在秋雨里频频点头。'
+      ]
+    ]
+  },
+  {
+    id: 'sg',
+    pointId: 'chn-3a-u8-t1',
+    title: '《司马光》',
+    sub: '三上 · 第24课 · 全文',
+    paras: [
+      [
+        '群儿戏于庭，一儿登瓮，足跌没水中。',
+        '众皆弃去，光持石击瓮破之，水迸，儿得活。'
       ]
     ]
   }
@@ -93,6 +122,26 @@ function reciteBook(id) {
 
 function reciteText() {
   return RECITE_TEXTS[recTextIdx] || RECITE_TEXTS[0];
+}
+
+/* 课文背诵列表里点「抽背」：切到这一篇，立刻抽一句，并把卡滚到眼前 */
+function reciteSetText(pointId) {
+  let idx = -1;
+  for (let i = 0; i < RECITE_TEXTS.length; i++) {
+    if (RECITE_TEXTS[i].pointId === pointId) { idx = i; break; }
+  }
+  if (idx < 0) return false;
+
+  recTextIdx = idx;
+  recUnits = reciteUnits(reciteText());
+  recCur = -1;
+  recShown = false;
+  renderRecite();
+  reciteDraw();
+
+  const card = document.getElementById('recCard');
+  if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return true;
 }
 
 function renderRecite() {
