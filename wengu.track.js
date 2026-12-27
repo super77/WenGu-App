@@ -41,7 +41,7 @@ function rolloverIfNewDay() {
 
   settleCrossDayRuns();
   mistakeFilter = '';
-  ensureReviewHomework();                // 新的一天先摆上那条默认的「回顾」
+  ensureDailyHomework();                 // 新的一天先摆上默认的「回顾」和「讲题」
   saveState();
 
   const dateEl = document.getElementById('dateText');

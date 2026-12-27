@@ -275,8 +275,10 @@ function normalizeHomework(h) {
   const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.fromDay, '')) ? h.fromDay : '';
   // 今天拿到清单里在做的那条老作业：原日期不动，只记着「今天在用」，第二天自动失效
   const usedOn = /^\d{4}-\d{2}-\d{2}$/.test(safeStr(h.usedOn, '')) ? h.usedOn : '';
-  // 每天自动塞的那条「回顾」带 auto 标记，靠它判断今天到底加过没有
-  const auto = safeStr(h.auto, '') === 'review' ? 'review' : '';
+  // 每天自动塞的那两条「回顾」「讲题」带 auto 标记，靠它判断今天到底加过没有。
+  // 白名单写死：认不出的标记一律清掉，免得脏数据被当成系统作业
+  const autoRaw = safeStr(h.auto, '');
+  const auto = (autoRaw === 'review' || autoRaw === 'talk') ? autoRaw : '';
   return {
     id: safeNum(h.id, at),
     title: title,

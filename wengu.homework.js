@@ -196,41 +196,55 @@ function isSchoolDay(k) {
   return days.indexOf(k) >= 0;
 }
 
-/* 默认作业「回顾」：一天只加一次，家长自己删了当天也不再补；周末和假期不加 */
-const HW_REVIEW_KEY = 'wengu_review_day_v1';
-let hwReviewDay = '';
+/* 每天自动摆的默认作业：回顾 + 讲题。一天只各加一次，家长自己删了当天也不再补；
+   周末和假期不加。讲题是让孩子把今天会的题讲一遍，比再做十道题更能看出懂没懂。 */
+const HW_DAILY_DEFS = [
+  { auto: 'review', title: 'hwReview', markKey: 'wengu_review_day_v1' },
+  { auto: 'talk',   title: 'hwTalk',   markKey: 'wengu_talk_day_v1' }
+];
+let hwDailyDay = '';
 
-function ensureReviewHomework(now) {
+function ensureDailyHomework(now) {
   const ts = now || Date.now();
   const k = dayKey(ts);
-  if (k === hwReviewDay) return false;
-  hwReviewDay = k;
+  if (k === hwDailyDay) return false;
+  hwDailyDay = k;
   if (!isSchoolDay(k)) return false;
 
-  // 别的设备可能已经加过：今天已经有「回顾」就不再添第二条
-  const has = state.homework.some(function (h) {
-    return h.auto === 'review' && dayKey(h.at) === k;
-  });
-  let marked = '';
-  try { marked = localStorage.getItem(HW_REVIEW_KEY) || ''; } catch (e) {}
-  if (has || marked === k) {
-    try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
-    return false;
-  }
+  let added = false;
+  HW_DAILY_DEFS.forEach(function (d, i) {
+    // 别的设备可能已经加过：今天已经有这一条就不再添第二条
+    const has = state.homework.some(function (h) {
+      return h.auto === d.auto && dayKey(h.at) === k;
+    });
+    let marked = '';
+    try { marked = localStorage.getItem(d.markKey) || ''; } catch (e) {}
+    if (has || marked === k) {
+      try { localStorage.setItem(d.markKey, k); } catch (e) {}
+      return;
+    }
 
-  state.homework.push({
-    id: ts,
-    title: T.hwReview,
-    subject: '',
-    status: 'todo',
-    missing: false,
-    cat: '',
-    at: ts,
-    updated: ts,
-    auto: 'review'
+    state.homework.push({
+      id: ts + i,
+      title: T[d.title],
+      subject: '',
+      status: 'todo',
+      missing: false,
+      cat: '',
+      at: ts,
+      updated: ts,
+      auto: d.auto
+    });
+    try { localStorage.setItem(d.markKey, k); } catch (e) {}
+    added = true;
   });
-  try { localStorage.setItem(HW_REVIEW_KEY, k); } catch (e) {}
-  return true;
+
+  return added;
+}
+
+/* 老名字：调用点和测试还在用，指向同一件事 */
+function ensureReviewHomework(now) {
+  return ensureDailyHomework(now);
 }
 
 /* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */

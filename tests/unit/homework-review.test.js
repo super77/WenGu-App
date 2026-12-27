@@ -98,3 +98,46 @@ test('ensureReviewHomework：同一天第二次调用不再动手', async (t) =>
   page.window.saveState();
   assert.strictEqual(savedHomework(page).filter((h) => h.auto === 'review').length, 1);
 });
+
+test('ensureDailyHomework：上学日连「讲题」一起摆上', async (t) => {
+  const page = await openSeeded([]);
+  t.after(() => page.close());
+
+  assert.strictEqual(page.window.ensureDailyHomework(SCHOOL_DAY), true, '周五该加');
+  page.window.saveState();
+
+  const list = savedHomework(page);
+  const talk = list.filter((h) => h.auto === 'talk');
+  assert.strictEqual(talk.length, 1, '讲题一天也只加一条');
+  assert.strictEqual(talk[0].title, '讲题');
+  assert.strictEqual(talk[0].status, 'todo');
+  assert.strictEqual(list.filter((h) => h.auto === 'review').length, 1, '回顾照旧还在');
+  assert.notStrictEqual(talk[0].id, list.filter((h) => h.auto === 'review')[0].id, '两条 id 不能撞');
+});
+
+test('ensureDailyHomework：讲题被家长删了，当天也不再补', async (t) => {
+  const k = localDayKey(new Date(SCHOOL_DAY));
+  const page = await openSeeded([], { 'wengu_talk_day_v1': k });
+  t.after(() => page.close());
+
+  page.window.ensureDailyHomework(SCHOOL_DAY);
+  page.window.saveState();
+
+  const list = savedHomework(page);
+  assert.strictEqual(list.filter((h) => h.auto === 'talk').length, 0, '讲题删了就别长回来');
+  assert.strictEqual(list.filter((h) => h.auto === 'review').length, 1, '回顾不受影响，各管各的');
+});
+
+test('normalizeHomework：auto 白名单得认 talk，脏标记照旧清掉', async (t) => {
+  const now = Date.now();
+  const page = await openSeeded([
+    { id: 9, at: now, title: '讲题', status: 'todo', auto: 'talk' },
+    { id: 10, at: now, title: '随便写的', status: 'todo', auto: 'whatever' },
+  ]);
+  t.after(() => page.close());
+  page.window.saveState();
+
+  const list = savedHomework(page);
+  assert.strictEqual(list.find((h) => h.id === 9).auto, 'talk', '讲题的标记不能被抹掉，否则多端会重复加');
+  assert.strictEqual(list.find((h) => h.id === 10).auto, '', '认不出的标记一律清掉');
+});

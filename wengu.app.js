@@ -39,7 +39,7 @@ function init() {
   loadWeather();
   setInterval(loadWeather, CFG.weather.pollMs);
   if (settleCrossDayRuns()) saveState();   // 上次关页面时还挂着计时：先按昨天收尾
-  if (ensureReviewHomework()) saveState();  // 每天一条默认作业「回顾」
+  if (ensureDailyHomework()) saveState();  // 每天两条默认作业：「回顾」和「讲题」
   renderAll();
   initStudyForm();
   initHomework();
