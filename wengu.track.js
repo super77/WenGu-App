@@ -442,6 +442,66 @@ function bumpHabit(key, delta) {
   else f.habits[key] = next;
   saveState();
   renderHabits();
+  // 夸的话撒一把小红花；减数（长按）不撒，免得撤一次还庆祝
+  if (delta > 0 && isGoodHabit(key)) praiseFx(key);
+}
+
+/* 一朵五瓣小红花，花心是黄的。用内联 SVG 而不是 emoji：
+   emoji 在 Windows / iPad 上长得不一样，红色也不一致 */
+const FLOWER_SVG =
+  '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<g fill="#ff4d6d">' +
+      '<ellipse cx="20" cy="10" rx="6.2" ry="9.2"/>' +
+      '<ellipse cx="20" cy="10" rx="6.2" ry="9.2" transform="rotate(72 20 20)"/>' +
+      '<ellipse cx="20" cy="10" rx="6.2" ry="9.2" transform="rotate(144 20 20)"/>' +
+      '<ellipse cx="20" cy="10" rx="6.2" ry="9.2" transform="rotate(216 20 20)"/>' +
+      '<ellipse cx="20" cy="10" rx="6.2" ry="9.2" transform="rotate(288 20 20)"/>' +
+    '</g>' +
+    '<circle cx="20" cy="20" r="5.2" fill="#ffd166"/>' +
+    '<circle cx="20" cy="20" r="2.2" fill="#f4a300"/>' +
+  '</svg>';
+
+/* 夸一次：全屏撒花。从被点的那个按钮位置炸开一圈小花，中间再开一朵大的。
+   pointer-events: none，不挡任何点击；1.6 秒后整层自己删掉 */
+function praiseFx(key) {
+  // 连点几下别叠成一坨：手上已经有两层在播就放过这一次
+  if (document.querySelectorAll('.praise-fx').length >= 2) return;
+
+  const from = document.querySelector('.habit[data-habit="' + key + '"]');
+  const r = from ? from.getBoundingClientRect() : null;
+  const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
+  const cy = r ? r.top + r.height / 2 : window.innerHeight / 2;
+
+  const layer = document.createElement('div');
+  layer.className = 'praise-fx';
+
+  const big = document.createElement('span');
+  big.className = 'praise-big';
+  big.style.left = cx + 'px';
+  big.style.top = (cy - 44) + 'px';        // 飘在按钮上方，别糊住刚点的那个和它的计数
+  big.innerHTML = FLOWER_SVG;
+  layer.appendChild(big);
+
+  const n = 16;
+  for (let i = 0; i < n; i += 1) {
+    const f = document.createElement('span');
+    f.className = 'praise-flower';
+    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.6;
+    const dist = 120 + Math.random() * 240;      // 飞得远一点，才像撒满整屏
+    const size = 0.45 + Math.random() * 0.65;
+    f.style.left = cx + 'px';
+    f.style.top = cy + 'px';
+    f.style.setProperty('--x', Math.round(Math.cos(ang) * dist) + 'px');
+    f.style.setProperty('--y', Math.round(Math.sin(ang) * dist) + 'px');
+    f.style.setProperty('--s', size.toFixed(2));
+    f.style.setProperty('--r', Math.round(Math.random() * 300 - 150) + 'deg');
+    f.style.animationDelay = (Math.random() * 0.1).toFixed(2) + 's';
+    f.innerHTML = FLOWER_SVG;
+    layer.appendChild(f);
+  }
+
+  document.body.appendChild(layer);
+  setTimeout(function () { layer.remove(); }, 1700);
 }
 
 /* 计数为 0 时不显示数字；休息中、空闲时整块置灰 */

@@ -3549,6 +3549,56 @@
 
   .habit:disabled { opacity: 0.42; cursor: not-allowed; }
 
+  /* ===== 夸一次的小红花：整层不接点击，播完自己删 ===== */
+  .praise-fx {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .praise-big,
+  .praise-flower {
+    position: absolute;
+    display: block;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0 -17px;
+    will-change: transform, opacity;
+  }
+
+  .praise-big svg,
+  .praise-flower svg { display: block; width: 100%; height: 100%; }
+
+  .praise-big {
+    width: 92px;
+    height: 92px;
+    margin: -46px 0 0 -46px;
+    animation: praiseBloom 1.15s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+  }
+
+  @keyframes praiseBloom {
+    0%   { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+    30%  { opacity: 1; transform: scale(1.12) rotate(8deg); }
+    62%  { opacity: 1; transform: scale(1) rotate(0deg); }
+    100% { opacity: 0; transform: scale(1.3) rotate(0deg); }
+  }
+
+  .praise-flower {
+    animation: praiseFly 1.2s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+  }
+
+  @keyframes praiseFly {
+    0%   { opacity: 0; transform: translate(0, 0) scale(0.2) rotate(0deg); }
+    16%  { opacity: 1; }
+    70%  { opacity: 1; }
+    100% {
+      opacity: 0;
+      transform: translate(var(--x, 0), var(--y, 0)) scale(var(--s, 1)) rotate(var(--r, 0deg));
+    }
+  }
+
   .habit-count {
     margin-left: auto;
     font-weight: 700;
