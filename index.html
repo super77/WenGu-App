@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my5eyvul">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5eyvul">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my5eyvul">
-<link rel="preload" as="script" href="./wengu.data.js?v=my5eyvul">
-<link rel="stylesheet" href="./wengu.css?v=my5eyvul">
+<link rel="preload" as="script" href="./wengu.config.js?v=my5f1osu">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my5f1osu">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my5f1osu">
+<link rel="preload" as="script" href="./wengu.data.js?v=my5f1osu">
+<link rel="stylesheet" href="./wengu.css?v=my5f1osu">
 </head>
 <body>
 
@@ -263,8 +263,6 @@
         </div>
       </form>
     </section>
-
-    <span class="foot"><span data-s="text.footNote"></span> · <button class="linkbtn" id="pinManageBtn" type="button" data-s="text.pinManage"></button></span>
   </div>
 
   <!-- ===== 天气 tab：当前温度 + 今日高低温/降水/紫外线 + 出门提醒 ===== -->
@@ -379,6 +377,17 @@
         <div class="sound-row">
           <button class="sound-btn" id="soundBtn" type="button" data-on="1"></button>
           <span class="sound-tip" data-s="text.eyeEveryTip"></span>
+        </div>
+      </div>
+
+      <!-- 4. 家长密码：原来在记录页底部，并进管理页 -->
+      <div class="adm-card">
+        <div class="adm-head">
+          <span class="adm-ico" aria-hidden="true">🔒</span>
+          <span class="adm-name" data-s="text.admPinTitle"></span>
+        </div>
+        <div class="adm-acts">
+          <button class="adm-btn" id="pinManageBtn" type="button" data-s="text.pinManage"></button>
         </div>
       </div>
     </section>
@@ -728,26 +737,26 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my5eyvul"></script>
-<script src="./wengu.knowledge.js?v=my5eyvul"></script>
-<script src="./wengu.cloud.js?v=my5eyvul"></script>
+<script src="./wengu.config.js?v=my5f1osu"></script>
+<script src="./wengu.knowledge.js?v=my5f1osu"></script>
+<script src="./wengu.cloud.js?v=my5f1osu"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my5eyvul"></script>
-<script src="./wengu.sync.js?v=my5eyvul"></script>
-<script src="./wengu.ui.js?v=my5eyvul"></script>
-<script src="./wengu.weather.js?v=my5eyvul"></script>
-<script src="./wengu.tabs.js?v=my5eyvul"></script>
-<script src="./wengu.kp.js?v=my5eyvul"></script>
-<script src="./wengu.study.js?v=my5eyvul"></script>
-<script src="./wengu.record.js?v=my5eyvul"></script>
-<script src="./wengu.calendar.js?v=my5eyvul"></script>
-<script src="./wengu.track.js?v=my5eyvul"></script>
-<script src="./wengu.sound.js?v=my5eyvul"></script>
-<script src="./wengu.form.js?v=my5eyvul"></script>
-<script src="./wengu.today.js?v=my5eyvul"></script>
-<script src="./wengu.homework.js?v=my5eyvul"></script>
-<script src="./wengu.school.js?v=my5eyvul"></script>
-<script src="./wengu.report.js?v=my5eyvul"></script>
-<script src="./wengu.app.js?v=my5eyvul"></script>
+<script src="./wengu.data.js?v=my5f1osu"></script>
+<script src="./wengu.sync.js?v=my5f1osu"></script>
+<script src="./wengu.ui.js?v=my5f1osu"></script>
+<script src="./wengu.weather.js?v=my5f1osu"></script>
+<script src="./wengu.tabs.js?v=my5f1osu"></script>
+<script src="./wengu.kp.js?v=my5f1osu"></script>
+<script src="./wengu.study.js?v=my5f1osu"></script>
+<script src="./wengu.record.js?v=my5f1osu"></script>
+<script src="./wengu.calendar.js?v=my5f1osu"></script>
+<script src="./wengu.track.js?v=my5f1osu"></script>
+<script src="./wengu.sound.js?v=my5f1osu"></script>
+<script src="./wengu.form.js?v=my5f1osu"></script>
+<script src="./wengu.today.js?v=my5f1osu"></script>
+<script src="./wengu.homework.js?v=my5f1osu"></script>
+<script src="./wengu.school.js?v=my5f1osu"></script>
+<script src="./wengu.report.js?v=my5f1osu"></script>
+<script src="./wengu.app.js?v=my5f1osu"></script>
 </body>
 </html>

@@ -2763,15 +2763,6 @@
     color: var(--empty, #cfc9de);
   }
 
-  .foot {
-    display: block;
-    margin-top: 22px;
-    text-align: center;
-    font-size: 11px;
-    color: var(--sub);
-    letter-spacing: 0.5px;
-  }
-
   /* 阶段切换提示 */
   .toast {
     position: fixed;
@@ -3586,17 +3577,6 @@
     line-height: 1.7;
     text-align: center;
     color: rgba(255, 255, 255, 0.72);
-  }
-
-  .linkbtn {
-    padding: 0;
-    font: inherit;
-    color: var(--accent-ink);
-    background: none;
-    border: none;
-    cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: var(--accent-tint);
   }
 
   /* ===== 确认弹窗：如厕结束前问一句「洗手了吗」 ===== */
