@@ -4574,32 +4574,40 @@
     box-shadow: 0 6px 18px var(--card-shadow);
   }
 
-  .rec-head {
+  /* 这些类名（rec-btn / rec-sub…）记录页早就用过了，必须限在这张卡里，
+     否则会把「语音抽背」「刷新」那两个按钮的样式一起改掉 */
+  .rec-card .rec-head {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
     gap: 8px;
   }
 
-  .rec-title {
+  .rec-card .rec-title {
     font-size: 15px;
     font-weight: 800;
     color: var(--ink);
   }
 
-  .rec-sub {
+  .rec-card .rec-sub {
+    /* 旧规则里那条 rec-sub 带 nowrap + 190px + 省略号，这里按住它：
+       课文名加段号比古诗长，截掉就分不清练的是哪一段 */
     font-size: 12px;
     color: var(--sub);
+    white-space: normal;
+    overflow: visible;
+    max-width: none;
+    text-overflow: clip;
   }
 
-  .rec-prog {
+  .rec-card .rec-prog {
     margin-left: auto;
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     color: var(--accent-ink);
   }
 
-  .rec-stage {
+  .rec-card .rec-stage {
     margin-top: 12px;
     min-height: 84px;
     display: flex;
@@ -4612,21 +4620,21 @@
   }
 
   /* 要背的那半句：大一点、重一点，孩子一眼能看清 */
-  .rec-front {
+  .rec-card .rec-front {
     font-size: 19px;
     font-weight: 700;
     line-height: 1.55;
     color: var(--ink);
   }
 
-  .rec-front.idle {
+  .rec-card .rec-front.idle {
     font-size: 13.5px;
     font-weight: 500;
     color: var(--sub);
   }
 
   /* 答案：绿一点，跟题面分开，扫一眼就知道哪句是答案 */
-  .rec-back {
+  .rec-card .rec-back {
     padding-top: 8px;
     font-size: 17px;
     font-weight: 700;
@@ -4635,14 +4643,14 @@
     border-top: 1px dashed rgba(43, 35, 80, 0.12);
   }
 
-  .rec-acts {
+  .rec-card .rec-acts {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 12px;
   }
 
-  .rec-btn {
+  .rec-card .rec-btn {
     padding: 9px 16px;
     font-family: inherit;
     font-size: 13.5px;
@@ -4654,21 +4662,21 @@
     cursor: pointer;
   }
 
-  .rec-btn.ok {
+  .rec-card .rec-btn.ok {
     color: #fff;
     background: var(--accent);
   }
 
-  .rec-btn.no {
+  .rec-card .rec-btn.no {
     color: #b8356b;
     background: #fdeef3;
   }
 
-  .rec-btn[disabled] { opacity: 0.45; cursor: default; }
+  .rec-card .rec-btn[disabled] { opacity: 0.45; cursor: default; }
 
-  .rec-btn:active { transform: scale(0.96); }
+  .rec-card .rec-btn:active { transform: scale(0.96); }
 
-  .rec-tip {
+  .rec-card .rec-tip {
     display: block;
     margin-top: 10px;
     font-size: 11.5px;
