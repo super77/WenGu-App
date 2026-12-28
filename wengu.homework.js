@@ -251,12 +251,47 @@ function ensureReviewHomework(now) {
 function histHomework() {
   const keys = hwTodayKeys();
   const today = dayKey(Date.now());
+  const seen = {};
   return state.homework.filter(function (h) {
     if (h.status === 'done') return false;
+    // 「回顾」「讲题」是每天自动加一条的，昨天那条留着没意义，别占历史清单
+    // （数据本身不删，用得上还能从云端拉回来）
+    if (h.auto && dayKey(h.at) !== today) return false;
     // 今天在做的老作业：原日期还留在过去，这里照样列着
     if (h.usedOn === today) return true;
     return keys.indexOf(dayKey(h.at)) < 0;
-  }).sort(function (a, b) { return b.at - a.at; });
+  }).sort(function (a, b) { return b.at - a.at; })
+    // 同名的只列最近一条：一天录一遍「改英卷」，没做完的会攒成好几行，
+    // 看着像有十几份活没干，其实是同一条活儿拖了几天。数据一条都不删。
+    .filter(function (h) {
+      const k = String(h.title || '').trim();
+      if (!k) return true;
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+}
+
+/* 同名作业还没做完，就别再新建一条：把它接到今天接着做。
+   原日期留着（清单上标「（12/25）」），历史里不会再多出一份同名副本。
+   已经做完的同名作业不接 —— 那是昨天那份，今天该新开。 */
+function adoptOldHomework(title, subject, now) {
+  const t = String(title || '').trim();
+  if (!t) return null;
+  const ts = now || Date.now();
+  const today = dayKey(ts);
+  const hit = state.homework
+    .filter(function (h) {
+      return h.status !== 'done' && String(h.title || '').trim() === t;
+    })
+    .sort(function (a, b) { return b.at - a.at })[0];
+  if (!hit) return null;
+
+  if (dayKey(hit.at) !== today) hit.usedOn = today;   // 这是「今天在做」的唯一标记
+  if (subject) hit.subject = subject;
+  if (!hit.cat) hit.cat = chipCatOf(t);
+  hit.updated = ts;
+  return hit;
 }
 
 /* 学习卡里的历史清单：一行一项，名字 + 一个日期小圆点，点一下就当今天的作业 */
