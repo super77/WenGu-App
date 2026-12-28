@@ -675,6 +675,16 @@ function kpSpeakBare(p) {
   return String((p && p.name) || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/^背诵/, '').trim();
 }
 
+/* 作者：条目里写了 author 就用；早年没写的古诗，从名字的括号里取（《所见》（袁枚））。
+   名言那些括号里装的是出处（《论语》），不是作者，别拿来当作者用 */
+function kpPoemAuthor(p) {
+  const au = String((p && p.author) || '').trim();
+  if (au) return au;
+  if (!p || p.type !== '古诗') return '';
+  const m = String(p.name || '').match(/（([^）]+)）|\(([^)]+)\)/);
+  return m ? String(m[1] || m[2] || '').trim() : '';
+}
+
 /* 名字里没有逗号的（《山行》《舟夜书所见》这种）当整首背：先报题目，再念第一句 */
 function kpSpeakIsPoem(p) {
   return p.type === '古诗' || !/[，；。？！]/.test(kpSpeakBare(p));
@@ -717,7 +727,10 @@ function kpSpeakSay() {
 
   let line = '';
   if (kpSpeakMode === 'whole') {
-    line = tpl(T.kpSpeakWhole, { n: n, name: name });
+    // 整首背：报题目时把作者一起报出来，孩子听着就知道是谁写的
+    const au = kpPoemAuthor(p);
+    line = au ? tpl(T.kpSpeakWholeA, { n: n, name: name, author: au })
+              : tpl(T.kpSpeakWhole, { n: n, name: name });
   } else if (kpSpeakMode === 'bymean') {
     if (!mean) { kpSpeakMode = 'pick'; syncKpModes(); toast(T.kpMeanNone); return; }
     line = tpl(T.kpSpeakByMean, { n: n, mean: mean });
@@ -764,7 +777,8 @@ function kpSpeakShow() {
   step.textContent = (kpSpeakAt + 1) + ' / ' + kpSpeakList.length;
 
   if (kpSpeakMode === 'whole') {
-    q.textContent = name + ' · 从头背一遍';
+    const au = kpPoemAuthor(p);
+    q.textContent = name + (au ? ' · ' + au : '') + ' · 从头背一遍';
   } else if (kpSpeakMode === 'bymean') {
     q.textContent = '释义：' + (kpMean(p) || '（这条还没写释义）');
   } else if (kpSpeakMode === 'mean') {
