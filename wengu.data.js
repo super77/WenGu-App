@@ -117,6 +117,9 @@ const DRILLS_FOR_KEEP = ['recite', 'write', 'note', 'trans'];
 /* 这一轮连着学满多久算该歇眼睛了：卡片右边到点就把「本轮已学」变红字。
    想改阈值只改这里（分钟 × 60） */
 const EYE_RED_SEC = 25 * 60;
+/* 一条记录/一条备注最多挂几张照片，normalizePhotos 要用 —— 同上，必须排在 loadState 前面，
+   否则读存档时踩 TDZ，整份本地数据会被当成坏数据丢掉 */
+const PHOTO_MAX = 6;
 
 let state = loadState();
 let ticker = null;
@@ -180,7 +183,6 @@ function normalizeHabitFix(fix) {
 }
 
 /* 照片：{ path, w, h, at }；没路径的丢掉，老数据里万一是字符串也认 */
-const PHOTO_MAX = 6;
 function normalizePhotos(list) {
   const out = [];
   if (!Array.isArray(list)) return out;
