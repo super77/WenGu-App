@@ -111,6 +111,9 @@ function initAdmin() {
   const rf = document.getElementById('admRefresh');
   if (rf) rf.addEventListener('click', renderAdmin);
 
+  // 「只在这台电脑上用」开关：勾上就彻底不碰云端
+  initCloudOff();
+
   // 把本机攒下的增量推到云端（点一下就开始，推的是 diff 不是整份）
   const up = document.getElementById('admUpload');
   if (up) {

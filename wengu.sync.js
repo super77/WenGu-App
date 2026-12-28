@@ -26,8 +26,31 @@ let cloudErr = '';
 let cloudBusy = false;
 let cloudLock = Promise.resolve();   // 云端请求串行队列
 
+/* ===================== 本机模式 =====================
+ * 一个开关解决「这份数据一条都不想上去」：开发、试功能、给第二个孩子试用，
+ * 不想污染家里那份云端数据的时候用。
+ * 打开之后：不登录、不拉不推、上传下载按钮失效，记录只落这个浏览器的 localStorage。
+ * 关掉之后要刷新页面才会重新走登录和同步（会话还在，一般不用重新输密码）。
+ */
+const CLOUD_OFF_KEY = 'wengu_cloud_off_v1';
+
+function cloudOff() {
+  try {
+    return localStorage.getItem(CLOUD_OFF_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function setCloudOff(v) {
+  try {
+    if (v) localStorage.setItem(CLOUD_OFF_KEY, '1');
+    else localStorage.removeItem(CLOUD_OFF_KEY);
+  } catch (e) { /* 存不下就按关着的算，宁可同步也不要悄悄丢开关 */ }
+}
+
 function cloudReady() {
-  return cloud.enabled && cloud.hasSession();
+  return !cloudOff() && cloud.enabled && cloud.hasSession();
 }
 
 function snapLoad() {
@@ -466,6 +489,33 @@ function gateErrElHidden() {
   return !el || el.hidden;
 }
 
+/* 管理页那个开关：勾上就纯本机 */
+function initCloudOff() {
+  const box = document.getElementById('admCloudOff');
+  if (!box) return;
+  box.checked = cloudOff();
+  box.addEventListener('change', function () {
+    setCloudOff(box.checked);
+    if (box.checked && cloudPushTimer) {
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = null;
+    }
+    syncCloudOffUI();
+    if (typeof renderAdmin === 'function') renderAdmin();
+  });
+  syncCloudOffUI();
+}
+
+function syncCloudOffUI() {
+  const on = cloudOff();
+  ['admUpload', 'admDownload'].forEach(function (id) {
+    const b = document.getElementById(id);
+    if (b) b.disabled = on;
+  });
+  const note = document.getElementById('admCloudOffNote');
+  if (note) note.hidden = !on;
+}
+
 /**
  * 启动：有会话就直接进，没会话先登录。
  *
@@ -476,6 +526,12 @@ function gateErrElHidden() {
 function startGate() {
   if (!cloud.enabled) {
     // 还没填项目地址和 key：当纯本机用，别把人挡在门外
+    closeGate();
+    return Promise.resolve();
+  }
+
+  // 勾了「只在这台电脑上用」：不登录、不同步，直接进页面
+  if (cloudOff()) {
     closeGate();
     return Promise.resolve();
   }
@@ -532,6 +588,7 @@ function persistLocal(json) {
 function onUploadBtn() {
   const btn = document.getElementById('admUpload');
   if (!btn || btn.disabled) return;
+  if (cloudOff()) { toast(T.admLocalOnlyTip); return; }
 
   const ops = cloudOps();
   if (!ops.upserts.length && !ops.deletes.length) {
@@ -554,6 +611,7 @@ function onUploadBtn() {
 function onDownloadBtn() {
   const btn = document.getElementById('admDownload');
   if (!btn || btn.disabled) return;
+  if (cloudOff()) { toast(T.admLocalOnlyTip); return; }
 
   btn.disabled = true;
   btn.textContent = T.admDownloadDoing;
@@ -583,6 +641,16 @@ function renderHubBox() {
   const tip = document.getElementById('admCloudSummary');
   const pend = document.getElementById('admPending');
   if (!rows || !badge || !tip) return;
+
+  // 勾了「只在这台电脑上用」：只剩一句实话，别拿云端条数糊弄人
+  if (cloudOff()) {
+    badge.textContent = T.admLocalOnlyBadge;
+    badge.className = 'adm-badge no';
+    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
+    if (pend) pend.innerHTML = '<div class="adm-pend-line ok">' + esc(T.admLocalOnlyNone) + '</div>';
+    tip.textContent = T.admLocalOnlySummary;
+    return;
+  }
 
   if (!cloud.enabled) {
     badge.textContent = T.admCloudOffBadge;
