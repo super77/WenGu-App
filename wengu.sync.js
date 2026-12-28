@@ -323,6 +323,8 @@ async function cloudSyncOnce() {
     const rows = await cloud.pull();     // ④
     cloudErr = '';
     WGCloud.mirrorIntoState(state, rows);
+    // 两台设备各自动加过一次「回顾/讲题」时，同一天会留下两条：本机留一条，多的同步删掉
+    const dupIds = dropDupAutoHomework();
     snapRebuild();
 
     // 当前状态也以云端为准：另一端刚开始学，这台刷新后跟着显示。
@@ -355,11 +357,42 @@ async function cloudSyncOnce() {
     persistLocal(state);
     renderAll();
     cloudLastAt = Date.now();
+    // 已经在云端、但不该留着的重复行：镜像之后补一次软删
+    if (dupIds && dupIds.length) {
+      softDeleteLocalDups(dupIds);
+    }
   } catch (e) {
     cloudErr = String((e && e.message) || e);
   }
 
   return true;
+}
+
+/** 同一天、同一个 auto 的作业只留一条（留最早的），返回被去掉的那些 id */
+function dropDupAutoHomework() {
+  const seen = {};
+  const keep = [];
+  const gone = [];
+  (state.homework || []).forEach(function (h) {
+    if (!h || !h.auto) { keep.push(h); return; }
+    const k = h.auto + '@' + dayKey(h.at || 0);
+    if (seen[k]) { gone.push(h.id); return; }
+    seen[k] = true;
+    keep.push(h);
+  });
+  if (!gone.length) return gone;
+  state.homework = keep;
+  return gone;
+}
+
+/** 把上面挑出来的重复行在云端也标成删除，删失败就下次再说 */
+function softDeleteLocalDups(ids) {
+  if (!cloudReady()) return;
+  cloud.softDelete('homework', ids).then(function () {
+    const snap = cloudSnap.homework;
+    if (snap) ids.forEach(function (id) { delete snap[String(id)]; });
+    snapSave();
+  }).catch(function () {});
 }
 
 /** 云端标了删除的行，本机跟着删掉（连快照里那条的记录一起清） */
@@ -713,6 +746,8 @@ function renderHubBox() {
   }
 
   const s = cloud.session() || {};
+  // 快照没读进来时（比如上次是本地模式），云端已有条数会误显示 0，先补读一次
+  if (!Object.keys(cloudSnap).length) snapLoad();
   const ops = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
   const waiting = ops.upserts.length + ops.deletes.length;
 
