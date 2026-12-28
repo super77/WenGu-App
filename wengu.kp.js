@@ -706,6 +706,21 @@ function kpMean(p) {
   return String((p && p.meaning) || '').trim();
 }
 
+/* 背整首的对照：第一行放题目和「朝代·作者」，第二行才是正文。
+ * 正文优先用条目里的 lines（整首/整段原文），没写的退回 keys 拼出来的句子；
+ * 课文、名言没有朝代作者，就不硬凑那一截 */
+function kpWholeAnswer(p) {
+  const title = String((p && p.name) || '').replace(/^背诵/, '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+  const who = [String((p && p.dynasty) || '').trim(), String((p && p.author) || '').trim()]
+    .filter(Boolean).join('·');
+  const head = title + (who ? '　' + who : '');
+  const body = String((p && p.lines) || '').trim() || kpSpeakAnswer(p);
+  const flat = function (s) { return String(s || '').replace(/\s/g, ''); };
+  // 名言这种「正文就是名字」的，别上下写两遍
+  if (!body || flat(body) === flat(title)) return head;
+  return head + '\n' + body;
+}
+
 /* 抽背抽哪半句：同一条只抽一次（「再念一遍」得念同一句），换了条目才重新抽。
  * 方向也随机：一半问上句答下句，一半反过来问下句答上句。 */
 let kpPick = { id: '', j: 0, rev: false };
@@ -823,6 +838,7 @@ function kpSpeakShow() {
     const pk = kpSpeakMode === 'pick' ? kpPickOf(p) : null;
     let ans;
     if (kpSpeakMode === 'mean') ans = kpMean(p);
+    else if (kpSpeakMode === 'whole') ans = kpWholeAnswer(p);
     else if (pk && !pk.single) ans = pk.answer;
     else ans = kpSpeakAnswer(p);
     aVal.textContent = ans;
@@ -832,6 +848,10 @@ function kpSpeakShow() {
 
   syncKpModes();
   syncVoiceBtn();
+
+  // 底部那句提示跟着背法走：整首只念题目，半句才是「孩子接着背」
+  const tipEl = document.getElementById('kpSpeakTip');
+  if (tipEl) tipEl.textContent = kpSpeakMode === 'whole' ? T.kpSpeakTipWhole : T.kpSpeakTip;
 
   dl.classList.add('open');
   kpSpeakSay();

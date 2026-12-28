@@ -4267,6 +4267,9 @@
     color: var(--ink);
   }
 
+  /* 背整首的对照是两行：第一行题目 + 朝代·作者，第二行正文 */
+  #kpSpeakAV { white-space: pre-line; }
+
   .kp-speak-a-k {
     display: block;
     font-size: 11px;
