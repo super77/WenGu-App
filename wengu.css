@@ -2745,6 +2745,86 @@
     border-radius: 16px;
   }
 
+  /* ===== 补登：事后补一条「刚才干了什么」 ===== */
+  .bf-form {
+    margin: 10px 0 4px;
+    padding: 12px;
+    background: var(--track);
+    border-radius: 16px;
+  }
+
+  .bf-form[hidden] { display: none; }
+
+  .bf-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+
+  .bf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 11px;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.2;
+    color: var(--main);
+    background: var(--tint);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  /* 选中那个反白，和下面「记上」的语义一致 */
+  .bf-chip.on {
+    color: #fff;
+    background: var(--main);
+    border-color: transparent;
+  }
+
+  .bf-chip-ico { font-size: 13px; }
+
+  .bf-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .bf-label {
+    font-size: 12.5px;
+    color: var(--sub);
+  }
+
+  .bf-time,
+  .bf-num {
+    padding: 7px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink, #333);
+    background: #fff;
+    border: 1px solid #e2ddef;
+    border-radius: 10px;
+  }
+
+  .bf-time { width: 108px; }
+  .bf-num { width: 62px; text-align: center; }
+
+  .bf-time:focus,
+  .bf-num:focus { border-color: var(--accent); outline: none; }
+
+  .bf-unit { font-size: 12.5px; color: var(--sub); }
+
+  .bf-tip {
+    display: block;
+    min-height: 16px;
+    font-size: 12px;
+    color: #c2410c;
+  }
+
   .note-form-tip {
     display: block;
     margin-bottom: 8px;

@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my75p6gp">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my75p6gp">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my75p6gp">
-<link rel="preload" as="script" href="./wengu.data.js?v=my75p6gp">
-<link rel="stylesheet" href="./wengu.css?v=my75p6gp">
+<link rel="preload" as="script" href="./wengu.config.js?v=my765dm9">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my765dm9">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my765dm9">
+<link rel="preload" as="script" href="./wengu.data.js?v=my765dm9">
+<link rel="stylesheet" href="./wengu.css?v=my765dm9">
 </head>
 <body>
 
@@ -136,6 +136,7 @@
           <span class="records-total" id="interruptTip" hidden></span>
         </div>
         <button class="export" id="reportBtn" type="button" data-s="text.reportBtn"></button>
+        <button class="export bf-open" id="bfOpen" type="button"></button>
       </div>
 
       <div class="day-pick">
@@ -146,6 +147,23 @@
       </div>
 
       <div class="stats" id="stats"></div>
+
+      <!-- 补登：当时忘了点，事后补一条「刚才干了什么」，并把那段从学习里切出去 -->
+      <form class="bf-form" id="bfForm" hidden>
+        <div class="chips chips-line bf-keys" id="bfKeys"></div>
+        <div class="bf-row">
+          <span class="bf-label" data-s="text.bfStartLabel"></span>
+          <input class="bf-time" id="bfStart" type="time" />
+          <span class="bf-label" data-s="text.bfDurLabel"></span>
+          <input class="bf-num" id="bfMin" type="number" min="1" max="240" step="1" inputmode="numeric" />
+          <span class="bf-unit" data-s="text.bfMinUnit"></span>
+        </div>
+        <span class="bf-tip" id="bfTip"></span>
+        <div class="form-actions">
+          <button class="btn-skip" id="bfCancel" type="button" data-s="text.noteCancel"></button>
+          <button class="btn-ok" id="bfSave" type="button" data-s="text.bfSave"></button>
+        </div>
+      </form>
 
       <!-- 学习那一块：先看总账和分科，再看时间轴怎么铺 -->
       <ul class="rec-list" id="studyList"></ul>
@@ -798,27 +816,27 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my75p6gp"></script>
-<script src="./wengu.knowledge.js?v=my75p6gp"></script>
-<script src="./wengu.cloud.js?v=my75p6gp"></script>
+<script src="./wengu.config.js?v=my765dm9"></script>
+<script src="./wengu.knowledge.js?v=my765dm9"></script>
+<script src="./wengu.cloud.js?v=my765dm9"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my75p6gp"></script>
-<script src="./wengu.sync.js?v=my75p6gp"></script>
-<script src="./wengu.ui.js?v=my75p6gp"></script>
-<script src="./wengu.weather.js?v=my75p6gp"></script>
-<script src="./wengu.tabs.js?v=my75p6gp"></script>
-<script src="./wengu.family.js?v=my75p6gp"></script>
-<script src="./wengu.kp.js?v=my75p6gp"></script>
-<script src="./wengu.study.js?v=my75p6gp"></script>
-<script src="./wengu.record.js?v=my75p6gp"></script>
-<script src="./wengu.calendar.js?v=my75p6gp"></script>
-<script src="./wengu.track.js?v=my75p6gp"></script>
-<script src="./wengu.sound.js?v=my75p6gp"></script>
-<script src="./wengu.form.js?v=my75p6gp"></script>
-<script src="./wengu.today.js?v=my75p6gp"></script>
-<script src="./wengu.homework.js?v=my75p6gp"></script>
-<script src="./wengu.school.js?v=my75p6gp"></script>
-<script src="./wengu.report.js?v=my75p6gp"></script>
-<script src="./wengu.app.js?v=my75p6gp"></script>
+<script src="./wengu.data.js?v=my765dm9"></script>
+<script src="./wengu.sync.js?v=my765dm9"></script>
+<script src="./wengu.ui.js?v=my765dm9"></script>
+<script src="./wengu.weather.js?v=my765dm9"></script>
+<script src="./wengu.tabs.js?v=my765dm9"></script>
+<script src="./wengu.family.js?v=my765dm9"></script>
+<script src="./wengu.kp.js?v=my765dm9"></script>
+<script src="./wengu.study.js?v=my765dm9"></script>
+<script src="./wengu.record.js?v=my765dm9"></script>
+<script src="./wengu.calendar.js?v=my765dm9"></script>
+<script src="./wengu.track.js?v=my765dm9"></script>
+<script src="./wengu.sound.js?v=my765dm9"></script>
+<script src="./wengu.form.js?v=my765dm9"></script>
+<script src="./wengu.today.js?v=my765dm9"></script>
+<script src="./wengu.homework.js?v=my765dm9"></script>
+<script src="./wengu.school.js?v=my765dm9"></script>
+<script src="./wengu.report.js?v=my765dm9"></script>
+<script src="./wengu.app.js?v=my765dm9"></script>
 </body>
 </html>

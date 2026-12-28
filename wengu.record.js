@@ -217,6 +217,8 @@ function initRecDialog() {
     const box = document.getElementById(id);
     if (box) box.addEventListener('click', onRecClick);
   });
+
+  initBackfill();
 }
 
 function renderAll() {
@@ -376,4 +378,176 @@ function pauseStudy(reason) {
   state.paused = { name: f.name, sess: f.sess, est: est, left: left, endAt: end, later: reason === 'later' };
   state.focus = null;
   saveState();
+}
+
+/* ===================== 补登 =====================
+ * 事后补一条「刚才干了什么」：比如学习中间 18:35 去上厕所待了 6 分钟，当时忘了点。
+ *
+ * 关键不是往列表里多塞一行。这段时间要是压在已经记下的学习段上，
+ * 得把学习段切开、把这几分钟剥出去 —— 否则学习总时长虚高，
+ * 时间轴也会显示成「从头到尾一直在学」，那这张表就没法看了。
+ */
+function backfillRecord(key, start, end) {
+  const seconds = Math.round((end - start) / 1000);
+  if (!(seconds >= CFG.timing.minRecordSec)) return { ok: false, why: 'short' };
+
+  const MIN_MS = CFG.timing.minRecordSec * 1000;
+  const used = state.records.map(function (r) { return r.id; });
+
+  // id 就是这段结束的毫秒数：撞上了就往后挪，宁可差 1ms 也不能两条同 id
+  function nextId(ts) {
+    let id = ts;
+    while (used.indexOf(id) >= 0) id += 1;
+    used.push(id);
+    return id;
+  }
+
+  let cut = 0;
+  const out = [];
+
+  state.records.forEach(function (r) {
+    // 只切学习段：休息、吃饭这些不进「学习时长」，切了反而把时间轴弄碎
+    if (r.key !== 'study' || r.live || r.end <= start || r.start >= end) {
+      out.push(r);
+      return;
+    }
+
+    cut++;
+
+    [
+      { s: r.start, e: Math.min(r.end, start) },   // 补登之前那一截
+      { s: Math.max(r.start, end), e: r.end }      // 补登之后那一截
+    ].forEach(function (part) {
+      if (part.e - part.s < MIN_MS) return;        // 太碎的头尾直接丢掉，不留 3 秒的渣
+      out.push(Object.assign({}, r, {
+        id: nextId(part.e),
+        start: part.s,
+        end: part.e,
+        seconds: Math.round((part.e - part.s) / 1000)
+      }));
+    });
+  });
+
+  const rec = { id: nextId(end), key: key, start: start, end: end, seconds: seconds, manual: true };
+
+  /* 什么算「学习中间被打断」：
+     ① 这段时间压在某个学习段里（上面切过段了）；
+     ② 或者夹在两段学习中间 —— 前一段已经停了、后一段又接着开始。
+        后者才是常见情形：当时点了结束去厕所，回来又点了学习，中间这段就成了空档。 */
+  const studies = state.records.filter(function (r) {
+    return r.key === 'study' && !r.live && dayKey(r.start) === dayKey(start);
+  });
+  const between = studies.some(function (r) { return r.end <= start; }) &&
+    studies.some(function (r) { return r.start >= end; });
+
+  if (cut || between) rec.interrupt = true;
+  out.push(rec);
+
+  state.records = out;
+  saveState();
+  return { ok: true, cut: cut, id: rec.id };
+}
+
+/* ---------- 补登表单 ---------- */
+let bfKey = 'toilet';
+let bfTipTimer = null;
+
+function bfKeys() {
+  return ACTS.filter(function (a) { return !a.pomodoro; }).concat(FUN);
+}
+
+function bfTip(msg) {
+  const el = document.getElementById('bfTip');
+  if (!el) return;
+  el.textContent = msg;
+  if (bfTipTimer) clearTimeout(bfTipTimer);
+  bfTipTimer = setTimeout(function () { el.textContent = ''; bfTipTimer = null; }, CFG.timing.toastMs);
+}
+
+/* 默认给「刚刚」：开始时间取十分钟前，时长十分钟，改两个数字就能记上 */
+function openBackfill() {
+  const form = document.getElementById('bfForm');
+  const startEl = document.getElementById('bfStart');
+  const minEl = document.getElementById('bfMin');
+  if (!form) return;
+
+  const isToday = dayPick === todayKey();
+  const base = isToday ? Date.now() - 10 * 60000 : new Date(dayPick + 'T18:00:00').getTime();
+  if (startEl) startEl.value = fmtHM(base);
+  if (minEl) minEl.value = String(isToday ? 10 : 10);
+
+  form.hidden = false;
+  bfTip('');
+  if (startEl) startEl.focus();
+}
+
+function closeBackfill() {
+  const form = document.getElementById('bfForm');
+  if (form) form.hidden = true;
+  bfTip('');
+}
+
+function saveBackfill() {
+  if (isKid()) { toast(T.modeLocked); return; }
+
+  const dayTs = new Date(dayPick + 'T00:00:00').getTime();
+  const start = timeToTs(dayTs, (document.getElementById('bfStart') || {}).value);
+  // input 里拿到的永远是字符串，先转成数字再取整；safeNum 只认 number，不能直接套
+  const mins = Math.round(Number((document.getElementById('bfMin') || {}).value));
+
+  if (!start) { bfTip(T.bfBadTime); return; }
+  if (!(mins > 0)) { bfTip(T.bfBadMin); return; }
+
+  // 补登只能落在选中的那一天里，且不能补到未来
+  const dayEnd = dayTs + 24 * 3600 * 1000;
+  const end = Math.min(start + mins * 60000, dayEnd - 1000);
+  if (end > Date.now()) { bfTip(T.bfFuture); return; }
+
+  const r = backfillRecord(bfKey, start, end);
+  if (!r.ok) { bfTip(T.bfBadTime); return; }
+
+  closeBackfill();
+
+  // 补完顺手把这类活动摊开，刚记的那条立刻看得见
+  tlFocusKey = bfKey;
+  tlFocusDay = dayPick;
+  renderAll();
+
+  toast(r.cut ? tpl(T.bfDoneCut, { n: r.cut }) : T.bfDone);
+}
+
+function initBackfill() {
+  const openBtn = document.getElementById('bfOpen');
+  const form = document.getElementById('bfForm');
+  if (!openBtn || !form) return;
+
+  openBtn.textContent = T.bfOpen;
+  openBtn.addEventListener('click', function () {
+    if (form.hidden) openBackfill();
+    else closeBackfill();
+  });
+
+  document.getElementById('bfSave').addEventListener('click', saveBackfill);
+  document.getElementById('bfCancel').addEventListener('click', closeBackfill);
+
+  const keys = document.getElementById('bfKeys');
+  if (!keys) return;
+
+  keys.innerHTML = bfKeys().map(function (a) {
+    return '<button type="button" class="bf-chip' + (a.key === bfKey ? ' on' : '') + '"' +
+      ' data-bf="' + esc(a.key) + '"' +
+      ' style="--main:' + esc(a.main || '#888') + ';--tint:' + esc(a.tint || '#f4f4f4') + '">' +
+      '<span class="bf-chip-ico" aria-hidden="true">' + esc(a.ico || '') + '</span>' +
+      esc(a.label) +
+      '</button>';
+  }).join('');
+
+  keys.addEventListener('click', function (e) {
+    const btn = e.target.closest ? e.target.closest('[data-bf]') : null;
+    if (!btn) return;
+    bfKey = btn.getAttribute('data-bf');
+    Array.prototype.forEach.call(keys.querySelectorAll('.bf-chip'), function (el) {
+      el.classList.toggle('on', el.getAttribute('data-bf') === bfKey);
+    });
+  });
 }
