@@ -52,6 +52,9 @@
       est: r.est || 0,
       submitted: !!r.submitted,
       checked: !!r.checked,
+      habits: plain(r.habits),          // 奖励与犯错：{ 习惯 key: 次数 }
+      habit_fix: plain(r.habitFix),      // 坏习惯的处理办法
+      photos: Array.isArray(r.photos) ? r.photos : [],
       raw: r,
     };
   }
@@ -70,6 +73,15 @@
     if (row.est) rec.est = num(row.est);
     if (row.submitted) rec.submitted = true;
     if (row.checked) rec.checked = true;
+    // 习惯/处理办法/照片：列上有就用列，列还空着就退回 raw（没回填干净的老行）
+    const habits = Object.keys(plain(row.habits)).length ? plain(row.habits) : plain(base.habits);
+    if (Object.keys(habits).length) rec.habits = habits;
+    const fix = Object.keys(plain(row.habit_fix)).length ? plain(row.habit_fix) : plain(base.habitFix);
+    if (Object.keys(fix).length) rec.habitFix = fix;
+    const photos = (Array.isArray(row.photos) && row.photos.length)
+      ? row.photos
+      : (Array.isArray(base.photos) ? base.photos : []);
+    if (photos.length) rec.photos = photos;
     // raw 里可能有后来加的字段，先铺开再用列值覆盖，两边都不丢
     return Object.assign(base, rec);
   }

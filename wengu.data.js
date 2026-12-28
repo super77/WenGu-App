@@ -161,7 +161,45 @@ function normalizeRecord(r) {
   });
   // 坏习惯计数是对象，单独兜一层
   if (r.habits && typeof r.habits === 'object') rec.habits = normalizeHabits(r.habits);
+  // 处理办法：一条坏习惯一句手写的，空的当没写
+  if (r.habitFix && typeof r.habitFix === 'object') rec.habitFix = normalizeHabitFix(r.habitFix);
+  // 照片：只留文件路径，图本身在云端桶里
+  if (Array.isArray(r.photos)) rec.photos = normalizePhotos(r.photos);
   return rec;
+}
+
+/* 处理办法：{ 习惯 key: 一句人话 }，空串不要 */
+function normalizeHabitFix(fix) {
+  const out = {};
+  if (!fix || typeof fix !== 'object') return out;
+  Object.keys(fix).forEach(function (k) {
+    const s = safeStr(fix[k], '').trim();
+    if (s) out[k] = s.slice(0, 200);
+  });
+  return out;
+}
+
+/* 照片：{ path, w, h, at }；没路径的丢掉，老数据里万一是字符串也认 */
+const PHOTO_MAX = 6;
+function normalizePhotos(list) {
+  const out = [];
+  if (!Array.isArray(list)) return out;
+  list.forEach(function (p) {
+    if (typeof p === 'string' && p) {
+      out.push({ path: p.slice(0, 300), w: 0, h: 0, at: 0 });
+      return;
+    }
+    if (!p || typeof p !== 'object') return;
+    const path = safeStr(p.path, '').trim();
+    if (!path) return;
+    out.push({
+      path: path.slice(0, 300),
+      w: Math.max(0, Math.floor(safeNum(p.w, 0))),
+      h: Math.max(0, Math.floor(safeNum(p.h, 0))),
+      at: Math.max(0, Math.floor(safeNum(p.at, 0)))
+    });
+  });
+  return out.slice(0, PHOTO_MAX);
 }
 
 function normalizeRecords(list) {
