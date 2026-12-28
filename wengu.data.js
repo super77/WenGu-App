@@ -392,6 +392,7 @@ function normalizeState(data) {
     knowledge: normalizeKnowledge(safeGet(data, 'knowledge', null)),
     items: normalizeItems(safeGet(data, 'items', null)),
     sound: normalizeSound(safeGet(data, 'sound', null)),
+    coach: data.coach === true,          // 陪读开关：默认关，家长自己打开
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
 }

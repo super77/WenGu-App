@@ -3586,6 +3586,52 @@
 
   .parent-body[hidden] { display: none; }
 
+  /* ===== 陪读开关：一格小胶囊，开着变实心绿 ===== */
+  .coach-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 2px 0;
+  }
+
+  .coach-bar[hidden] { display: none; }
+
+  .coach-sw {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--sub);
+    background: #f4f1fb;
+    border: 1px solid #e6ddf2;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .coach-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #cbbfd8;
+  }
+
+  .coach-sw.on {
+    color: #0d6b41;
+    background: #dff5e7;
+    border-color: #9fdcbb;
+  }
+
+  .coach-sw.on .coach-dot { background: #22b573; }
+
+  .coach-state { font-weight: 600; }
+
+  .coach-tip {
+    font-size: 11px;
+    color: var(--sub);
+  }
+
   /* 一行排开，放不下才换行：桌面和平板上六个好习惯正好一行 */
   .habit-grid {
     display: flex;

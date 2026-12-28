@@ -510,6 +510,59 @@ function toiletInterruptsToday() {
   }).length;
 }
 
+/* ===================== 陪读开关 =====================
+ * 默认关。家长打开后，这段时间的学习段带上 coach 标记，
+ * 记的是「家长陪着花了多少时间」，不是孩子的学习时长单独一份。
+ */
+function coachSecOfDay(k) {
+  let sec = 0;
+  recordsOfDay(k).forEach(function (r) {
+    if (r.key === 'study' && r.coach) sec += r.seconds;
+  });
+  // 正在学、开关也开着：这一段还没落库，先算进去，不然数字要等结束才动
+  if (k === todayKey() && state.coach && state.focus && state.focus.phase === 'work') {
+    sec += Math.max(0, Math.floor((Date.now() - state.focus.start) / 1000));
+  }
+  return sec;
+}
+
+function renderCoach() {
+  const bar = document.getElementById('coachBar');
+  if (!bar) return;
+
+  // 只给家长看：孩子自己点不出「陪读」来
+  bar.hidden = isKid();
+  if (isKid()) return;
+
+  const on = !!state.coach;
+  const sw = document.getElementById('coachSw');
+  const stateEl = document.getElementById('coachState');
+  const tipEl = document.getElementById('coachTip');
+
+  sw.classList.toggle('on', on);
+  sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (stateEl) stateEl.textContent = on ? T.coachOn : T.coachOff;
+
+  const sec = coachSecOfDay(todayKey());
+  if (tipEl) {
+    tipEl.textContent = sec > 0 ? tpl(T.coachToday, { dur: fmtDur(sec) }) : T.coachTip;
+  }
+}
+
+function toggleCoach() {
+  if (isKid()) { toast(T.modeLocked); return; }
+  state.coach = !state.coach;
+  saveState();
+  renderCoach();
+  toast(state.coach ? T.coachOn : T.coachOff);
+}
+
+function initCoach() {
+  const sw = document.getElementById('coachSw');
+  if (!sw) return;
+  sw.addEventListener('click', toggleCoach);
+}
+
 /* 普通活动：一行一条，右侧时长徽标 */
 function buildRecRow(r) {
   // 休息不是首页上的按钮，但记录里要有个正经名字和颜色

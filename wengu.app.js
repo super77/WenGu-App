@@ -53,6 +53,7 @@ function init() {
   initMistakes();
   initDeduct();
   initRecDialog();
+  initCoach();
   ticker = setInterval(tick, CFG.timing.tickMs);
   initSplash();
   // 拍图识别（OCR）不再一进页面就预热：那要下十几 MB 的识别引擎和中文包，

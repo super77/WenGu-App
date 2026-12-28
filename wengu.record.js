@@ -229,6 +229,7 @@ function renderAll() {
   renderCalendar();
   renderDayView();
   renderChips();
+  renderCoach();
 }
 
 // 每秒只刷新计时相关的部分，列表不重建（避免滚动被打断）

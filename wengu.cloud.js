@@ -55,6 +55,7 @@
       habits: plain(r.habits),          // 奖励与犯错：{ 习惯 key: 次数 }
       habit_fix: plain(r.habitFix),      // 坏习惯的处理办法
       photos: Array.isArray(r.photos) ? r.photos : [],
+      coach: !!r.coach,                  // 这段学习是家长陪着的
       raw: r,
     };
   }
@@ -82,6 +83,7 @@
       ? row.photos
       : (Array.isArray(base.photos) ? base.photos : []);
     if (photos.length) rec.photos = photos;
+    if (row.coach || base.coach) rec.coach = true;
     // raw 里可能有后来加的字段，先铺开再用列值覆盖，两边都不丢
     return Object.assign(base, rec);
   }

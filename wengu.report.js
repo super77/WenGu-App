@@ -46,6 +46,8 @@ function statsOfDay(k) {
 
   return {
     studySec: sumBy(list, 'study'),
+    coachSec: list.filter(function (r) { return r.key === 'study' && r.coach; })
+      .reduce(function (sum, r) { return sum + r.seconds; }, 0),
     segs: study.length,
     interrupts: list.filter(function (r) { return r.key === TOILET_KEY && r.interrupt === true; }).length,
     habits: habits,
@@ -67,6 +69,7 @@ function renderStats() {
     { label: T.statsStudy, value: s.studySec > 0 ? fmtDur(s.studySec) : T.statsNone },
     { label: T.statsSegs, value: s.segs > 0 ? tpl(T.statsSegUnit, { n: s.segs }) : T.statsNone },
     { label: T.statsPlay, value: s.playSec > 0 ? fmtDur(s.playSec) : T.statsNone },
+    { label: T.statsCoach, value: s.coachSec > 0 ? fmtDur(s.coachSec) : T.statsNone },
     { label: T.statsBreak, value: s.interrupts > 0 ? tpl(T.statsTimes, { n: s.interrupts }) : T.statsNone, hot: s.interrupts > 0 },
     { label: T.statsHabit, value: s.habits > 0 ? tpl(T.statsTimes, { n: s.habits }) : T.statsNone, hot: s.habits > 0 },
     { label: T.statsPraise, value: s.praise > 0 ? tpl(T.statsTimes, { n: s.praise }) : T.statsNone, good: s.praise > 0 },
