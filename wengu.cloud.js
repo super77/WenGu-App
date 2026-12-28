@@ -702,6 +702,17 @@ function diffRows(rows, snap) {
         const made = await signUpSilent(mail, pwd);
         uid = made.uid;
         confirmed = made.confirmed;
+        // 邮箱已经注册过时，Supabase 会「假装成功」回一个并不在 auth.users 里的 id，
+        // 拿它去绑家会撞 family_member 的外键。以库里查到的真实 uid 为准。
+        const real = await findUserByEmail(mail).catch(function () { return ''; });
+        if (real && real !== uid) {
+          uid = real;
+          existed = true;
+          confirmed = true;
+        } else if (real) {
+          uid = real;
+        }
+        if (!uid) throw new Error('这个邮箱建号没拿到账号 id');
       } catch (e) {
         // 这个邮箱早就注册过：不当作失败，改成把老账号拉进家
         const msg = String((e && e.message) || e);

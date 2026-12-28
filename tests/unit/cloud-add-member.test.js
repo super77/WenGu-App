@@ -148,6 +148,20 @@ test('密码不到 6 位：一个请求都不发', async (t) => {
   assert.strictEqual(api.calls.filter((c) => c.url.indexOf('/auth/v1/signup') >= 0).length, 0);
 });
 
+test('signup 回了假的 id（邮箱早注册过）：改用库里查到的真实 uid 绑家', async (t) => {
+  // Supabase 对已注册邮箱会「假装成功」回一个不在 auth.users 里的 id，
+  // 拿它去绑家会撞 family_member 的外键。这里锁住兜底：以库里的 uid 为准。
+  const api = makeApi({ newUid: 'fake-id-not-in-auth', foundUid: 'user-real' });
+  const page = await open(t, api);
+
+  const out = await page.window.addFamilyMember('dup@example.com', 'abcd1234');
+
+  assert.strictEqual(out.uid, 'user-real');
+  assert.strictEqual(out.existed, true, '库里已有这个邮箱，就算复用老账号');
+  const bind = api.calls.filter((c) => c.url.indexOf('admin_bind_member') >= 0)[0];
+  assert.strictEqual(bind.body.p_user, 'user-real');
+});
+
 test('别的家已经占了这个账号：把库里的拒绝原样报出来', async (t) => {
   const api = makeApi({ newUid: 'user-new', bindError: '这个账号已经属于另一个家庭' });
   const page = await open(t, api);

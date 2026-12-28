@@ -411,7 +411,22 @@ function onMemAdd() {
         .catch(function () {});
     })
     .catch(function (e) {
-      toast(tpl(T.memAddFail, { msg: String((e && e.message) || e) }));
+      const raw = String((e && e.message) || e) || '未知错误';
+      // 库函数还没部署时网关只回一句 schema cache，直接抛给家长看不懂，换成能照做的话
+      if (/PGRST202|schema cache|admin_find_user|admin_bind_member/i.test(raw)) {
+        toast(T.memAddFailNoFn);
+        return;
+      }
+      if ((e && e.code === 'P0003') || /P0003|另一个家/.test(raw)) {
+        toast(tpl(T.memAddFailOther, { m: email }));
+        return;
+      }
+      // Supabase 免费额度每小时只让发几封确认邮件，超过就整条请求被拒
+      if (/rate limit|too many|email rate/i.test(raw)) {
+        toast(T.memAddRate);
+        return;
+      }
+      toast(tpl(T.memAddFail, { msg: raw.length > 90 ? raw.slice(0, 88) + '…' : raw }));
     })
     .then(function () {
       memAddBusy = false;
