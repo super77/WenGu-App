@@ -1437,6 +1437,34 @@
     padding-bottom: 6px;
   }
 
+  /* 历史按隔了多久分段：一天前 / 一周前 / 一个月前 / 更早 */
+  .hist-hw-group {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 10px 2px 5px;
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .hist-hw-group:first-child { margin-top: 2px; }
+
+  .hist-hw-group-name {
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .hist-hw-group-n {
+    padding: 0 5px;
+    font-size: 10px;
+    line-height: 15px;
+    color: var(--sub);
+    background: #efe9f7;
+    border-radius: 999px;
+  }
+
+  .hist-hw-group.is-older .hist-hw-group-name { color: #9b8fac; }
+
   .hist-hw-item {
     display: flex;
     align-items: center;

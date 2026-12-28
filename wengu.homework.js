@@ -281,25 +281,61 @@ function renderHistHw() {
     return;
   }
 
-  box.innerHTML = items.map(function (h) {
-      const d = new Date(h.at);
-      const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
-      const cat = resolveCat(h.cat, h.title);
-      // 一项历史作业 = 状态 + 作业内容 + 学科 + 那天的日期；
-      // 状态和学科都能点，点状态推进进度，点学科换科目，都不算「拿到今天」
-      return '<div class="hist-hw-item" role="button" tabindex="0" data-hist-hw="' + h.id + '">' +
-        '<button class="hist-hw-status s-' + h.status + '" type="button" data-hist-status="' + h.id + '">' +
-          esc(hwStatusText(h.status)) +
-        '</button>' +
-        '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
-        '<button class="hw-cat" type="button" data-hist-cat="' + h.id + '" data-cat="' + esc(cat) + '" ' +
-          'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
-        '<span class="hist-hw-when">' +
-          '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
-          '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
-        '</span>' +
-      '</div>';
+  // 按「隔了多久」分段：一天前 / 一周前 / 一个月前 / 更早
+  // 段里的条数不多，段头就顺手带上数，免得家长以为漏了
+  const groups = {};
+  items.forEach(function (h) {
+    const k = histBucket(h);
+    (groups[k] = groups[k] || []).push(h);
+  });
+
+  box.innerHTML = HIST_BUCKETS.filter(function (b) { return groups[b.key]; })
+    .map(function (b) {
+      const list = groups[b.key];
+      return '<div class="hist-hw-group' + (b.key === 'older' ? ' is-older' : '') + '">' +
+        '<span class="hist-hw-group-name">' + esc(T[b.label]) + '</span>' +
+        '<span class="hist-hw-group-n">' + list.length + '</span>' +
+      '</div>' + list.map(histRowHtml).join('');
     }).join('');
+}
+
+/* 历史作业按「隔了几天」分档：跨了自然日来算，不是按毫秒 */
+const HIST_BUCKETS = [
+  { key: 'day', label: 'histDay' },
+  { key: 'week', label: 'histWeek' },
+  { key: 'month', label: 'histMonth' },
+  { key: 'older', label: 'histOlder' }
+];
+
+function histBucket(h) {
+  const d = parseDayKey(dayKey(h.at));
+  const t = parseDayKey(dayKey(Date.now()));
+  if (!d || !t) return 'older';
+  const diff = Math.round((t.getTime() - d.getTime()) / 86400000);
+  if (diff <= 1) return 'day';         // 昨天（含今天，接管回来的老条目也在这档）
+  if (diff <= 7) return 'week';
+  if (diff <= 30) return 'month';
+  return 'older';
+}
+
+function histRowHtml(h) {
+  const d = new Date(h.at);
+  const hue = (d.getDate() * 37) % 360;      // 同一天一个颜色，扫一眼就知道是哪天的
+  const cat = resolveCat(h.cat, h.title);
+  // 一项历史作业 = 状态 + 作业内容 + 学科 + 那天的日期；
+  // 状态和学科都能点，点状态推进进度，点学科换科目，都不算「拿到今天」
+  return '<div class="hist-hw-item" role="button" tabindex="0" data-hist-hw="' + h.id + '">' +
+    '<button class="hist-hw-status s-' + h.status + '" type="button" data-hist-status="' + h.id + '">' +
+      esc(hwStatusText(h.status)) +
+    '</button>' +
+    '<span class="hist-hw-name">' + esc(h.title) + '</span>' +
+    '<button class="hw-cat" type="button" data-hist-cat="' + h.id + '" data-cat="' + esc(cat) + '" ' +
+      'aria-label="' + esc(T.hwCatTip) + '">' + esc(catLabel(cat)) + '</button>' +
+    '<span class="hist-hw-when">' +
+      '<span class="hist-hw-dot" aria-hidden="true" style="--dot:hsl(' + hue + ' 68% 58%)"></span>' +
+      '<span class="hist-hw-day">' + esc(hwShortDay(h.at)) + '</span>' +
+    '</span>' +
+  '</div>';
 }
 
 /* 历史清单里的状态标签：和记录页那颗一样点一下推一格（未开始→在做→已完成），
