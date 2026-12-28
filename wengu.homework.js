@@ -402,6 +402,13 @@ function ensureHomework(title) {
     return null;
   }
 
+  // 历史里还有一条没做完的同名作业：接着做那条，别再开一份新的
+  const old = adoptOldHomework(t, '', Date.now());
+  if (old) {
+    rememberItem(t, old.cat || chipCatOf(t));
+    return null;
+  }
+
   const now = Date.now();
   let id = now;
   while (findHomework(id)) id += 1;   // 同一毫秒连着记两条也别撞 id
@@ -625,25 +632,52 @@ function saveHw() {
   }
 
   // 一行一项：每条各自成一条作业，顺序按输入的顺序排
+  // 同名的先认领：今天已经有就别重复记，历史里还有没做完的就把它接到今天，
+  // 只有做完的、或者压根没记过的才真的新开一条
+  const isTodayView = !sel || sel === dayKey(now);
+  let added = 0;
+  let adopted = 0;
   lines.forEach(function (title, i) {
+    const t = title.slice(0, 40);
+    rememberItem(t, chipCatOf(t));   // 同时进学习项目库：明天、下周还是可选
+
+    const dup = todayHomework().filter(function (h) {
+      return String(h.title || '').trim() === t;
+    })[0];
+    if (dup) {
+      if (subject) dup.subject = subject;
+      dup.updated = now;
+      return;
+    }
+
+    if (isTodayView) {
+      const old = adoptOldHomework(t, subject, now);
+      if (old) { adopted += 1; return; }
+    }
+
     state.homework.push({
-      id: now + i,
-      title: title.slice(0, 40),
+      id: now + i + added,
+      title: t,
       subject: subject,
-      cat: chipCatOf(title),
+      cat: chipCatOf(t),
       status: 'todo',
       missing: false,
-      at: atBase + i,
+      at: atBase + added,
       updated: now
     });
-    rememberItem(title, chipCatOf(title));   // 同时进学习项目库：明天、下周还是可选
+    added += 1;
   });
 
   saveState();
   closeHwForm();
   renderHomework();
+  renderHistHw();                    // 接过的那条，历史里就别再重复列了
+  syncHwHistFold();
   renderToday();
-  toast(lines.length > 1 ? tpl(T.hwAddedN, { n: lines.length }) : T.hwAdded);
+  if (added > 1) toast(tpl(T.hwAddedN, { n: added }));
+  else if (added === 1) toast(T.hwAdded);
+  else if (adopted) toast(T.hwHistMoved);      // 没新建，是把没做完的那条拿到今天
+  else toast(T.hwAlready);
 }
 
 function initHomework() {
