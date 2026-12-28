@@ -272,27 +272,8 @@ function histHomework() {
     });
 }
 
-/* 同名作业还没做完，就别再新建一条：把它接到今天接着做。
-   原日期留着（清单上标「（12/25）」），历史里不会再多出一份同名副本。
-   已经做完的同名作业不接 —— 那是昨天那份，今天该新开。 */
-function adoptOldHomework(title, subject, now) {
-  const t = String(title || '').trim();
-  if (!t) return null;
-  const ts = now || Date.now();
-  const today = dayKey(ts);
-  const hit = state.homework
-    .filter(function (h) {
-      return h.status !== 'done' && String(h.title || '').trim() === t;
-    })
-    .sort(function (a, b) { return b.at - a.at })[0];
-  if (!hit) return null;
-
-  if (dayKey(hit.at) !== today) hit.usedOn = today;   // 这是「今天在做」的唯一标记
-  if (subject) hit.subject = subject;
-  if (!hit.cat) hit.cat = chipCatOf(t);
-  hit.updated = ts;
-  return hit;
-}
+/* 每天都是新的一批：昨天没做完的不往今天接，它就留在「历史作业」里带着原日期。
+   今天录同名作业 = 今天这份新活，另开一条；历史里那条要接着做，家长自己去点它。 */
 
 /* 学习卡里的历史清单：一行一项，名字 + 一个日期小圆点，点一下就当今天的作业 */
 function renderHistHw() {
@@ -399,13 +380,6 @@ function ensureHomework(title) {
   })[0];
   if (hit) {                          // 已经有了，不重复记；项目库只刷一下最近使用
     rememberItem(t, hit.cat);
-    return null;
-  }
-
-  // 历史里还有一条没做完的同名作业：接着做那条，别再开一份新的
-  const old = adoptOldHomework(t, '', Date.now());
-  if (old) {
-    rememberItem(t, old.cat || chipCatOf(t));
     return null;
   }
 
@@ -632,11 +606,8 @@ function saveHw() {
   }
 
   // 一行一项：每条各自成一条作业，顺序按输入的顺序排
-  // 同名的先认领：今天已经有就别重复记，历史里还有没做完的就把它接到今天，
-  // 只有做完的、或者压根没记过的才真的新开一条
-  const isTodayView = !sel || sel === dayKey(now);
+  // 今天已经有同名的就不再记；没有的一律新开一条（昨天没做完的留在历史里，不往今天接）
   let added = 0;
-  let adopted = 0;
   lines.forEach(function (title, i) {
     const t = title.slice(0, 40);
     rememberItem(t, chipCatOf(t));   // 同时进学习项目库：明天、下周还是可选
@@ -648,11 +619,6 @@ function saveHw() {
       if (subject) dup.subject = subject;
       dup.updated = now;
       return;
-    }
-
-    if (isTodayView) {
-      const old = adoptOldHomework(t, subject, now);
-      if (old) { adopted += 1; return; }
     }
 
     state.homework.push({
@@ -676,7 +642,6 @@ function saveHw() {
   renderToday();
   if (added > 1) toast(tpl(T.hwAddedN, { n: added }));
   else if (added === 1) toast(T.hwAdded);
-  else if (adopted) toast(T.hwHistMoved);      // 没新建，是把没做完的那条拿到今天
   else toast(T.hwAlready);
 }
 
