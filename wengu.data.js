@@ -249,7 +249,7 @@ function normalizeNote(n) {
   const at = safeNum(n.at, 0);
   const name = safeStr(n.name, '').trim();
   if (!name || at <= 0) return null;
-  return {
+  const out = {
     id: safeNum(n.id, at),
     type: safeStr(n.type, 'study'),
     name: name,
@@ -261,6 +261,15 @@ function normalizeNote(n) {
     checked: n.checked === true,          // 试卷：检查了没
     fixed: n.fixed === true              // 试卷：改完订正了没
   };
+  // 奖励与犯错那几条的后加字段：一行处理办法 + 几张照片
+  const fix = safeStr(n.fix, '').trim();
+  if (fix) out.fix = fix.slice(0, 200);
+  if (Array.isArray(n.photos)) {
+    const ps = normalizePhotos(n.photos);
+    if (ps.length) out.photos = ps;
+  }
+  if (n.kind) out.kind = safeStr(n.kind, '').slice(0, 8);   // 奖励 / 犯错
+  return out;
 }
 
 /* 扣分表：只留「原因 + 分数」两条有效信息 */

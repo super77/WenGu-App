@@ -70,3 +70,19 @@ test('老行只有 raw.habits：列还空着也能读回来', function () {
 
   assert.deepEqual(merged.records[0].habits, { posture: 2 }, 'raw 里的老习惯不能丢');
 });
+test('奖励与犯错条目：处理办法和照片也往返', function () {
+  const origin = {
+    id: 3000, type: 'reward', name: '字迹差', at: 3000, kind: 'bad',
+    fix: '重写一遍',
+    photos: [{ path: 'fam/3000/b.jpg', w: 1280, h: 960, at: 3000 }],
+  };
+
+  const row = Cloud.rowsFromState(stateOf({ notes: [origin] })).note[0];
+  assert.equal(row.fix, '重写一遍');
+  assert.equal(row.photos.length, 1);
+
+  const back = Cloud.mergeIntoState(stateOf(), { note: [row] }).notes[0];
+  assert.equal(back.fix, '重写一遍');
+  assert.equal(back.kind, 'bad');
+  assert.deepEqual(back.photos, [{ path: 'fam/3000/b.jpg', w: 1280, h: 960, at: 3000 }]);
+});

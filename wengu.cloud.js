@@ -129,12 +129,15 @@
       checked: !!n.checked,
       fixed: !!n.fixed,
       deducts: Array.isArray(n.deducts) ? n.deducts : [],
+      fix: n.fix || '',                         // 处理办法：一段手写的字
+      photos: Array.isArray(n.photos) ? n.photos : [],
       raw: n,
     };
   }
 
   function noteFromRow(row) {
     const base = plain(row.raw);
+    const rowPhotos = Array.isArray(row.photos) ? row.photos : [];
     return Object.assign(base, {
       id: num(row.id),
       type: row.type || 'study',
@@ -146,6 +149,8 @@
       checked: !!row.checked,
       fixed: !!row.fixed,
       deducts: Array.isArray(row.deducts) ? row.deducts : [],
+      fix: row.fix || base.fix || '',
+      photos: rowPhotos.length ? rowPhotos : (Array.isArray(base.photos) ? base.photos : []),
     });
   }
 
@@ -696,6 +701,80 @@ function diffRows(rows, snap) {
       return keys.length;
     }
 
+    /* --------------------------------------------------------------- 照片 */
+
+    /* 照片放 wengu-photo 私有桶，路径约定 {家庭 id}/{记录 id}/{随机名}.jpg。
+       读的时候要现签一个临时地址：桶是私有的，链接过期就失效。 */
+
+    function photoBase() {
+      return base + '/storage/v1';
+    }
+
+    function encodePath(path) {
+      return String(path || '').split('/').map(encodeURIComponent).join('/');
+    }
+
+    /** 传一张照片，失败就抛错（调用方决定是重试还是排队） */
+    async function uploadPhoto(path, blob) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const token = await ensureToken();
+      if (!token) throw new Error('cloud: 没登录');
+
+      const res = await doFetch(photoBase() + '/object/wengu-photo/' + encodePath(path), {
+        method: 'POST',
+        headers: {
+          apikey: apiKey,
+          Authorization: 'Bearer ' + token,
+          'Content-Type': (blob && blob.type) || 'image/jpeg',
+          'x-upsert': 'true',
+          'cache-control': '31536000',
+        },
+        body: blob,
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(function () { return ''; });
+        throw new Error('photo: HTTP ' + res.status + ' ' + String(text).slice(0, 120));
+      }
+      return path;
+    }
+
+    /** 拿一个临时可访问的地址（默认 1 小时） */
+    async function photoUrl(path, expiresIn) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const token = await ensureToken();
+      if (!token) throw new Error('cloud: 没登录');
+
+      const res = await doFetch(photoBase() + '/object/sign/wengu-photo/' + encodePath(path), {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ expiresIn: expiresIn || 3600 }),
+      });
+
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errText(data, res.status));
+      const rel = (data && (data.signedURL || data.signedUrl)) || '';
+      if (!rel) throw new Error('photo: 没拿到地址');
+      return rel.charAt(0) === '/' ? photoBase() + rel : rel;
+    }
+
+    /** 删掉一张照片文件。删不掉也不影响记录，最多留个孤儿文件 */
+    async function removePhoto(path) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const token = await ensureToken();
+      if (!token) throw new Error('cloud: 没登录');
+
+      const res = await doFetch(photoBase() + '/object/wengu-photo/' + encodePath(path), {
+        method: 'DELETE',
+        headers: { apikey: apiKey, Authorization: 'Bearer ' + token },
+      });
+      if (!res.ok && res.status !== 404) {
+        const text = await res.text().catch(function () { return ''; });
+        throw new Error('photo: HTTP ' + res.status + ' ' + String(text).slice(0, 120));
+      }
+      return true;
+    }
+
     /**
      * 增量拉取。
      * 注意这里带上了软删除的行 —— 删除要靠它们传播，拉完再由 mergeIntoState 剔除。
@@ -817,6 +896,9 @@ function diffRows(rows, snap) {
       rpc: rpc,
       upsert: upsert,
       softDelete: softDelete,
+      uploadPhoto: uploadPhoto,
+      photoUrl: photoUrl,
+      removePhoto: removePhoto,
       pull: pull,
       getAppState: getAppState,
       putAppState: putAppState,

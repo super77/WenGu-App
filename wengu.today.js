@@ -85,11 +85,215 @@ function renderNoteList(type) {
         esc(good ? T.rewardGood : T.rewardBad) + '</button>';
     }
 
-    return '<li class="note"><div class="note-row">' +
+    // 奖励与犯错：还能写一句处理办法、贴几张照片（照片在云端桶里，这里只放路径）
+    let extraRow = '';
+    if (type === 'reward') {
+      const photos = Array.isArray(n.photos) ? n.photos : [];
+      extraRow =
+        '<input class="note-fix" type="text" maxlength="200" data-fix="' + n.id + '" ' +
+          'placeholder="' + esc(T.recFixPh) + '" value="' + esc(n.fix || '') + '">' +
+        '<div class="note-photo-strip">' +
+          photos.map(function (p) {
+            return '<span class="note-thumb">' +
+              '<img data-photo="' + esc(p.path) + '" alt="" loading="lazy">' +
+              '<button class="note-thumb-x" type="button" data-photo-del="' + esc(p.path) + '" ' +
+                'data-note="' + n.id + '" aria-label="' + esc(T.recPhotoDel) + '">×</button>' +
+            '</span>';
+          }).join('') +
+          (photos.length < 3
+            ? '<button class="note-photo-add" type="button" data-photo-add="' + n.id + '">' +
+                esc(T.recPhotoAdd) + '</button>'
+            : '') +
+        '</div>';
+    }
+
+    return '<li class="note">' +
+      '<div class="note-row">' +
       '<span class="note-name">' + esc(n.name) + '</span>' + extra + deduct +
       '<button class="note-del" type="button" data-del="' + n.id + '" aria-label="' + esc(T.noteDel) + '">×</button>' +
-      '</div>' + memo + '</li>';
+      '</div>' + memo + extraRow + '</li>';
   }).join('');
+
+  // 缩略图是私有桶里的文件，要现签地址；签好一张填一张
+  fillNotePhotos(ul);
+}
+
+/* ===================== 奖励与犯错的照片 =====================
+ * 私有桶 + 签名地址：桶里文件名只有本家读得到，地址 1 小时过期，
+ * 所以每次渲染都要（带缓存地）重新签一遍。
+ */
+const photoCache = {};
+const PHOTO_MAX_SIDE = 1280;
+const PHOTO_QUALITY = 0.82;
+
+async function notePhotoSrc(path) {
+  const c = photoCache[path];
+  if (c && c.exp > Date.now() + 60000) return c.url;
+  const url = await cloud.photoUrl(path, 3600);
+  photoCache[path] = { url: url, exp: Date.now() + 3600 * 1000 };
+  return url;
+}
+
+function fillNotePhotos(root) {
+  if (!root || !cloud || !cloud.hasSession()) return;
+  Array.prototype.forEach.call(root.querySelectorAll('img[data-photo]'), function (img) {
+    const path = img.getAttribute('data-photo');
+    if (!path || img.dataset.done === '1') return;
+    img.dataset.done = '1';
+    notePhotoSrc(path).then(function (url) {
+      img.src = url;
+    }).catch(function () {
+      img.classList.add('photo-fail');
+      delete img.dataset.done;      // 下次渲染再试
+    });
+  });
+}
+
+/* 压到长边 1280、JPEG 0.82：手机原图四五兆，压完一百多 KB，够看清作业本 */
+function shrinkImageBlob(file, maxSide, quality) {
+  return new Promise(function (resolve, reject) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      cv.toBlob(function (blob) {
+        if (!blob) { reject(new Error('压不出图')); return; }
+        resolve({ blob: blob, w: w, h: h });
+      }, 'image/jpeg', quality || PHOTO_QUALITY);
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error('这张图打不开'));
+    };
+    img.src = url;
+  });
+}
+
+let photoInput = null;
+
+function noteById(id) {
+  return state.notes.filter(function (n) { return n.id === id; })[0] || null;
+}
+
+/* 一个隐藏的 file input 反复用：手机上点它直接进相机 */
+function pickNotePhoto(noteId) {
+  if (isKid()) { toast(T.modeLocked); return; }
+  if (!photoInput) {
+    photoInput = document.createElement('input');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.setAttribute('capture', 'environment');
+    photoInput.hidden = true;
+    document.body.appendChild(photoInput);
+  }
+  photoInput.value = '';
+  photoInput.onchange = function () {
+    const file = photoInput.files && photoInput.files[0];
+    if (file) addNotePhoto(noteId, file);
+  };
+  photoInput.click();
+}
+
+async function addNotePhoto(noteId, file) {
+  const note = noteById(noteId);
+  if (!note) return;
+  const photos = Array.isArray(note.photos) ? note.photos : [];
+  if (photos.length >= 3) { toast(T.recPhotoTip); return; }
+  if (!cloud || !cloud.hasSession()) { toast(T.recPhotoFail); return; }
+
+  toast(T.recPhotoUp);
+  try {
+    const shrunk = await shrinkImageBlob(file, PHOTO_MAX_SIDE, PHOTO_QUALITY);
+    const fid = await cloud.ensureFamily();
+    const name = Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+    const path = fid + '/' + noteId + '/' + name + '.jpg';
+    await cloud.uploadPhoto(path, shrunk.blob);
+
+    note.photos = photos.concat([{ path: path, w: shrunk.w, h: shrunk.h, at: Date.now() }]);
+    saveState();
+    renderToday();
+    toast(T.recPhotoDone);
+  } catch (e) {
+    toast(T.recPhotoFail);
+  }
+}
+
+async function delNotePhoto(noteId, path) {
+  if (isKid()) { toast(T.modeLocked); return; }
+  const note = noteById(noteId);
+  if (!note) return;
+
+  note.photos = (note.photos || []).filter(function (p) { return p.path !== path; });
+  if (!note.photos.length) delete note.photos;
+  saveState();
+  renderToday();
+  delete photoCache[path];
+  toast(T.recPhotoDel);
+
+  if (cloud && cloud.hasSession()) {
+    cloud.removePhoto(path).catch(function () { /* 文件留着也不影响记录 */ });
+  }
+}
+
+/* 点缩略图看大图：手机上直接开新窗容易被拦，自己在页面里铺一层 */
+function openPhotoViewer(url) {
+  const box = document.createElement('div');
+  box.className = 'photo-viewer';
+  box.innerHTML = '<img alt="">';
+  box.querySelector('img').src = url;
+  box.addEventListener('click', function () { box.remove(); });
+  document.body.appendChild(box);
+}
+
+function onNotePhotoClick(e) {
+  const add = e.target.closest('[data-photo-add]');
+  if (add) {
+    e.preventDefault();
+    pickNotePhoto(Number(add.getAttribute('data-photo-add')));
+    return true;
+  }
+
+  const del = e.target.closest('[data-photo-del]');
+  if (del) {
+    e.preventDefault();
+    delNotePhoto(Number(del.getAttribute('data-note')), del.getAttribute('data-photo-del'));
+    return true;
+  }
+
+  const thumb = e.target.closest('img[data-photo]');
+  if (thumb && thumb.src) {
+    e.preventDefault();
+    openPhotoViewer(thumb.src);
+    return true;
+  }
+  return false;
+}
+
+/* 处理办法：停手 600ms 存一次，和记录弹窗里那套一个节奏 */
+let noteFixTimer = null;
+
+function onNoteFixInput(e) {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.fix) return;
+  const note = noteById(Number(el.dataset.fix));
+  if (!note) return;
+
+  const text = String(el.value || '').trim().slice(0, 200);
+  if (text) note.fix = text;
+  else delete note.fix;
+
+  if (noteFixTimer) clearTimeout(noteFixTimer);
+  noteFixTimer = setTimeout(function () {
+    noteFixTimer = null;
+    saveState();
+  }, 600);
 }
 
 /* ---------- 家长密码：4 位数字，挡住孩子自己切到家长模式 ---------- */

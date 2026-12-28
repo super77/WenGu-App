@@ -529,6 +529,9 @@ function initToday() {
 
   ['rewardList', 'examList', 'paperList'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) {
+      // 奖励与犯错：照片的加/删/看大图，先拦一道，别落进下面的删除和切换
+      if (onNotePhotoClick(e)) return;
+
       // 试卷：先问做完了吗、检查了吗，再看订正
       const pd = e.target.closest('[data-pdone]');
       if (pd) {
@@ -581,6 +584,10 @@ function initToday() {
       renderToday();
     });
   });
+
+  // 处理办法：边写边存，列表重绘也不会丢焦点
+  const rewardList = document.getElementById('rewardList');
+  if (rewardList) rewardList.addEventListener('input', onNoteFixInput);
 
   initSchool();
 }
