@@ -46,7 +46,7 @@ function statsOfDay(k) {
 
   return {
     studySec: sumBy(list, 'study'),
-    coachSec: list.filter(function (r) { return r.key === 'study' && r.coach; })
+    coachSec: list.filter(function (r) { return r.coach; })
       .reduce(function (sum, r) { return sum + r.seconds; }, 0),
     segs: study.length,
     interrupts: list.filter(function (r) { return r.key === TOILET_KEY && r.interrupt === true; }).length,

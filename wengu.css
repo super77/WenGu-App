@@ -664,7 +664,13 @@
   .pin-err { color: var(--accent-ink); }
 
   /* 日期区：只留日期与视图切换，天气搬去独立 tab */
-  .top-right { display: flex; align-items: baseline; gap: 8px; }
+  .top-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 8px;
+  }
 
   /* 娱乐区：一条折叠标题 + 展开后的 4 个迷你按钮 */
   .fun {
@@ -3651,12 +3657,14 @@
 
   .parent-body[hidden] { display: none; }
 
-  /* ===== 陪读开关：一格小胶囊，开着变实心绿 ===== */
+  /* ===== 陪读开关：跟在「家长」后面，一格小胶囊，开着变实心绿 =====
+     顶栏位置窄，字号和留白都比卡片里的小一号 */
   .coach-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 8px 2px 0;
+    gap: 6px;
+    margin: 0;
+    min-width: 0;
   }
 
   .coach-bar[hidden] { display: none; }
@@ -3664,15 +3672,16 @@
   .coach-sw {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 11px;
+    gap: 5px;
+    padding: 4px 9px;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--sub);
-    background: #f4f1fb;
-    border: 1px solid #e6ddf2;
+    background: #fff;
+    border: 1px solid #ded3ee;
     border-radius: 999px;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .coach-dot {

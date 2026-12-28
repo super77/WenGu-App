@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my74hcvc">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my74hcvc">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my74hcvc">
-<link rel="preload" as="script" href="./wengu.data.js?v=my74hcvc">
-<link rel="stylesheet" href="./wengu.css?v=my74hcvc">
+<link rel="preload" as="script" href="./wengu.config.js?v=my75dedk">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my75dedk">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my75dedk">
+<link rel="preload" as="script" href="./wengu.data.js?v=my75dedk">
+<link rel="stylesheet" href="./wengu.css?v=my75dedk">
 </head>
 <body>
 
@@ -57,6 +57,15 @@
     <span class="logo" data-s="brand.name"></span>
     <div class="top-right">
       <button class="view-switch" id="viewSwitch" type="button"></button>
+      <!-- 陪读开关：紧跟「家长」后面。任何时段（学习、休息、吃饭、娱乐）都能记成家长陪着；
+           默认关，孩子视图看不到 -->
+      <div class="coach-bar" id="coachBar" hidden>
+        <button class="coach-sw" id="coachSw" type="button" aria-pressed="false">
+          <span class="coach-dot" aria-hidden="true"></span>
+          <span class="coach-name" data-s="text.coach"></span>
+          <span class="coach-state" id="coachState"></span>
+        </button>
+      </div>
       <span class="date" id="dateText"></span>
     </div>
   </header>
@@ -98,16 +107,6 @@
     </section>
 
     <section class="grid" id="grid" data-s-attr="aria-label" data-s="text.gridLabel"></section>
-
-    <!-- 陪读开关：默认关，家长打开后这段学习算陪读，孩子视图看不到 -->
-    <div class="coach-bar" id="coachBar" hidden>
-      <button class="coach-sw" id="coachSw" type="button" aria-pressed="false">
-        <span class="coach-dot" aria-hidden="true"></span>
-        <span class="coach-name" data-s="text.coach"></span>
-        <span class="coach-state" id="coachState"></span>
-      </button>
-      <span class="coach-tip" id="coachTip" data-s="text.coachTip"></span>
-    </div>
 
     <!-- 娱乐区：默认藏起来，只有家长视图能一键放出来 -->
     <section class="fun" id="fun">
@@ -790,27 +789,27 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my74hcvc"></script>
-<script src="./wengu.knowledge.js?v=my74hcvc"></script>
-<script src="./wengu.cloud.js?v=my74hcvc"></script>
+<script src="./wengu.config.js?v=my75dedk"></script>
+<script src="./wengu.knowledge.js?v=my75dedk"></script>
+<script src="./wengu.cloud.js?v=my75dedk"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my74hcvc"></script>
-<script src="./wengu.sync.js?v=my74hcvc"></script>
-<script src="./wengu.ui.js?v=my74hcvc"></script>
-<script src="./wengu.weather.js?v=my74hcvc"></script>
-<script src="./wengu.tabs.js?v=my74hcvc"></script>
-<script src="./wengu.family.js?v=my74hcvc"></script>
-<script src="./wengu.kp.js?v=my74hcvc"></script>
-<script src="./wengu.study.js?v=my74hcvc"></script>
-<script src="./wengu.record.js?v=my74hcvc"></script>
-<script src="./wengu.calendar.js?v=my74hcvc"></script>
-<script src="./wengu.track.js?v=my74hcvc"></script>
-<script src="./wengu.sound.js?v=my74hcvc"></script>
-<script src="./wengu.form.js?v=my74hcvc"></script>
-<script src="./wengu.today.js?v=my74hcvc"></script>
-<script src="./wengu.homework.js?v=my74hcvc"></script>
-<script src="./wengu.school.js?v=my74hcvc"></script>
-<script src="./wengu.report.js?v=my74hcvc"></script>
-<script src="./wengu.app.js?v=my74hcvc"></script>
+<script src="./wengu.data.js?v=my75dedk"></script>
+<script src="./wengu.sync.js?v=my75dedk"></script>
+<script src="./wengu.ui.js?v=my75dedk"></script>
+<script src="./wengu.weather.js?v=my75dedk"></script>
+<script src="./wengu.tabs.js?v=my75dedk"></script>
+<script src="./wengu.family.js?v=my75dedk"></script>
+<script src="./wengu.kp.js?v=my75dedk"></script>
+<script src="./wengu.study.js?v=my75dedk"></script>
+<script src="./wengu.record.js?v=my75dedk"></script>
+<script src="./wengu.calendar.js?v=my75dedk"></script>
+<script src="./wengu.track.js?v=my75dedk"></script>
+<script src="./wengu.sound.js?v=my75dedk"></script>
+<script src="./wengu.form.js?v=my75dedk"></script>
+<script src="./wengu.today.js?v=my75dedk"></script>
+<script src="./wengu.homework.js?v=my75dedk"></script>
+<script src="./wengu.school.js?v=my75dedk"></script>
+<script src="./wengu.report.js?v=my75dedk"></script>
+<script src="./wengu.app.js?v=my75dedk"></script>
 </body>
 </html>

@@ -56,8 +56,8 @@ function pushRecord(key, start, end, name, extra) {
   if (seconds < CFG.timing.minRecordSec) return;   // 太碎的片段不记，避免刷屏
   const rec = { id: end, key: key, start: start, end: end, seconds: seconds };
   if (name) rec.name = name;
-  // 陪读：开关开着时，这段学习才算「家长陪着」的，跟着记录一起存
-  if (key === 'study' && state.coach) rec.coach = true;
+  // 陪读：开关开着时，这一段（不分工夫是学习还是休息、吃饭）都算「家长陪着」的，跟着记录一起存
+  if (state.coach) rec.coach = true;
   if (extra) {
     Object.keys(extra).forEach(function (k) {
       if (extra[k] !== undefined) rec[k] = extra[k];

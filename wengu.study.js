@@ -511,17 +511,18 @@ function toiletInterruptsToday() {
 }
 
 /* ===================== 陪读开关 =====================
- * 默认关。家长打开后，这段时间的学习段带上 coach 标记，
- * 记的是「家长陪着花了多少时间」，不是孩子的学习时长单独一份。
+ * 默认关。家长打开后，这段时间的每一段（学习、休息、吃饭、娱乐）都带上 coach 标记，
+ * 记的是「家长陪着花了多少时间」，不跟孩子的学习时长混在一起算。
  */
 function coachSecOfDay(k) {
   let sec = 0;
   recordsOfDay(k).forEach(function (r) {
-    if (r.key === 'study' && r.coach) sec += r.seconds;
+    if (r.coach) sec += r.seconds;
   });
-  // 正在学、开关也开着：这一段还没落库，先算进去，不然数字要等结束才动
-  if (k === todayKey() && state.coach && state.focus && state.focus.phase === 'work') {
-    sec += Math.max(0, Math.floor((Date.now() - state.focus.start) / 1000));
+  // 正在进行的这一段还没落库，开关也开着就先算进去，不然数字要等结束才动
+  const f = state.focus;
+  if (k === todayKey() && state.coach && f && (f.phase === 'work' || f.phase === 'break')) {
+    sec += Math.max(0, Math.floor((Date.now() - f.start) / 1000));
   }
   return sec;
 }
@@ -537,16 +538,16 @@ function renderCoach() {
   const on = !!state.coach;
   const sw = document.getElementById('coachSw');
   const stateEl = document.getElementById('coachState');
-  const tipEl = document.getElementById('coachTip');
 
   sw.classList.toggle('on', on);
   sw.setAttribute('aria-pressed', on ? 'true' : 'false');
   if (stateEl) stateEl.textContent = on ? T.coachOn : T.coachOff;
 
+  // 顶栏放不下时长，就塞进小胶囊的提示里：鼠标停一下能看到今天陪了多久
   const sec = coachSecOfDay(todayKey());
-  if (tipEl) {
-    tipEl.textContent = sec > 0 ? tpl(T.coachToday, { dur: fmtDur(sec) }) : T.coachTip;
-  }
+  const tip = sec > 0 ? tpl(T.coachToday, { dur: fmtDur(sec) }) : T.coachTip;
+  sw.title = tip;
+  sw.setAttribute('aria-label', T.coach + '：' + tip);
 }
 
 function toggleCoach() {
@@ -554,7 +555,10 @@ function toggleCoach() {
   state.coach = !state.coach;
   saveState();
   renderCoach();
-  toast(state.coach ? T.coachOn : T.coachOff);
+  const sec = coachSecOfDay(todayKey());
+  toast(state.coach
+    ? T.coachOn + (sec > 0 ? ' · ' + tpl(T.coachToday, { dur: fmtDur(sec) }) : '')
+    : T.coachOff);
 }
 
 function initCoach() {
