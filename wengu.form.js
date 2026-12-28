@@ -771,11 +771,22 @@ function initStudyForm() {
   });
 
   // 点清单里的历史作业：搬成今天的作业，接着就能直接点名字开计时；
-  // 点在状态标签上就只改状态，点在学科上就只换学科，都不搬
+  // 点在状态标签上弹三选一（只改状态，不搬），点在学科上只换学科
   const studyForm = document.getElementById('studyForm');
   if (studyForm) studyForm.addEventListener('click', function (e) {
+    const pick = e.target.closest('[data-hist-set]');
+    if (pick) {
+      const prow = pick.closest('[data-hist-hw]');
+      setHistHwStatus(Number(prow ? prow.dataset.histHw : 0), pick.dataset.histSet);
+      return;
+    }
     const st = e.target.closest('[data-hist-status]');
-    if (st) { cycleHistHw(Number(st.dataset.histStatus)); return; }
+    if (st) {
+      const srow = st.closest('[data-hist-hw]');
+      openHistStatusMenu(Number(srow ? srow.dataset.histHw : 0));
+      return;
+    }
+    if (!e.target.closest('#histStatusMenu')) closeHistStatusMenu();   // 点别处收起来
     const cat = e.target.closest('[data-hist-cat]');
     if (cat) { cycleHomeworkCat(Number(cat.dataset.histCat)); return; }
     const row = e.target.closest('[data-hist-hw]');

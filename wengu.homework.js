@@ -338,22 +338,54 @@ function histRowHtml(h) {
   '</div>';
 }
 
-/* 历史清单里的状态标签：和记录页那颗一样点一下推一格（未开始→在做→已完成），
-   做到已完成就从历史里消失 —— 历史本来就只列没做完的 */
-function cycleHistHw(id) {
+/* 历史清单里的状态标签：点一下就地弹三个选项，点哪个就是哪个。
+   历史里改状态多半是事后修正（这条其实还没开始、那条其实做完了），
+   目标不固定，一下一下循环很容易点过头，点到「已完成」还直接从清单里消失了。 */
+function openHistStatusMenu(id) {
+  closeHistStatusMenu();
+  const row = document.querySelector('#histHw .hist-hw-item[data-hist-hw="' + id + '"]');
   const h = findHomework(id);
-  if (!h) return;
-  const i = HW_STATUS.indexOf(h.status);
-  h.status = HW_STATUS[(i + 1) % HW_STATUS.length];
+  if (!row || !h) return;
+
+  const menu = document.createElement('div');
+  menu.className = 'hist-status-menu';
+  menu.id = 'histStatusMenu';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML = HW_STATUS.map(function (s) {
+    return '<button type="button" role="menuitem" data-hist-set="' + s + '"' +
+      (s === h.status ? ' class="on" aria-current="true"' : '') + '>' +
+      esc(hwStatusText(s)) + '</button>';
+  }).join('');
+  row.classList.add('is-menu');
+  row.appendChild(menu);
+}
+
+function closeHistStatusMenu() {
+  const menu = document.getElementById('histStatusMenu');
+  if (!menu) return;
+  const row = menu.parentNode;
+  if (row && row.classList) row.classList.remove('is-menu');
+  menu.remove();
+}
+
+/* 直接把这条改成某个状态（不是往前推一格） */
+function setHistHwStatus(id, status) {
+  const h = findHomework(id);
+  closeHistStatusMenu();
+  if (!h || HW_STATUS.indexOf(status) < 0) return;
+  if (h.status === status) { toast(hwStatusText(status)); return; }
+
+  h.status = status;
   h.updated = Date.now();
   saveState();
   renderChips();                     // 历史清单跟着刷
   renderHomework();
-  if (h.status === 'done') {
+  renderToday();
+  if (status === 'done') {
     toast(T.hwDoneToast);
     kpHwRecite(h.title);             // 背诵类作业做完，顺手把今天的抽背打开
   } else {
-    toast(hwStatusText(h.status));
+    toast(hwStatusText(status));
   }
 }
 

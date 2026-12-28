@@ -1465,6 +1465,43 @@
 
   .hist-hw-group.is-older .hist-hw-group-name { color: #9b8fac; }
 
+  /* 历史行的状态标签点开：就地三个选项，点哪个就是哪个 */
+  .hist-hw-item { position: relative; }
+
+  .hist-hw-item.is-menu { z-index: 6; }
+
+  .hist-status-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 4px;
+    z-index: 20;
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 10px 24px rgba(43, 35, 80, 0.16);
+  }
+
+  .hist-status-menu button {
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--sub);
+    background: #f7f4fb;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .hist-status-menu button.on {
+    font-weight: 600;
+    color: #5b3fa8;
+    background: #efe6fb;
+    border-color: #d8c8f2;
+  }
+
   .hist-hw-item {
     display: flex;
     align-items: center;
