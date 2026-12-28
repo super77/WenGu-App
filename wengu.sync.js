@@ -183,6 +183,7 @@ function cloudFlush() {
 async function cloudFlushOnce() {
   if (!cloudReady()) return false;
   cloudBusy = true;
+  let failed = '';
   try {
     const ops = cloudOps();
 
@@ -190,7 +191,13 @@ async function cloudFlushOnce() {
     ops.upserts.forEach(function (u) { (upByTable[u.table] = upByTable[u.table] || []).push(u); });
     for (const table of Object.keys(upByTable)) {
       const list = upByTable[table];
-      await cloud.upsert(table, list.map(function (u) { return u.row; }));
+      // 一张表被拒不该连累别的表：记下是哪张，接着推剩下的
+      try {
+        await cloud.upsert(table, list.map(function (u) { return u.row; }));
+      } catch (e) {
+        failed = table + '：' + String((e && e.message) || e);
+        continue;
+      }
       // 首次推送时快照是空的，这张表的格子还没有，得先建出来
       const snap = cloudSnap[table] || (cloudSnap[table] = {});
       list.forEach(function (u) { snap[u.key] = u.fp; });
@@ -200,7 +207,12 @@ async function cloudFlushOnce() {
     const delByTable = {};
     ops.deletes.forEach(function (d) { (delByTable[d.table] = delByTable[d.table] || []).push(d.key); });
     for (const table of Object.keys(delByTable)) {
-      await cloud.softDelete(table, delByTable[table]);
+      try {
+        await cloud.softDelete(table, delByTable[table]);
+      } catch (e) {
+        if (!failed) failed = table + '：' + String((e && e.message) || e);
+        continue;
+      }
       const snap = cloudSnap[table];
       if (snap) delByTable[table].forEach(function (k) { delete snap[k]; });
       snapSave();
@@ -244,8 +256,8 @@ async function cloudFlushOnce() {
     }
 
     cloudLastAt = Date.now();
-    cloudErr = '';
-    return true;
+    cloudErr = failed;
+    return !failed;
   } catch (e) {
     cloudErr = String((e && e.message) || e);
     return false;          // 断网、令牌过期都走这里，本地数据一个不丢
