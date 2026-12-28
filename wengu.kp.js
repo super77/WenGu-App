@@ -309,8 +309,8 @@ function kpWrongText(m) {
   return '';
 }
 
-/* 拆成可点的句子：先把名字里的出处括号去掉，有标点的按半句断；
- * 名字只是「背诵《山行》」这种没有句子的，就从 keys 里挑长句 */
+/* 拆成可点的句子：有整首原文（lines）的就按原文半句切，抽背才抽得到中间那几句；
+ * 没有原文的再看名字里有没有句子，名字只是「背诵《山行》」这种就从 keys 里挑长句 */
 function kpSegs(p) {
   const segs = [];
   const bare = String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
@@ -322,18 +322,34 @@ function kpSegs(p) {
     if (s.length > 1 && norm(s) !== bareNorm && segs.indexOf(s) < 0) segs.push(s);
   };
 
-  if (/[，；。？！]/.test(bare)) {
-    bare.split(/[，；。？！]/).forEach(push);
+  const full = String((p && p.lines) || '').trim();
+
+  // 「然而」这种单独成句只剩两三个字的，并进前一句，别拿它当一道题
+  const merge = function (parts) {
+    const out = [];
+    parts.forEach(function (s) {
+      s = String(s || '').trim();
+      if (!s) return;
+      if (out.length && s.length < 4) out[out.length - 1] += '，' + s;
+      else out.push(s);
+    });
+    return out;
+  };
+
+  if (full) {
+    merge(full.split(/[，；。？！\n]/)).forEach(push);
+  } else if (/[，；。？！]/.test(bare)) {
+    merge(bare.split(/[，；。？！]/)).forEach(push);
   } else {
     (p.keys || []).forEach(function (k) {
-      if (String(k).length >= 5) String(k).split(/[，；。？！]/).forEach(push);
+      if (String(k).length >= 5) merge(String(k).split(/[，；。？！]/)).forEach(push);
     });
     if (segs.length < 2) (p.keys || []).forEach(function (k) {
       if (String(k).length >= 4) push(k);
     });
   }
   if (!segs.length) push(bare);
-  return segs.slice(0, 8);
+  return segs.slice(0, 40);
 }
 
 /* 两个小按钮：记通过 / 记卡住。孩子视图不给点 */
@@ -701,19 +717,35 @@ function kpSpeakAnswer(p) {
   return String(p.name || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
 }
 
+/* 抽背的对照：古诗先给题目和朝代作者（念的时候不报题目，孩子得自己认出是哪首），
+   再给该接的那一句；名言谚语本身就是要背的那句，不另加题目 */
+function kpPickAnswer(p, pk) {
+  if (!pk || pk.single) return kpSpeakAnswer(p);
+  if (!kpSpeakIsPoem(p)) return pk.answer;
+  const head = kpTitleLine(p);
+  const norm = function (s) { return String(s || '').replace(/[《》（）()\s，。、；：？！]/g, ''); };
+  if (norm(head) === norm(pk.answer)) return head;
+  return head + '\n' + pk.answer;
+}
+
 /* 释义：知识点里带 meaning 才有；没有就退回抽背，别硬问 */
 function kpMean(p) {
   return String((p && p.meaning) || '').trim();
 }
 
-/* 背整首的对照：第一行放题目和「朝代·作者」，第二行才是正文。
- * 正文优先用条目里的 lines（整首/整段原文），没写的退回 keys 拼出来的句子；
- * 课文、名言没有朝代作者，就不硬凑那一截 */
-function kpWholeAnswer(p) {
+/* 题头：「《题》　朝代·作者」，课文和名言没有朝代作者，就只留题目 */
+function kpTitleLine(p) {
   const title = String((p && p.name) || '').replace(/^背诵/, '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
   const who = [String((p && p.dynasty) || '').trim(), String((p && p.author) || '').trim()]
     .filter(Boolean).join('·');
-  const head = title + (who ? '　' + who : '');
+  return title + (who ? '　' + who : '');
+}
+
+/* 背整首的对照：第一行放题头，第二行才是正文。
+ * 正文优先用条目里的 lines（整首/整段原文），没写退回 keys 拼出来的句子 */
+function kpWholeAnswer(p) {
+  const title = String((p && p.name) || '').replace(/^背诵/, '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+  const head = kpTitleLine(p);
   const body = String((p && p.lines) || '').trim() || kpSpeakAnswer(p);
   const flat = function (s) { return String(s || '').replace(/\s/g, ''); };
   // 名言这种「正文就是名字」的，别上下写两遍
@@ -775,9 +807,8 @@ function kpSpeakSay() {
         ? tpl(T.kpSpeakPoem, { n: n, name: name, seg: pk.given })
         : tpl(T.kpSpeakLine, { n: n, seg: pk.given });
     } else {
-      // 古诗这种带题目的，先报题目再念那半句；名言本身就是要背的那句，不重复念
-      const head = kpSpeakIsPoem(p) ? name + '，' : '';
-      line = tpl(pk.rev ? T.kpSpeakAskPrev : T.kpSpeakAskNext, { n: n, name: head, seg: pk.given });
+      // 抽背不报题目：只念那半句，孩子自己认出是哪首、该接哪句
+      line = tpl(pk.rev ? T.kpSpeakAskPrev : T.kpSpeakAskNext, { n: n, name: '', seg: pk.given });
     }
   }
 
@@ -824,8 +855,8 @@ function kpSpeakShow() {
     if (pk.single) {
       q.textContent = pk.given === name ? name : (kpSpeakIsPoem(p) ? name + ' · ' + pk.given : pk.given);
     } else {
-      // 抽背：亮出那半句，问它后面 / 前面那句
-      q.textContent = (kpSpeakIsPoem(p) ? name + ' · ' : '') + pk.given + ' · ' + (pk.rev ? '上一句' : '下一句');
+      // 抽背：只亮那半句，问它后面 / 前面那句（题目留到答案里对）
+      q.textContent = pk.given + ' · ' + (pk.rev ? '上一句' : '下一句');
     }
   }
 
@@ -834,12 +865,12 @@ function kpSpeakShow() {
   const aVal = document.getElementById('kpSpeakAV');
   const aKey = aBox ? aBox.querySelector('.kp-speak-a-k') : null;
   if (aBox && aVal) {
-    // 抽背只问半句，对照就给该接的那一句，别把整首摊开让孩子照着念
+    // 抽背只问半句，对照给「题头 + 该接的那一句」，别把整首摊开让孩子照着念
     const pk = kpSpeakMode === 'pick' ? kpPickOf(p) : null;
     let ans;
     if (kpSpeakMode === 'mean') ans = kpMean(p);
     else if (kpSpeakMode === 'whole') ans = kpWholeAnswer(p);
-    else if (pk && !pk.single) ans = pk.answer;
+    else if (pk) ans = kpPickAnswer(p, pk);
     else ans = kpSpeakAnswer(p);
     aVal.textContent = ans;
     if (aKey) aKey.textContent = kpSpeakMode === 'mean' ? T.kpMeanTitle : T.kpSpeakAnswerTitle;
