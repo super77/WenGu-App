@@ -716,6 +716,33 @@ function kpMean(p) {
   return String((p && p.meaning) || '').trim();
 }
 
+/* 抽背抽哪半句：同一条只抽一次（「再念一遍」得念同一句），换了条目才重新抽。
+ * 方向也随机：一半问上句答下句，一半反过来问下句答上句。 */
+let kpPick = { id: '', j: 0, rev: false };
+
+function kpPickOf(p) {
+  const segs = kpSegs(p);
+  const id = String((p && p.id) || '');
+  if (kpPick.id !== id) {
+    kpPick = {
+      id: id,
+      j: segs.length > 1 ? Math.floor(Math.random() * (segs.length - 1)) : 0,
+      rev: segs.length > 1 && Math.random() < 0.5
+    };
+  }
+  // 只有一句的（单个谚语、单词），没法问上句答下句，退回整句
+  if (segs.length < 2) {
+    return { given: segs[0] || kpSpeakBare(p), answer: '', rev: false, single: true };
+  }
+  const j = Math.min(kpPick.j, segs.length - 2);
+  return {
+    given: kpPick.rev ? segs[j + 1] : segs[j],
+    answer: kpPick.rev ? segs[j] : segs[j + 1],
+    rev: kpPick.rev,
+    single: false
+  };
+}
+
 function kpSpeakSay() {
   const p = kpSpeakList[kpSpeakAt];
   if (!p) return;
@@ -737,11 +764,18 @@ function kpSpeakSay() {
   } else if (kpSpeakMode === 'mean') {
     line = tpl(T.kpSpeakMean, { n: n, name: name, seg: seg });
   } else {
-    // 名字本身就是全部内容（英语单词这种），别再把它念两遍
-    if (seg === name) line = tpl(T.kpSpeakWhole, { n: n, name: name });
-    else line = kpSpeakIsPoem(p)
-      ? tpl(T.kpSpeakPoem, { n: n, name: name, seg: seg })
-      : tpl(T.kpSpeakLine, { n: n, seg: seg });
+    const pk = kpPickOf(p);
+    if (pk.single) {
+      // 名字本身就是全部内容（英语单词这种），别再把它念两遍
+      if (pk.given === name) line = tpl(T.kpSpeakWhole, { n: n, name: name });
+      else line = kpSpeakIsPoem(p)
+        ? tpl(T.kpSpeakPoem, { n: n, name: name, seg: pk.given })
+        : tpl(T.kpSpeakLine, { n: n, seg: pk.given });
+    } else {
+      // 古诗这种带题目的，先报题目再念那半句；名言本身就是要背的那句，不重复念
+      const head = kpSpeakIsPoem(p) ? name + '，' : '';
+      line = tpl(pk.rev ? T.kpSpeakAskPrev : T.kpSpeakAskNext, { n: n, name: head, seg: pk.given });
+    }
   }
 
   speak(line);
@@ -784,7 +818,13 @@ function kpSpeakShow() {
   } else if (kpSpeakMode === 'mean') {
     q.textContent = name + ' · ' + seg + ' → 说说意思';
   } else {
-    q.textContent = seg === name ? name : (kpSpeakIsPoem(p) ? name + ' · ' + seg : seg);
+    const pk = kpPickOf(p);
+    if (pk.single) {
+      q.textContent = pk.given === name ? name : (kpSpeakIsPoem(p) ? name + ' · ' + pk.given : pk.given);
+    } else {
+      // 抽背：亮出那半句，问它后面 / 前面那句
+      q.textContent = (kpSpeakIsPoem(p) ? name + ' · ' : '') + pk.given + ' · ' + (pk.rev ? '上一句' : '下一句');
+    }
   }
 
   // 答案对照：家长照着这段看孩子接得对不对
@@ -792,7 +832,12 @@ function kpSpeakShow() {
   const aVal = document.getElementById('kpSpeakAV');
   const aKey = aBox ? aBox.querySelector('.kp-speak-a-k') : null;
   if (aBox && aVal) {
-    const ans = kpSpeakMode === 'mean' ? kpMean(p) : kpSpeakAnswer(p);
+    // 抽背只问半句，对照就给该接的那一句，别把整首摊开让孩子照着念
+    const pk = kpSpeakMode === 'pick' ? kpPickOf(p) : null;
+    let ans;
+    if (kpSpeakMode === 'mean') ans = kpMean(p);
+    else if (pk && !pk.single) ans = pk.answer;
+    else ans = kpSpeakAnswer(p);
     aVal.textContent = ans;
     if (aKey) aKey.textContent = kpSpeakMode === 'mean' ? T.kpMeanTitle : T.kpSpeakAnswerTitle;
     aBox.hidden = !ans;
@@ -821,6 +866,7 @@ function kpSpeakStart() {
   kpSpeakList = pool.slice(0, KP_TODAY_MAX);
   kpSpeakAt = 0;
   kpSpeakOk = 0;
+  kpPick = { id: '', j: 0, rev: false };   // 每次开抽都重新抽一次半句，别老同一个
   kpSpeakT0 = Date.now();     // 抽背也算一次学习，结束记进记录里
   kpSpeakShow();
 }
