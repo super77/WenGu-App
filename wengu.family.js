@@ -203,6 +203,8 @@ function memMailOf(uid) {
 }
 
 function renderMemberBox() {
+  // 名单是异步回来的，页面已经关掉时别再摸 DOM
+  if (typeof document === 'undefined' || !document || !document.getElementById) return;
   const card = document.getElementById('memCard');
   const box = document.getElementById('memList');
   if (!card || !box) return;
@@ -247,7 +249,10 @@ function renderMemberBox() {
 
 /* 名单是异步拿的：渲染先跑（卡片可能还是隐藏的），拿到再补一次 */
 function loadMembers() {
-  if (!cloud.enabled || !cloud.hasSession()) { memRows = null; renderMemberBox(); return; }
+  // 本地测试环境 / 关了云端：一个字都不往库里发
+  if (!cloud.enabled || !cloud.hasSession() || cloudForcedLocal() || cloudOff()) {
+    memRows = null; renderMemberBox(); return;
+  }
   cloud
     .listMembers()
     .then(function (rows) { memRows = rows || []; renderMemberBox(); })

@@ -118,7 +118,9 @@ async function loadPage(options = {}) {
   virtualConsole.on('error', (msg) => errors.push(String(msg)));
 
   const dom = new JSDOM(html, {
-    url: options.url || 'http://127.0.0.1:8765/index.html',
+    // 默认带 ?cloud=1：本地来源在正式页面里会强制走「只在本机」，
+    // 加这个参数才等于「显式打开同步」，测试要覆盖的正是这条线上路径
+    url: options.url || 'http://127.0.0.1:8765/index.html?cloud=1',
     runScripts: 'outside-only',
     pretendToBeVisual: true,
     virtualConsole,

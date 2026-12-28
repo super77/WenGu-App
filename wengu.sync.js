@@ -34,6 +34,28 @@ let cloudLock = Promise.resolve();   // 云端请求串行队列
  */
 const CLOUD_OFF_KEY = 'wengu_cloud_off_v1';
 
+/* 本地起服务（127.0.0.1 / localhost / file://）默认当测试环境：不连库、不登录。
+ * 原因是本地这份数据是拿着真库在调试，一传上去就和家里的真实记录混在一起，
+ * 事后要一条条挑出来删。真要从本地测同步，URL 后面加 ?cloud=1 显式打开。 */
+const CLOUD_LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
+
+function cloudLocalOrigin() {
+  try {
+    if (location.protocol === 'file:') return true;
+    return CLOUD_LOCAL_HOSTS.indexOf(location.hostname) >= 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+function cloudForcedLocal() {
+  if (!cloudLocalOrigin()) return false;
+  try {
+    if (/[?&]cloud=1(&|$)/.test(location.search)) return false;
+  } catch (e) {}
+  return true;
+}
+
 function cloudOff() {
   try {
     return localStorage.getItem(CLOUD_OFF_KEY) === '1';
@@ -50,7 +72,7 @@ function setCloudOff(v) {
 }
 
 function cloudReady() {
-  return !cloudOff() && cloud.enabled && cloud.hasSession();
+  return !cloudForcedLocal() && !cloudOff() && cloud.enabled && cloud.hasSession();
 }
 
 function snapLoad() {
@@ -507,11 +529,16 @@ function initCloudOff() {
 }
 
 function syncCloudOffUI() {
-  const on = cloudOff();
+  const on = cloudOff() || cloudForcedLocal();
   ['admUpload', 'admDownload'].forEach(function (id) {
     const b = document.getElementById(id);
     if (b) b.disabled = on;
   });
+  const box = document.getElementById('admCloudOff');
+  if (box) {
+    box.disabled = cloudForcedLocal();     // 本地测试环境里这个开关没意义
+    if (cloudForcedLocal()) box.checked = true;
+  }
   const note = document.getElementById('admCloudOffNote');
   if (note) note.hidden = !on;
 }
@@ -530,8 +557,8 @@ function startGate() {
     return Promise.resolve();
   }
 
-  // 勾了「只在这台电脑上用」：不登录、不同步，直接进页面
-  if (cloudOff()) {
+  // 本地起的服务、或者勾了「只在这台电脑上用」：不登录、不同步，直接进页面
+  if (cloudForcedLocal() || cloudOff()) {
     closeGate();
     return Promise.resolve();
   }
@@ -636,11 +663,23 @@ const CLOUD_TABLE_LABEL = {
 
 /** 管理页「数据存在哪」那一格：云端有什么、这台设备还有多少没上去 */
 function renderHubBox() {
+  // 页面已经关掉（或被换掉）时，攒着的推送回调还会打进来；没文档就直接算了
+  if (typeof document === 'undefined' || !document || !document.getElementById) return;
   const rows = document.getElementById('admHubRows');
   const badge = document.getElementById('admHubBadge');
   const tip = document.getElementById('admCloudSummary');
   const pend = document.getElementById('admPending');
   if (!rows || !badge || !tip) return;
+
+  // 本地起的服务：一进来就是测试环境，别拿云端条数糊弄人
+  if (cloudForcedLocal()) {
+    badge.textContent = T.admLocalTestBadge;
+    badge.className = 'adm-badge no';
+    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
+    if (pend) pend.innerHTML = '<div class="adm-pend-line ok">' + esc(T.admLocalOnlyNone) + '</div>';
+    tip.textContent = T.admLocalTestTip;
+    return;
+  }
 
   // 勾了「只在这台电脑上用」：只剩一句实话，别拿云端条数糊弄人
   if (cloudOff()) {
