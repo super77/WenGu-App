@@ -1,9 +1,9 @@
 'use strict';
 
-/* 历史清单别越堆越长：
+/* 历史清单：
  *   - 「回顾」「讲题」是每天自动加一条的，昨天那条没做完也别占历史（数据不删）
- *   - 同名的未完成作业只列最近一条：一天录一遍「改英卷」，会攒成好几行，
- *     看着像有十几份活没干，其实是同一条活儿拖了几天
+ *   - 同名的一条都不折：名字一样不代表是同一张卷子，「改英卷」可能是 A4、U8 好几张，
+ *     折起来家长会以为那份活儿没了
  */
 
 const test = require('node:test');
@@ -63,7 +63,7 @@ test('昨天的「回顾」「讲题」没做完：不占历史清单，数据�
   assert.ok(page.window.findHomework(42));
 });
 
-test('历史里同名好几条：只列最近的那条', async (t) => {
+test('历史里同名好几条：一条都不折，按日期从近到远全列出来', async (t) => {
   const page = await open((ts) => {
     const old = yesterday(ts);
     const older = old - 3 * DAY;
@@ -77,8 +77,7 @@ test('历史里同名好几条：只列最近的那条', async (t) => {
 
   assert.deepStrictEqual(
     Array.from(page.window.histHomework(), (h) => h.id),
-    [52, 53],
-    '两条「改英卷」只留最近那条，别的作业照列'
+    [52, 51, 53],
+    '两条「改英卷」各占一行，近的在前'
   );
-  assert.ok(page.window.findHomework(51), '被折叠的那条数据还在');
 });

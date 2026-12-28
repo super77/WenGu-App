@@ -247,11 +247,12 @@ function ensureReviewHomework(now) {
   return ensureDailyHomework(now);
 }
 
-/* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了 */
+/* 历史作业：不是今天的、还没做完的，按日期从近到远；做过的就不翻出来了。
+   同名的也一条一条列全 —— 名字一样不代表是同一张卷子（「改英卷」可能是 A4、U8 好几张），
+   折叠掉会让家长以为那份活儿没了。想少几行，录入时把卷名带上（改英卷·A4）。 */
 function histHomework() {
   const keys = hwTodayKeys();
   const today = dayKey(Date.now());
-  const seen = {};
   return state.homework.filter(function (h) {
     if (h.status === 'done') return false;
     // 「回顾」「讲题」是每天自动加一条的，昨天那条留着没意义，别占历史清单
@@ -260,16 +261,7 @@ function histHomework() {
     // 今天在做的老作业：原日期还留在过去，这里照样列着
     if (h.usedOn === today) return true;
     return keys.indexOf(dayKey(h.at)) < 0;
-  }).sort(function (a, b) { return b.at - a.at; })
-    // 同名的只列最近一条：一天录一遍「改英卷」，没做完的会攒成好几行，
-    // 看着像有十几份活没干，其实是同一条活儿拖了几天。数据一条都不删。
-    .filter(function (h) {
-      const k = String(h.title || '').trim();
-      if (!k) return true;
-      if (seen[k]) return false;
-      seen[k] = true;
-      return true;
-    });
+  }).sort(function (a, b) { return b.at - a.at; });
 }
 
 /* 每天都是新的一批：昨天没做完的不往今天接，它就留在「历史作业」里带着原日期。
