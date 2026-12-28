@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my75dedk">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my75dedk">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my75dedk">
-<link rel="preload" as="script" href="./wengu.data.js?v=my75dedk">
-<link rel="stylesheet" href="./wengu.css?v=my75dedk">
+<link rel="preload" as="script" href="./wengu.config.js?v=my75p6gp">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my75p6gp">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my75p6gp">
+<link rel="preload" as="script" href="./wengu.data.js?v=my75p6gp">
+<link rel="stylesheet" href="./wengu.css?v=my75p6gp">
 </head>
 <body>
 
@@ -409,6 +409,15 @@
           <span class="adm-tag" id="memBadge" data-s="text.memAdminTag"></span>
         </div>
         <div class="mem-list" id="memList"></div>
+        <div class="mem-add">
+          <input class="fam-input mem-add-mail" id="memMailInput" type="email"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <input class="fam-input mem-add-pwd" id="memPwdInput" type="text"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" />
+          <button class="adm-btn mem-add-gen" id="memPwdGenBtn" type="button"></button>
+          <button class="adm-btn mem-add-btn" id="memAddBtn" type="button"></button>
+        </div>
+        <div class="mem-add-out" id="memAddOut" hidden></div>
         <span class="adm-tip" data-s="text.admMemTip"></span>
       </div>
 
@@ -789,27 +798,27 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my75dedk"></script>
-<script src="./wengu.knowledge.js?v=my75dedk"></script>
-<script src="./wengu.cloud.js?v=my75dedk"></script>
+<script src="./wengu.config.js?v=my75p6gp"></script>
+<script src="./wengu.knowledge.js?v=my75p6gp"></script>
+<script src="./wengu.cloud.js?v=my75p6gp"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my75dedk"></script>
-<script src="./wengu.sync.js?v=my75dedk"></script>
-<script src="./wengu.ui.js?v=my75dedk"></script>
-<script src="./wengu.weather.js?v=my75dedk"></script>
-<script src="./wengu.tabs.js?v=my75dedk"></script>
-<script src="./wengu.family.js?v=my75dedk"></script>
-<script src="./wengu.kp.js?v=my75dedk"></script>
-<script src="./wengu.study.js?v=my75dedk"></script>
-<script src="./wengu.record.js?v=my75dedk"></script>
-<script src="./wengu.calendar.js?v=my75dedk"></script>
-<script src="./wengu.track.js?v=my75dedk"></script>
-<script src="./wengu.sound.js?v=my75dedk"></script>
-<script src="./wengu.form.js?v=my75dedk"></script>
-<script src="./wengu.today.js?v=my75dedk"></script>
-<script src="./wengu.homework.js?v=my75dedk"></script>
-<script src="./wengu.school.js?v=my75dedk"></script>
-<script src="./wengu.report.js?v=my75dedk"></script>
-<script src="./wengu.app.js?v=my75dedk"></script>
+<script src="./wengu.data.js?v=my75p6gp"></script>
+<script src="./wengu.sync.js?v=my75p6gp"></script>
+<script src="./wengu.ui.js?v=my75p6gp"></script>
+<script src="./wengu.weather.js?v=my75p6gp"></script>
+<script src="./wengu.tabs.js?v=my75p6gp"></script>
+<script src="./wengu.family.js?v=my75p6gp"></script>
+<script src="./wengu.kp.js?v=my75p6gp"></script>
+<script src="./wengu.study.js?v=my75p6gp"></script>
+<script src="./wengu.record.js?v=my75p6gp"></script>
+<script src="./wengu.calendar.js?v=my75p6gp"></script>
+<script src="./wengu.track.js?v=my75p6gp"></script>
+<script src="./wengu.sound.js?v=my75p6gp"></script>
+<script src="./wengu.form.js?v=my75p6gp"></script>
+<script src="./wengu.today.js?v=my75p6gp"></script>
+<script src="./wengu.homework.js?v=my75p6gp"></script>
+<script src="./wengu.school.js?v=my75p6gp"></script>
+<script src="./wengu.report.js?v=my75p6gp"></script>
+<script src="./wengu.app.js?v=my75p6gp"></script>
 </body>
 </html>

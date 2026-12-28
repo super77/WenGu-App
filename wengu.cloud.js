@@ -645,6 +645,79 @@ function diffRows(rows, snap) {
       await rpc('remove_family_member', { p_user: uid });
     }
 
+    /**
+     * 建一个账号，但不接管当前登录态。
+     * 管理员替家里新成员建号时用：signup 成功会返回一张票，这里刻意不落盘，
+     * 落盘就等于把管理员的会话换成新成员的，家庭列表当场全变。
+     * confirmed=false 表示项目开着邮箱确认，成员还得去点一下邮件才能登录。
+     */
+    async function signUpSilent(email, password) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const res = await doFetch(base + '/auth/v1/signup', {
+        method: 'POST',
+        headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        const err = new Error(errText(data, res.status));
+        err.code = (data && (data.code || data.error_code)) || '';
+        err.status = res.status;
+        throw err;
+      }
+      const user = (data && data.user) || data || {};
+      return {
+        uid: user.id || '',
+        confirmed: !!(user.email_confirmed_at || user.confirmed_at || (data && data.access_token)),
+      };
+    }
+
+    /** 管理员按邮箱找账号 id；没这个邮箱返回 '' */
+    async function findUserByEmail(email) {
+      const uid = await rpc('admin_find_user', { p_email: String(email || '').trim() });
+      return uid || '';
+    }
+
+    /** 把某个账号绑进当前家，返回家庭 id */
+    async function bindMember(uid) {
+      const fid = await rpc('admin_bind_member', { p_user: uid });
+      return fid || '';
+    }
+
+    /**
+     * 管理员一步加成员：建号（邮箱已注册就复用）→ 绑进家。
+     * 返回 { uid, confirmed, existed, familyId }
+     */
+    async function addMember(email, password) {
+      const mail = String(email || '').trim();
+      const pwd = String(password || '');
+      if (!mail) throw new Error('先填要添加的邮箱');
+      if (pwd.length < 6) throw new Error('初始密码至少 6 位');
+
+      let uid = '';
+      let confirmed = false;
+      let existed = false;
+
+      try {
+        const made = await signUpSilent(mail, pwd);
+        uid = made.uid;
+        confirmed = made.confirmed;
+      } catch (e) {
+        // 这个邮箱早就注册过：不当作失败，改成把老账号拉进家
+        const msg = String((e && e.message) || e);
+        const dup = /already|registered|exists/i.test(msg) || (e && e.code === 'user_already_exists');
+        if (!dup) throw e;
+        existed = true;
+        uid = await findUserByEmail(mail);
+        // 老账号当年能注册成功并确认过，否则它根本登不进来
+        confirmed = true;
+        if (!uid) throw new Error('这个邮箱已有账号，但查不到它');
+      }
+
+      const fid = await bindMember(uid);
+      return { uid: uid, confirmed: confirmed, existed: existed, familyId: fid };
+    }
+
     function authHeaders(token) {
       const h = { apikey: apiKey, 'Content-Type': 'application/json' };
       if (token) h.Authorization = 'Bearer ' + token;
@@ -895,6 +968,10 @@ function diffRows(rows, snap) {
       listMembers: listMembers,
       setMemberAdmin: setMemberAdmin,
       removeMember: removeMember,
+      addMember: addMember,
+      signUpSilent: signUpSilent,
+      findUserByEmail: findUserByEmail,
+      bindMember: bindMember,
       rpc: rpc,
       upsert: upsert,
       softDelete: softDelete,

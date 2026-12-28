@@ -297,6 +297,128 @@ function onMemAct(e) {
 function initMemberBox() {
   const box = document.getElementById('memList');
   if (box) box.addEventListener('click', onMemAct);
+
+  const mail = document.getElementById('memMailInput');
+  const pwd = document.getElementById('memPwdInput');
+  const gen = document.getElementById('memPwdGenBtn');
+  const add = document.getElementById('memAddBtn');
+
+  if (mail) mail.placeholder = T.memAddMailPh;
+  if (pwd) pwd.placeholder = T.memAddPwdPh;
+  if (gen) {
+    gen.textContent = T.memAddGen;
+    gen.addEventListener('click', onMemGenPwd);
+  }
+  if (add) {
+    add.textContent = T.memAddBtn;
+    add.addEventListener('click', onMemAdd);
+  }
+  if (pwd) {
+    pwd.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') onMemAdd();
+    });
+  }
+
   renderMemberBox();
   loadMembers();
+}
+
+/* ===================== 管理员手动加成员 =====================
+ * 不用邀请码：管理员填邮箱 + 初始密码，前端走官方 signup 建号（密码由 GoTrue 自己 hash），
+ * 回来调库里的 admin_bind_member 绑进这个家。
+ * 建号那张票刻意不落盘 —— 落了就等于把管理员的会话换成新成员的。
+ */
+
+let memAddBusy = false;
+
+const MEM_PWD_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';   // 去掉 0/O、1/l/I 这些念不清的
+
+function addFamilyMember(email, password) {
+  return cloud.addMember(email, password);
+}
+
+function memRandomPwd(n) {
+  const len = n || 8;
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += MEM_PWD_CHARS[Math.floor(Math.random() * MEM_PWD_CHARS.length)];
+  }
+  return out;
+}
+
+function onMemGenPwd() {
+  const pwd = document.getElementById('memPwdInput');
+  if (!pwd) return;
+  pwd.value = memRandomPwd(8);
+  pwd.focus();
+  pwd.select && pwd.select();
+}
+
+/* 建完把「账号 / 初始密码 / 下一步」摆出来，家长照着抄给成员就行 */
+function memAddShow(email, pwd, tip) {
+  const box = document.getElementById('memAddOut');
+  if (!box) return;
+  box.hidden = false;
+  box.innerHTML =
+    '<div class="mem-add-line"><span class="mem-add-k">' + esc(T.memAddAccLabel) + '</span>' +
+      '<code class="mem-add-v">' + esc(email) + '</code></div>' +
+    '<div class="mem-add-line"><span class="mem-add-k">' + esc(T.memAddPwdLabel) + '</span>' +
+      '<code class="mem-add-v">' + esc(pwd) + '</code></div>' +
+    '<div class="mem-add-note">' + esc(tip) + '</div>';
+}
+
+function onMemAdd() {
+  if (memAddBusy) return;
+
+  const mail = document.getElementById('memMailInput');
+  const pwd = document.getElementById('memPwdInput');
+  const btn = document.getElementById('memAddBtn');
+  const email = String((mail && mail.value) || '').trim();
+  const password = String((pwd && pwd.value) || '');
+
+  if (!email) {
+    toast(T.memAddNoMail);
+    if (mail) mail.focus();
+    return;
+  }
+  if (password.length < 6) {
+    toast(T.memAddPwdShort);
+    if (pwd) pwd.focus();
+    return;
+  }
+
+  memAddBusy = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = T.memAddBusy;
+  }
+
+  cloud
+    .addMember(email, password)
+    .then(function (r) {
+      const tip = r.existed
+        ? tpl(T.memAddReuse, { m: email })
+        : (r.confirmed ? tpl(T.memAddOk, { m: email }) : tpl(T.memAddConfirm, { m: email }));
+
+      memAddShow(email, password, tip);
+      if (mail) mail.value = '';
+      if (pwd) pwd.value = '';
+      toast(T.memAddDone);
+
+      // 名单重拉：新成员该立刻出现在列表里
+      return cloud.listMembers()
+        .then(function (rows) { memRows = rows || []; })
+        .catch(function () {});
+    })
+    .catch(function (e) {
+      toast(tpl(T.memAddFail, { msg: String((e && e.message) || e) }));
+    })
+    .then(function () {
+      memAddBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = T.memAddBtn;
+      }
+      renderMemberBox();
+    });
 }
