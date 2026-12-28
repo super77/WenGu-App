@@ -18,11 +18,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title></title>
 <!-- 两个配置文件提到最前面就发起下载：不然要等 HTML 解析到页面中段才发现它们 -->
-<link rel="preload" as="script" href="./wengu.config.js?v=my739ysm">
-<link rel="preload" as="script" href="./wengu.knowledge.js?v=my739ysm">
-<link rel="preload" as="script" href="./wengu.cloud.js?v=my739ysm">
-<link rel="preload" as="script" href="./wengu.data.js?v=my739ysm">
-<link rel="stylesheet" href="./wengu.css?v=my739ysm">
+<link rel="preload" as="script" href="./wengu.config.js?v=my73hfeg">
+<link rel="preload" as="script" href="./wengu.knowledge.js?v=my73hfeg">
+<link rel="preload" as="script" href="./wengu.cloud.js?v=my73hfeg">
+<link rel="preload" as="script" href="./wengu.data.js?v=my73hfeg">
+<link rel="stylesheet" href="./wengu.css?v=my73hfeg">
 </head>
 <body>
 
@@ -716,6 +716,14 @@
   <div class="dialog-card dialog-card-wide">
     <span class="dialog-title" data-s="text.recEdit"></span>
     <input class="rec-input" id="recName" type="text" maxlength="40" data-s-attr="placeholder" data-s="text.recNamePh">
+    <!-- 奖励与犯错：这条记录里点了什么，坏习惯后面补一句怎么处理 -->
+    <div class="rec-habits" id="recHabits" hidden>
+      <div class="rec-habits-head">
+        <span data-s="text.recHabitHead"></span>
+        <span class="rec-habits-sum" id="recHabitSum"></span>
+      </div>
+      <ul class="rec-habit-list" id="recHabitList"></ul>
+    </div>
     <div class="rec-times">
       <label class="rec-field">
         <span data-s="text.recStart"></span>
@@ -772,27 +780,27 @@
 </div>
 
 <!-- ?v= 换一次就等于让浏览器重新拉配置，避免旧的 config 被缓存住 -->
-<script src="./wengu.config.js?v=my739ysm"></script>
-<script src="./wengu.knowledge.js?v=my739ysm"></script>
-<script src="./wengu.cloud.js?v=my739ysm"></script>
+<script src="./wengu.config.js?v=my73hfeg"></script>
+<script src="./wengu.knowledge.js?v=my73hfeg"></script>
+<script src="./wengu.cloud.js?v=my73hfeg"></script>
 <!-- 下面按业务域拆分，顺序不能调：后一个文件的顶层代码依赖前一个文件已执行完 -->
-<script src="./wengu.data.js?v=my739ysm"></script>
-<script src="./wengu.sync.js?v=my739ysm"></script>
-<script src="./wengu.ui.js?v=my739ysm"></script>
-<script src="./wengu.weather.js?v=my739ysm"></script>
-<script src="./wengu.tabs.js?v=my739ysm"></script>
-<script src="./wengu.family.js?v=my739ysm"></script>
-<script src="./wengu.kp.js?v=my739ysm"></script>
-<script src="./wengu.study.js?v=my739ysm"></script>
-<script src="./wengu.record.js?v=my739ysm"></script>
-<script src="./wengu.calendar.js?v=my739ysm"></script>
-<script src="./wengu.track.js?v=my739ysm"></script>
-<script src="./wengu.sound.js?v=my739ysm"></script>
-<script src="./wengu.form.js?v=my739ysm"></script>
-<script src="./wengu.today.js?v=my739ysm"></script>
-<script src="./wengu.homework.js?v=my739ysm"></script>
-<script src="./wengu.school.js?v=my739ysm"></script>
-<script src="./wengu.report.js?v=my739ysm"></script>
-<script src="./wengu.app.js?v=my739ysm"></script>
+<script src="./wengu.data.js?v=my73hfeg"></script>
+<script src="./wengu.sync.js?v=my73hfeg"></script>
+<script src="./wengu.ui.js?v=my73hfeg"></script>
+<script src="./wengu.weather.js?v=my73hfeg"></script>
+<script src="./wengu.tabs.js?v=my73hfeg"></script>
+<script src="./wengu.family.js?v=my73hfeg"></script>
+<script src="./wengu.kp.js?v=my73hfeg"></script>
+<script src="./wengu.study.js?v=my73hfeg"></script>
+<script src="./wengu.record.js?v=my73hfeg"></script>
+<script src="./wengu.calendar.js?v=my73hfeg"></script>
+<script src="./wengu.track.js?v=my73hfeg"></script>
+<script src="./wengu.sound.js?v=my73hfeg"></script>
+<script src="./wengu.form.js?v=my73hfeg"></script>
+<script src="./wengu.today.js?v=my73hfeg"></script>
+<script src="./wengu.homework.js?v=my73hfeg"></script>
+<script src="./wengu.school.js?v=my73hfeg"></script>
+<script src="./wengu.report.js?v=my73hfeg"></script>
+<script src="./wengu.app.js?v=my73hfeg"></script>
 </body>
 </html>

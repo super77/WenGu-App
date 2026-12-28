@@ -32,10 +32,96 @@ function openRecDialog(id) {
   document.getElementById('recEnd').value = fmtHM(rec.end);
   document.getElementById('recCut').value = '';
   document.getElementById('recTip').textContent = T.recEditTip;
+  renderRecHabits(id);
   document.getElementById('recDialog').classList.add('open');
 }
 
+/* ===================== 这条记录里的奖励与犯错 =====================
+ * 只读计数（记录时点出来的），坏习惯后面能补一句处理办法。
+ * 计数不让在这儿改：改了就成「事后编」，不如重开一轮。
+ */
+let fixSaveTimer = null;
+
+function renderRecHabits(id) {
+  const box = document.getElementById('recHabits');
+  const ul = document.getElementById('recHabitList');
+  const sum = document.getElementById('recHabitSum');
+  if (!box || !ul) return;
+
+  const rec = findRecord(id);
+  const habits = (rec && rec.habits) || {};
+  const fix = (rec && rec.habitFix) || {};
+  const rows = (CFG.habits || []).filter(function (h) { return safeNum(habits[h.key], 0) > 0; });
+
+  ul.innerHTML = '';
+  if (!rows.length) {
+    box.hidden = false;
+    sum.textContent = '';
+    const li = document.createElement('li');
+    li.className = 'rec-habit-empty';
+    li.textContent = T.recHabitEmpty;
+    ul.appendChild(li);
+    return;
+  }
+
+  // 好习惯先（奖励），坏习惯后（犯错），和记录面板的顺序一致
+  rows.sort(function (a, b) {
+    const ka = (a.kind || 'bad') === 'good' ? 0 : 1;
+    const kb = (b.kind || 'bad') === 'good' ? 0 : 1;
+    return ka - kb;
+  });
+
+  let total = 0;
+  rows.forEach(function (h) {
+    const n = safeNum(habits[h.key], 0);
+    total += n;
+    const good = (h.kind || 'bad') === 'good';
+
+    const li = document.createElement('li');
+    li.className = 'rec-habit is-' + (good ? 'good' : 'bad');
+    li.innerHTML =
+      '<span class="rh-label">' + esc(h.label) + '</span>' +
+      '<span class="rh-count">×' + n + '</span>' +
+      (good ? '' : '<input class="rh-fix" type="text" maxlength="200" ' +
+        'data-fix="' + esc(h.key) + '" data-rec="' + id + '" ' +
+        'placeholder="' + esc(T.recFixPh) + '" value="' + esc(fix[h.key] || '') + '">');
+    ul.appendChild(li);
+  });
+
+  box.hidden = false;
+  sum.textContent = tpl(T.recHabitSum, { n: total });
+}
+
+/* 边写边存：停手 600ms 落盘一次，别每敲一个字就写一遍 localStorage */
+function onFixInput(e) {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.fix) return;
+  const rec = findRecord(Number(el.dataset.rec));   // dataset 里都是字符串，safeNum 只认数字，别用它
+  if (!rec) return;
+
+  const key = el.dataset.fix;
+  const text = String(el.value || '').trim().slice(0, 200);
+  if (!rec.habitFix) rec.habitFix = {};
+  if (text) rec.habitFix[key] = text;
+  else delete rec.habitFix[key];
+  if (!Object.keys(rec.habitFix).length) delete rec.habitFix;
+
+  if (fixSaveTimer) clearTimeout(fixSaveTimer);
+  fixSaveTimer = setTimeout(function () {
+    fixSaveTimer = null;
+    saveState();          // 带 cloudTouch：改完自己排队上传
+  }, 600);
+}
+
+function flushHabitFix() {
+  if (!fixSaveTimer) return;
+  clearTimeout(fixSaveTimer);
+  fixSaveTimer = null;
+  saveState();
+}
+
 function closeRecDialog() {
+  flushHabitFix();
   recEditingId = 0;
   document.getElementById('recDialog').classList.remove('open');
 }
@@ -111,6 +197,10 @@ function initRecDialog() {
   document.getElementById('recSplit').addEventListener('click', splitRecEdit);
   document.getElementById('recDel').addEventListener('click', deleteRecEdit);
   document.getElementById('recCancel').addEventListener('click', closeRecDialog);
+
+  // 处理办法：一个输入框一个键，委托在列表上，重绘也不用重新挂
+  const fixList = document.getElementById('recHabitList');
+  if (fixList) fixList.addEventListener('input', onFixInput);
 
   // 学习那块在时间轴上面，普通记录在下面，两处都要能点开
   const onRecClick = function (e) {
