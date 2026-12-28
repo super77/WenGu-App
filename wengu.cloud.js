@@ -595,7 +595,14 @@ function diffRows(rows, snap) {
       }
 
       const data = await readJson(res);
-      if (!res.ok) throw new Error(errText(data, res.status));
+      if (!res.ok) {
+        // 把库函数的 errcode（P0005 之类）也挂到 Error 上：调用方要按错误类型分支，
+        // 靠匹配中文 message 太脆
+        const err = new Error(errText(data, res.status));
+        err.code = (data && (data.code || data.error_code)) || '';
+        err.status = res.status;
+        throw err;
+      }
       return data;
     }
 
@@ -686,13 +693,33 @@ function diffRows(rows, snap) {
 
     /**
      * 管理员一步加成员：建号（邮箱已注册就复用）→ 绑进家。
+     * needConfirm=true 走官方 signup，按项目设置发确认邮件；
+     * needConfirm=false 走库里的 admin_create_member，直接建一个已确认的号，
+     * 不发信、不受 Supabase 每小时几封的邮件额度限制，成员拿初始密码就能登。
      * 返回 { uid, confirmed, existed, familyId }
      */
-    async function addMember(email, password) {
+    async function addMember(email, password, needConfirm) {
       const mail = String(email || '').trim();
       const pwd = String(password || '');
       if (!mail) throw new Error('先填要添加的邮箱');
       if (pwd.length < 6) throw new Error('初始密码至少 6 位');
+
+      // 先说「不用确认」这条：库函数不在（迁移没部署）或邮箱已被占，
+      // 都安静地落到下面那条官方路径上，别让家长卡在这里
+      if (needConfirm === false) {
+        try {
+          const made = await rpc('admin_create_member', { p_email: mail, p_password: pwd });
+          if (made) {
+            const fid = await bindMember(made);
+            return { uid: made, confirmed: true, existed: false, familyId: fid, noMail: true };
+          }
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          const code = (e && e.code) || '';
+          const retry = code === 'P0005' || /PGRST202|schema cache|已经有账号/.test(msg);
+          if (!retry) throw e;          // 不是管理员、密码太短这类，照实报
+        }
+      }
 
       let uid = '';
       let confirmed = false;

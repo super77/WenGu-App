@@ -333,8 +333,14 @@ let memAddBusy = false;
 
 const MEM_PWD_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';   // 去掉 0/O、1/l/I 这些念不清的
 
-function addFamilyMember(email, password) {
-  return cloud.addMember(email, password);
+function addFamilyMember(email, password, needConfirm) {
+  return cloud.addMember(email, password, needConfirm);
+}
+
+/* 「需要邮件确认」这个勾：默认不勾 = 直接建一个能用的号，不折腾邮件 */
+function memNeedConfirm() {
+  const el = document.getElementById('memConfirmChk');
+  return !!(el && el.checked);
 }
 
 function memRandomPwd(n) {
@@ -394,11 +400,12 @@ function onMemAdd() {
   }
 
   cloud
-    .addMember(email, password)
+    .addMember(email, password, memNeedConfirm())
     .then(function (r) {
-      const tip = r.existed
-        ? tpl(T.memAddReuse, { m: email })
-        : (r.confirmed ? tpl(T.memAddOk, { m: email }) : tpl(T.memAddConfirm, { m: email }));
+      let tip;
+      if (r.noMail) tip = tpl(T.memAddNoMailTip, { m: email });
+      else if (r.existed) tip = tpl(T.memAddReuse, { m: email });
+      else tip = r.confirmed ? tpl(T.memAddOk, { m: email }) : tpl(T.memAddConfirm, { m: email });
 
       memAddShow(email, password, tip);
       if (mail) mail.value = '';

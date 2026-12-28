@@ -67,6 +67,14 @@ function makeApi(opts) {
       }));
     }
 
+    if (u.indexOf('/rest/v1/rpc/admin_create_member') >= 0) {
+      if (conf.createError) {
+        return Promise.resolve(jsonResponse(
+          { code: conf.createCode || 'P0005', message: conf.createError }, false, 400
+        ));
+      }
+      return Promise.resolve(jsonResponse(conf.createUid || 'user-made'));
+    }
     if (u.indexOf('/rest/v1/rpc/admin_find_user') >= 0) {
       return Promise.resolve(jsonResponse(conf.foundUid || null));
     }
@@ -160,6 +168,53 @@ test('signup 回了假的 id（邮箱早注册过）：改用库里查到的真�
   assert.strictEqual(out.existed, true, '库里已有这个邮箱，就算复用老账号');
   const bind = api.calls.filter((c) => c.url.indexOf('admin_bind_member') >= 0)[0];
   assert.strictEqual(bind.body.p_user, 'user-real');
+});
+
+test('不勾「需要邮件确认」：库里直接建好，不发 signup（躲开邮件限流）', async (t) => {
+  const api = makeApi({ createUid: 'user-made' });
+  const page = await open(t, api);
+
+  const out = await page.window.addFamilyMember('kid@example.com', 'abcd1234', false);
+
+  assert.strictEqual(out.uid, 'user-made');
+  assert.strictEqual(out.noMail, true, '要说清这个号不用等邮件');
+  assert.strictEqual(out.confirmed, true);
+  assert.strictEqual(
+    api.calls.filter((c) => c.url.indexOf('/auth/v1/signup') >= 0).length, 0,
+    '不能走 signup，否则每加一个人就要发一封确认信，额度一满就建不了号'
+  );
+  const bind = api.calls.filter((c) => c.url.indexOf('admin_bind_member') >= 0)[0];
+  assert.strictEqual(bind.body.p_user, 'user-made');
+});
+
+test('建号函数还没部署：退回 signup，不让家长卡住', async (t) => {
+  const api = makeApi({
+    createError: 'Could not find the function public.admin_create_member in the schema cache',
+    createCode: 'PGRST202',
+    newUid: 'user-new',
+  });
+  const page = await open(t, api);
+
+  const out = await page.window.addFamilyMember('kid@example.com', 'abcd1234', false);
+
+  assert.strictEqual(out.uid, 'user-new');
+  assert.ok(
+    api.calls.some((c) => c.url.indexOf('/auth/v1/signup') >= 0),
+    '库函数不在时要回落到官方 signup'
+  );
+});
+
+test('邮箱已在库里：不勾确认也复用老账号，不重复建', async (t) => {
+  const api = makeApi({
+    createError: '这个邮箱已经有账号', createCode: 'P0005',
+    signupError: true, foundUid: 'user-old',
+  });
+  const page = await open(t, api);
+
+  const out = await page.window.addFamilyMember('old@example.com', 'abcd1234', false);
+
+  assert.strictEqual(out.uid, 'user-old');
+  assert.strictEqual(out.existed, true);
 });
 
 test('别的家已经占了这个账号：把库里的拒绝原样报出来', async (t) => {

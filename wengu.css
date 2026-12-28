@@ -5034,6 +5034,27 @@
   .mem-add-gen,
   .mem-add-btn { flex: none; }
 
+  /* 「这个号需要邮件确认」：一行小字 + 勾子，默认不勾（直接能用初始密码登录） */
+  .mem-add-chk {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #6b7280;
+    line-height: 1.4;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .mem-add-chk input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--accent);
+    flex: none;
+  }
+
   /* 建完的结果：账号、密码各占一行，家长照着念 */
   .mem-add-out {
     margin-top: 8px;
