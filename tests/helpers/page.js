@@ -32,6 +32,12 @@ function readAsset(name) {
   return fs.readFileSync(path.join(ROOT, name), 'utf8');
 }
 
+/** 页面里的 dayKey：本地时区的 YYYY-MM-DD */
+function dayKeyOf(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
 /** jsdom 缺的浏览器能力，补成“能用但什么也不做”的替身 */
 function installStubs(window, options) {
   const opts = options || {};
@@ -146,7 +152,26 @@ async function loadPage(options = {}) {
     }
     return code;
   });
+  // 页面一进来就按「今天」把两条默认作业（回顾 / 讲题）摆上，摆不摆还看那天是不是上学日。
+  // 单测要的是跟日期无关的干净起点：启动前先把 App 自己的「今天加过了」标记写成今天，
+  // 开机就不会往里塞东西；脚本跑完再把标记还原成用例原本写的值。
+  // 这样「自动添加」这件事仍旧由各个用例显式调 ensureDailyHomework(某天) 去验。
+  const MARK_KEYS = ['wengu_review_day_v1', 'wengu_talk_day_v1'];
+  const seeds = options.storage || {};
+  const nowKey = dayKeyOf(new Date());
+  const markBackup = {};
+  MARK_KEYS.forEach(function (k) {
+    markBackup[k] = window.localStorage.getItem(k);
+    window.localStorage.setItem(k, nowKey);
+  });
+
   window.eval(chunks.join('\n;\n'));
+
+  MARK_KEYS.forEach(function (k) {
+    const v = seeds[k] !== undefined ? seeds[k] : markBackup[k];
+    if (v === null || v === undefined) window.localStorage.removeItem(k);
+    else window.localStorage.setItem(k, v);
+  });
 
   return {
     window,

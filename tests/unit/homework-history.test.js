@@ -185,7 +185,13 @@ test('promoteHomework：点一下拿到今天的清单里，变成在做，历�
   assert.ok(row, '上面的清单能看到这条');
   assert.strictEqual(row.querySelector('.hw-status').textContent, '在做', '点一下就当成在做');
   assert.ok(row.querySelector('.hw-flag'), '标题后面标着它是哪天的');
-  assert.match(row.querySelector('.hw-flag').textContent, /^（\d{1,2}\/\d{1,2}）$/, '标记是括号包着的数字日期');
+  // 标记有两种写法：平时是「12/27」这种数字日期，落在周五～周日一律写「周五」
+  // （那几天留的作业周末还能编辑，算同一批），所以按周几跑都会命中其中一个
+  assert.match(
+    row.querySelector('.hw-flag').textContent,
+    /^（(\d{1,2}\/\d{1,2}|周[一二三四五六日])）$/,
+    '标记是括号包着的日期'
+  );
 
   assert.strictEqual(
     page.document.querySelectorAll('#histHw .hist-hw-item').length,
