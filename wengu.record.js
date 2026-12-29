@@ -452,8 +452,53 @@ function backfillRecord(key, start, end) {
 let bfKey = 'toilet';
 let bfTipTimer = null;
 
-function bfKeys() {
-  return ACTS.filter(function (a) { return !a.pomodoro; }).concat(FUN);
+/* 补登可选哪几类：两件事叠在一起看 ——
+   ① 那天是上学日吗：上学日才有「学习准备」（预习 / 找作业 / 整理书包），周末和假期不摆；
+   ② 那天真记过什么：只摆那天出现过的类型。还没开头的一天（一条记录都没有）给全套，
+      不然刚翻到某一天就一个都补不了。 */
+function bfKeys(day) {
+  const k = (typeof day === 'string' && day) || (typeof dayPick === 'string' && dayPick) || todayKey();
+  const school = isSchoolDay(k);
+
+  const base = ACTS.filter(function (a) {
+    if (a.pomodoro) return false;
+    if (a.group === 'prep' && !school) return false;
+    return true;
+  }).concat(FUN);
+
+  const seen = {};
+  let any = false;
+  (state.records || []).forEach(function (r) {
+    if (!r || !r.key) return;
+    if (dayKey(r.start) !== k) return;
+    seen[r.key] = true;
+    any = true;
+  });
+  if (!any) return base;
+
+  const mine = base.filter(function (a) { return seen[a.key]; });
+  return mine.length ? mine : base;      // 那天只记了「学习」这种不在补登表里的，退回全套
+}
+
+/* 那排类型跟着选中的那天走：翻到别的日子得按那天的实际情况重画一遍 */
+function renderBfKeys() {
+  const box = document.getElementById('bfKeys');
+  if (!box) return;
+
+  const list = bfKeys();
+  // 上次选的那类不在这天的列表里（那天没记过休息），就落到第一项
+  if (!list.some(function (a) { return a.key === bfKey; })) {
+    bfKey = (list[0] && list[0].key) || 'toilet';
+  }
+
+  box.innerHTML = list.map(function (a) {
+    return '<button type="button" class="bf-chip' + (a.key === bfKey ? ' on' : '') + '"' +
+      ' data-bf="' + esc(a.key) + '"' +
+      ' style="--main:' + esc(a.main || '#888') + ';--tint:' + esc(a.tint || '#f4f4f4') + '">' +
+      '<span class="bf-chip-ico" aria-hidden="true">' + esc(a.ico || '') + '</span>' +
+      esc(a.label) +
+      '</button>';
+  }).join('');
 }
 
 function bfTip(msg) {
@@ -476,6 +521,7 @@ function openBackfill() {
   if (startEl) startEl.value = fmtHM(base);
   if (minEl) minEl.value = String(isToday ? 10 : 10);
 
+  renderBfKeys();
   form.hidden = false;
   bfTip('');
   if (startEl) startEl.focus();
@@ -533,14 +579,7 @@ function initBackfill() {
   const keys = document.getElementById('bfKeys');
   if (!keys) return;
 
-  keys.innerHTML = bfKeys().map(function (a) {
-    return '<button type="button" class="bf-chip' + (a.key === bfKey ? ' on' : '') + '"' +
-      ' data-bf="' + esc(a.key) + '"' +
-      ' style="--main:' + esc(a.main || '#888') + ';--tint:' + esc(a.tint || '#f4f4f4') + '">' +
-      '<span class="bf-chip-ico" aria-hidden="true">' + esc(a.ico || '') + '</span>' +
-      esc(a.label) +
-      '</button>';
-  }).join('');
+  renderBfKeys();
 
   keys.addEventListener('click', function (e) {
     const btn = e.target.closest ? e.target.closest('[data-bf]') : null;
