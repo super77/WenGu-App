@@ -86,9 +86,11 @@ function init() {
   document.getElementById('washYes').addEventListener('click', function () { closeWash(true); });
   document.getElementById('washNo').addEventListener('click', function () { closeWash(false); });
 
-  // 换任务时的「交卷 / 检查」询问
+  // 换任务时的「交卷 / 检查」询问（第三个按钮只在三选一的场合露出来）
   document.getElementById('askYes').addEventListener('click', function () { closeAsk(true); });
   document.getElementById('askNo').addEventListener('click', function () { closeAsk(false); });
+  const askThird = document.getElementById('askThird');
+  if (askThird) askThird.addEventListener('click', function () { closeAsk('alt'); });
 
   // 学习日报
   document.getElementById('reportBtn').addEventListener('click', function () { openReport(); });

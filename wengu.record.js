@@ -337,25 +337,41 @@ function washGuard(skip, next) {
   return true;
 }
 
-/* ---------- 通用二选一弹窗：resolve(true) 是「是」，false 是「否」 ---------- */
+/* ---------- 通用询问弹窗 ----------
+   两个按钮就是「是 / 否」；给了 altText 就多一个中间选项（三选一）。
+   返回 'ok' | 'alt' | 'no' */
 let askResolve = null;
 
-function ask(title, tip, yesText, noText) {
+function askBox(title, tip, okText, altText, noText) {
   return new Promise(function (resolve) {
     askResolve = resolve;
     document.getElementById('askTitle').textContent = title;
     document.getElementById('askTip').textContent = tip || '';
-    document.getElementById('askYes').textContent = yesText;
+    document.getElementById('askYes').textContent = okText;
     document.getElementById('askNo').textContent = noText;
-    document.getElementById('askDialog').classList.add('open');
+    const third = document.getElementById('askThird');
+    const dlg = document.getElementById('askDialog');
+    if (third) {
+      third.textContent = altText || '';
+      third.hidden = !altText;
+    }
+    if (dlg) dlg.classList.toggle('ask-three', !!altText);
+    dlg.classList.add('open');
   });
 }
 
-function closeAsk(ok) {
+/* 二选一的旧接口：resolve(true) 是「是」，false 是「否」 */
+function ask(title, tip, yesText, noText) {
+  return askBox(title, tip, yesText, '', noText).then(function (v) { return v === 'ok'; });
+}
+
+function closeAsk(v) {
   document.getElementById('askDialog').classList.remove('open');
   const resolve = askResolve;
   askResolve = null;
-  if (resolve) resolve(ok);
+  if (!resolve) return;
+  if (v === 'alt') resolve('alt');
+  else resolve(v ? 'ok' : 'no');
 }
 
 function onActClick(key, skipWash) {
@@ -537,6 +553,14 @@ function bfClashWho(list) {
   return parts.join('、');
 }
 
+/* 一共重叠了多少分钟：几条加起来，不足一分钟按一分钟说 */
+function bfOverMin(list, start, end) {
+  const ms = list.reduce(function (n, r) {
+    return n + Math.max(0, Math.min(r.end, end) - Math.max(r.start, start));
+  }, 0);
+  return Math.max(1, Math.round(ms / 60000));
+}
+
 /* 补登可选哪几类：
    ① 常态化的（上厕所、吃喝、休整、刷牙、睡觉）不管那天记没记过都摆着 ——
       补登本来就是补「当时忘了点」的，按记过什么筛反而补不上；
@@ -645,25 +669,36 @@ async function saveBackfill() {
   const end = Math.min(start + mins * 60000, dayEnd - 1000);
   if (end > Date.now()) { bfTip(T.bfFuture); return; }
 
-  // 撞上已有记录了：说清是哪几条占着，问一句要不要把它们切掉。
-  // 学习段不算：它本来就该被切开（那段的时长不该算进补登的这几分钟），切开时 toast 会说
-  const clash = bfClashes(start, end).filter(function (r) {
-    return !r.live && r.key !== 'study';
-  });
+  // 撞上已有记录了：先说清是哪几条占着、一共重叠多少分钟，
+  // 再让用户定 —— 覆盖（把重叠的部分切掉、按这次补的算）、改补登时间、还是放弃
+  const clash = bfClashes(start, end);
+  let trimAll = false;
   if (clash.length) {
-    const ok = await ask(
+    const pick = await askBox(
       T.bfClashTitle,
-      tpl(T.bfClashTip, { who: bfClashWho(clash) }),
+      tpl(T.bfClashTip, { who: bfClashWho(clash), over: bfOverMin(clash, start, end) }),
       T.bfClashYes,
+      T.bfClashAlt,
       T.bfClashNo
     );
-    if (!ok) { bfTip(T.bfClashKeep); return; }
+    if (pick === 'alt') {                        // 改补登时间：表单留着，光标落到开始时间
+      bfTip(T.bfClashKeep);
+      const el = document.getElementById('bfStart');
+      if (el) { el.focus(); el.select && el.select(); }
+      return;
+    }
+    if (pick === 'no') {                         // 放弃补登：表单收掉，什么都不落
+      closeBackfill();
+      toast(T.bfClashDrop);
+      return;
+    }
+    trimAll = true;                              // 覆盖
   }
 
   // 选的是某一项作业：记成学习段，名字带着；选的是活动就按活动记
   const isJob = bfKey.indexOf('hw:') === 0;
   const r = backfillRecord(isJob ? 'study' : bfKey, start, end, {
-    trimAll: clash.length > 0,
+    trimAll: trimAll,
     name: isJob ? bfKey.slice(3) : ''
   });
   if (!r.ok) { bfTip(T.bfBadTime); return; }
