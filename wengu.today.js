@@ -85,13 +85,13 @@ function renderNoteList(type) {
         esc(good ? T.rewardGood : T.rewardBad) + '</button>';
     }
 
-    // 奖励与犯错：还能写一句处理办法、贴几张照片（照片在云端桶里，这里只放路径）
-    let extraRow = '';
+    // 奖励与犯错：还能贴几张照片、写一句处理办法（照片在云端桶里，这里只放路径）
+    // 照片紧跟在「奖励 / 犯错」后面：这条是怎么处理的，先看图，再写话
+    let photoRow = '';
+    let fixRow = '';
     if (type === 'reward') {
       const photos = Array.isArray(n.photos) ? n.photos : [];
-      extraRow =
-        '<input class="note-fix" type="text" maxlength="200" data-fix="' + n.id + '" ' +
-          'placeholder="' + esc(T.recFixPh) + '" value="' + esc(n.fix || '') + '">' +
+      photoRow =
         '<div class="note-photo-strip">' +
           photos.map(function (p) {
             return '<span class="note-thumb">' +
@@ -105,13 +105,16 @@ function renderNoteList(type) {
                 esc(T.recPhotoAdd) + '</button>'
             : '') +
         '</div>';
+      fixRow =
+        '<input class="note-fix" type="text" maxlength="200" data-fix="' + n.id + '" ' +
+          'placeholder="' + esc(T.recFixPh) + '" value="' + esc(n.fix || '') + '">';
     }
 
     return '<li class="note">' +
       '<div class="note-row">' +
       '<span class="note-name">' + esc(n.name) + '</span>' + extra + deduct +
       '<button class="note-del" type="button" data-del="' + n.id + '" aria-label="' + esc(T.noteDel) + '">×</button>' +
-      '</div>' + memo + extraRow + '</li>';
+      '</div>' + memo + photoRow + fixRow + '</li>';
   }).join('');
 
   // 缩略图是私有桶里的文件，要现签地址；签好一张填一张
