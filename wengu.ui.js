@@ -95,16 +95,50 @@ function makeActBtn(a) {
 
 function buildGrid() {
   const grid = document.getElementById('grid');
+  if (!grid) return;
+  grid.innerHTML = '';            // 重画时先清空，免得整块按钮叠两遍
 
-  // 学习独占第一行（学习区），其余活动收成一排迷你按钮
+  // 学习独占第一行（学习区）
   const ordered = ACTS.slice().sort(function (a, b) {
     return (b.wide ? 1 : 0) - (a.wide ? 1 : 0);
   });
-
-  ordered.forEach(function (a) {
-    const el = a.wide ? buildStudyArea(a) : makeActBtn(a);
-    grid.appendChild(el);
+  ordered.filter(function (a) { return a.wide; }).forEach(function (a) {
+    grid.appendChild(buildStudyArea(a));
   });
+
+  // 其余迷你按钮按 group 分成几段：每段一行小标题 + 一排按钮。
+  // 一排十几个按钮太挤，分了生活 / 学习准备，找的时候不用一个个读
+  const minis = ordered.filter(function (a) { return !a.wide; });
+  const groups = (CFG.actGroups || []).slice();
+  const known = groups.map(function (g) { return g.key; });
+  // 配置里没写 group 的老活动：兜到「其他」，不许它们凭空消失
+  if (minis.some(function (a) { return known.indexOf(a.group || 'other') < 0; }) &&
+      known.indexOf('other') < 0) {
+    groups.push({ key: 'other', label: T.actGroupOther || '其他' });
+  }
+
+  groups.forEach(function (g) {
+    const list = minis.filter(function (a) { return (a.group || 'other') === g.key; });
+    if (!list.length) return;
+
+    const box = document.createElement('div');
+    box.className = 'act-group';
+    box.dataset.group = g.key;
+
+    const head = document.createElement('div');
+    head.className = 'act-group-head';
+    head.textContent = g.label;
+    box.appendChild(head);
+
+    const row = document.createElement('div');
+    row.className = 'act-row';
+    list.forEach(function (a) { row.appendChild(makeActBtn(a)); });
+    box.appendChild(row);
+
+    grid.appendChild(box);
+  });
+
+  winSig = '';                    // 按钮都是新造的，可见集合的指纹得作废重算
   syncWindows(Date.now());
 }
 
@@ -207,12 +241,22 @@ function syncWindows(now) {
     btn.hidden = on.indexOf(a.key) < 0;
   });
 
-  // 迷你按钮排成一行：列数跟着"当前可见几个"走。
-  // 写死列数迟早会和 ACTS 对不上——现在有 7 个可见，多一个就掉到第二行。
+  // 迷你按钮排成一行：列数跟着"这一段里当前可见几个"走。
+  // 两段的列数取同一个值（各段里最多的那个），不然生活那排五个、学习准备那排三个，
+  // 按钮会被拉成两种宽度，上下对不齐
   const grid = document.getElementById('grid');
   if (grid) {
-    const visible = grid.querySelectorAll('.act.mini:not([hidden])').length;
-    if (visible > 0) grid.style.setProperty('--act-cols', String(visible));
+    const boxes = Array.prototype.slice.call(grid.querySelectorAll('.act-group'));
+    const counts = boxes.map(function (box) {
+      return { box: box, n: box.querySelectorAll('.act.mini:not([hidden])').length };
+    });
+    const maxCols = counts.reduce(function (m, c) { return Math.max(m, c.n); }, 1);
+    counts.forEach(function (c) {
+      const row = c.box.querySelector('.act-row');
+      if (row && c.n > 0) row.style.setProperty('--act-cols', String(maxCols));
+      // 这一段今天全被时段藏起来了（比如饭点那顿换走）：整段连标题一起收掉
+      c.box.hidden = c.n === 0;
+    });
   }
 }
 

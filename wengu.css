@@ -1053,14 +1053,36 @@
     background: rgba(255, 255, 255, 0.22);
   }
 
-  /* 按钮网格：学习独占一整行，其余迷你按钮始终排成一排。
-     列数不写死，由 syncWindows 按"当前可见几个"设到 --act-cols 上，
-     这样加一个活动、或者按时段换一顿饭，都不会多出一行。 */
+  /* 按钮网格：学习独占一整行，其余迷你按钮按「生活 / 学习准备」分两段。
+     每段自己算列数（--act-cols 写在 .act-row 上），加活动不会把别段挤乱。 */
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--act-cols, 6), minmax(0, 1fr));
     gap: 6px;
     margin-top: 14px;
+  }
+
+  .act-group {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .act-group[hidden] { display: none; }
+
+  /* 每段上面的小标题：淡一点，不抢按钮 */
+  .act-group-head {
+    padding-left: 2px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    color: var(--sub);
+  }
+
+  .act-row {
+    display: grid;
+    grid-template-columns: repeat(var(--act-cols, 5), minmax(0, 1fr));
+    gap: 6px;
   }
 
   .act {
