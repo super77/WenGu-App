@@ -374,39 +374,64 @@ function parentUsable() {
 function buildHabits() {
   const grid = document.getElementById('habitGrid');
   if (!grid) return;
+  grid.innerHTML = '';                 // 重画时先清空，免得同一堆按钮叠两遍
 
-  /* 好习惯在上（先夸），坏习惯在下，两组各带一个小标题和各自颜色 */
-  [
-    { kind: 'good', label: T.habitGoodGroup },
-    { kind: 'bad',  label: T.habitBadGroup }
-  ].forEach(function (g) {
-    const list = CFG.habits.filter(function (h) { return (h.kind || 'bad') === g.kind; });
+  /* 好习惯在上（先夸） */
+  const goodList = CFG.habits.filter(function (h) { return h.kind === 'good'; });
+  if (goodList.length) {
+    const head = document.createElement('div');
+    head.className = 'habit-head is-good';
+    head.textContent = T.habitGoodGroup;
+    grid.appendChild(head);
+    goodList.forEach(function (h) { grid.appendChild(makeHabitBtn(h, 'good')); });
+  }
+
+  /* 坏习惯按小类分开排：坐姿 / 书写 / 小动作 / 注意力 / 情绪 / 其他。
+     一排十几个按钮太糊，分了类才知道该往哪儿看 */
+  const groups = (CFG.habitGroups || []).slice();
+  const known = groups.map(function (g) { return g.key; });
+  const badAll = CFG.habits.filter(function (h) { return (h.kind || 'bad') === 'bad'; });
+  // 老数据里有没写 group 的项：统一丢到「其他」，别让它们在面板上凭空消失
+  if (badAll.some(function (h) { return known.indexOf(h.group || 'other') < 0; }) &&
+      known.indexOf('other') < 0) {
+    groups.push({ key: 'other', label: T.habitBadGroup });
+  }
+
+  groups.forEach(function (g) {
+    const list = badAll.filter(function (h) { return (h.group || 'other') === g.key; });
     if (!list.length) return;
 
     const head = document.createElement('div');
-    head.className = 'habit-head is-' + g.kind;
+    head.className = 'habit-head is-bad';
     head.textContent = g.label;
     grid.appendChild(head);
+    list.forEach(function (h) { grid.appendChild(makeHabitBtn(h, 'bad')); });
+  });
 
-    list.forEach(function (h) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'habit habit-' + g.kind;
-      btn.dataset.habit = h.key;
-      btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
-      bindHabitBtn(btn, h.key);
-      grid.appendChild(btn);
+  // 面板开合的监听只挂一次：buildHabits 以后要是被重画多遍，别把开关绑成两下抵消
+  if (!habitsBound) {
+    habitsBound = true;
+    document.getElementById('parentToggle').addEventListener('click', function () {
+      const box = document.getElementById('parent');
+      const body = document.getElementById('parentBody');
+      const open = body.hidden;
+      body.hidden = !open;
+      box.classList.toggle('open', open);
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-  });
+  }
+}
 
-  document.getElementById('parentToggle').addEventListener('click', function () {
-    const box = document.getElementById('parent');
-    const body = document.getElementById('parentBody');
-    const open = body.hidden;
-    body.hidden = !open;
-    box.classList.toggle('open', open);
-    this.setAttribute('aria-expanded', open ? 'true' : 'false');
-  });
+let habitsBound = false;
+
+function makeHabitBtn(h, kind) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'habit habit-' + kind;
+  btn.dataset.habit = h.key;
+  btn.innerHTML = '<span>' + esc(h.label) + '</span><span class="habit-count" data-count></span>';
+  bindHabitBtn(btn, h.key);
+  return btn;
 }
 
 /* 点一下 +1，长按 -1 */
@@ -450,9 +475,38 @@ function bumpHabit(key, delta) {
   renderHabits();
   // 夸的话撒一把小红花；减数（长按）不撒，免得撤一次还庆祝
   if (delta > 0) {
-    if (isGoodHabit(key)) praiseFx(key);
-    else cryFx(key);
+    if (isGoodHabit(key)) {
+      praiseFx(key);
+    } else {
+      // 记一笔坏习惯＝这一次挑战没过：响一声「没过」的提示音，
+      // 报清楚这是今天第几次，再跟一句鼓励 —— 只批评不给办法，孩子不知道该怎么改
+      chime('fail');
+      toast(tpl(T.habitFail, { label: habitLabel(key), n: next, tip: encourageFor(key) }));
+      cryFx(key);
+    }
   }
+}
+
+/* 习惯名：面板、提示条都用这一份，找不到就退回 key，别显示成空白 */
+function habitLabel(key) {
+  const h = CFG.habits.filter(function (x) { return x.key === key; })[0];
+  return (h && h.label) || key;
+}
+
+/* 同一个类目连着点，别老是同一句话；抽到跟上一次一样就往后挪一格 */
+let encourageLast = {};
+
+function encourageFor(key) {
+  const h = CFG.habits.filter(function (x) { return x.key === key; })[0] || {};
+  const g = h.group || 'other';
+  const bank = CFG.habitEncourage || {};
+  const pool = (bank[g] && bank[g].length) ? bank[g] : (bank.other || []);
+  if (!pool.length) return '';
+
+  let i = Math.floor(Math.random() * pool.length);
+  if (pool.length > 1 && i === encourageLast[g]) i = (i + 1) % pool.length;
+  encourageLast[g] = i;
+  return pool[i];
 }
 
 /* 一朵五瓣小红花，花心是黄的。用内联 SVG 而不是 emoji：

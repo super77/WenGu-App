@@ -90,7 +90,8 @@ function unlockAudio() {
   }
 }
 
-/* 柔和的几声铃：clock 三声（到点），soft 两声（歇一下） */
+/* 柔和的几声铃：clock 三声（到点），soft 两声（歇一下），
+   fail 三声往下掉（记了一笔坏习惯＝这次挑战没过，一听就知道不是好消息） */
 function chime(kind) {
   const pref = soundPref();
   if (!pref.on) return;
@@ -99,25 +100,29 @@ function chime(kind) {
   // 还没解开（iPad 常见）：不排音，免得解锁那一刻憋着的音一起炸出来；顺手挂上监听等下一次点击
   if (!audioCtx || audioCtx.state !== 'running') { armAudio(); return; }
 
-  const seq = kind === 'clock' ? [880, 660, 880] : [660, 880];
+  const fail = kind === 'fail';
+  const seq = kind === 'clock' ? [880, 660, 880] : fail ? [392, 311, 233] : [660, 880];
   const peak = Math.max(0.02, pref.vol) * 0.22;
   const t0 = audioCtx.currentTime;
 
   seq.forEach(function (f, i) {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'sine';
+    // 失败音用三角波：比正弦硬一点，像「没通过」，但不刺耳
+    osc.type = fail ? 'triangle' : 'sine';
     osc.frequency.value = f;
 
-    const at = t0 + i * 0.22;
+    // 失败的那三下挨得紧一点、每下短一点，落下来是个下坡
+    const at = t0 + i * (fail ? 0.15 : 0.22);
+    const hold = fail ? 0.26 : 0.34;
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.34);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + hold);
 
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start(at);
-    osc.stop(at + 0.36);
+    osc.stop(at + hold + 0.02);
   });
 }
 
