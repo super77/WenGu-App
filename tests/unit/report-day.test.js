@@ -105,3 +105,45 @@ test('画图的每一处都跟着传入的那天走，没有偷偷用今天', ()
     assert.ok(html.indexOf('id="' + id + '"') > 0, '日期条少了 ' + id);
   });
 });
+
+test('奖励与惩罚拆成两组：标了 bad 的算惩罚，没标的算奖励', async (t) => {
+  const page = await load(t);
+  const split = page.window.splitRewardNotes;
+  assert.strictEqual(typeof split, 'function', '日报得按 kind 拆组');
+
+  const out = split([
+    { name: 'A', kind: 'good' },
+    { name: 'B', kind: 'bad' },
+    { name: 'C' },                    // 老数据没有 kind
+    { name: 'D', kind: 'bad' },
+    null
+  ]);
+  assert.deepStrictEqual(out.good.map((n) => n.name).join(','), 'A,C');
+  assert.deepStrictEqual(out.bad.map((n) => n.name).join(','), 'B,D');
+
+  const empty = split([]);
+  assert.strictEqual(empty.good.length + empty.bad.length, 0, '没记录时两组都空');
+  const none = split(undefined);
+  assert.strictEqual(none.good.length + none.bad.length, 0, '传空也不炸');
+});
+
+test('惩罚要有自己的样子，不是换个符号了事', () => {
+  const js = readAsset('wengu.report.js');
+  const at = js.indexOf('const drawNoteCard = function');
+  assert.ok(at > 0, '找不到 drawNoteCard');
+  const card = js.slice(at, at + 6000);
+  assert.ok(card.indexOf('CFG.palette.punishTint') > 0, '惩罚行要垫淡红底');
+  assert.ok(card.indexOf('CFG.palette.punish') > 0, '惩罚文字用惩罚色');
+  assert.ok(card.indexOf('CFG.palette.reward') > 0, '奖励文字用奖励色');
+  assert.ok(card.indexOf("'✗ '") > 0 && card.indexOf("'✓ '") > 0, '两种符号都要在');
+  assert.ok(card.indexOf('counts') > 0, '标题旁边要报奖励/惩罚各几条');
+
+  // 奖励排在惩罚前面：先排 good，再把 bad 接在后面
+  const rowsAt = js.indexOf('const rewardRows');
+  assert.ok(rowsAt > 0, '找不到排序 rewardRows');
+  const rows = js.slice(rowsAt, rowsAt + 400);
+  assert.ok(rows.indexOf('bad: false') < rows.indexOf('bad: true'), '奖励得排在惩罚前面');
+
+  const cfg = readAsset('wengu.config.js');
+  assert.ok(cfg.length > 0, '配置要能读到');
+});

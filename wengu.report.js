@@ -277,6 +277,18 @@ function daySpan(k) {
   return { start: start, end: sleep || end };
 }
 
+/** 把「奖励与惩罚」拆成两组：kind 是 bad 的算惩罚，其余算奖励（老数据没有 kind，按新增默认值算奖励） */
+function splitRewardNotes(notes) {
+  const good = [];
+  const bad = [];
+  (notes || []).forEach(function (n) {
+    if (!n) return;
+    if (n.kind === 'bad') bad.push(n);
+    else good.push(n);
+  });
+  return { good: good, bad: bad };
+}
+
 /* 日报看的是哪一天：默认今天，弹窗里可以往前翻到任意一天 */
 let reportDay = '';
 
@@ -523,7 +535,15 @@ function buildReport(day) {
     });
   };
 
-  // 最上面一条：左边今天的考试，右边今天的奖励与惩罚
+  /* 奖励和惩罚分开：奖励写在前面用绿勾，惩罚排在后面用红叉加一条淡红底。
+ * 没标过 kind 的老记录按奖励算（这正是新增时的默认值）。 */
+  const sp14 = splitRewardNotes(rewardNotes);
+  const goodNotes = sp14.good;
+  const badNotes = sp14.bad;
+  const rewardRows = goodNotes.map(function (n) { return { n: n, bad: false }; })
+    .concat(badNotes.map(function (n) { return { n: n, bad: true }; }));
+
+  // 最上面一条：左边这天的考试，右边这天的奖励与惩罚
   const drawNoteCard = function () {
     drawCard(R.padX, noteCard.top, inner, noteCard.h);
 
@@ -547,11 +567,12 @@ function buildReport(day) {
       x: R.padX + padX + colW + colGapN,
       title: T.reportNotesReward,
       empty: T.reportNotesRewardNone,
-      rows: rewardNotes.map(function (n) {
-        const good = n.kind !== 'bad';
+      counts: { good: goodNotes.length, bad: badNotes.length },
+      rows: rewardRows.map(function (r) {
         return {
-          text: (good ? '✓ ' : '✗ ') + (n.name || T.dash),
-          color: good ? CFG.palette.study[3] : CFG.palette.study[1]
+          text: (r.bad ? '✗ ' : '✓ ') + (r.n.name || T.dash),
+          color: r.bad ? CFG.palette.punish : CFG.palette.reward,
+          bad: r.bad
         };
       })
     }];
@@ -560,6 +581,22 @@ function buildReport(day) {
       ctx.fillStyle = 'rgba(43,35,80,0.55)';
       ctx.font = '700 ' + safeNum(NR.titleSize, 26) + 'px ' + R.font;
       ctx.fillText(col.title, col.x, titleY);
+
+      // 标题右边挂一句「✓ 奖励几条 · ✗ 惩罚几条」，不用数就知道这天怎么样
+      if (col.counts && (col.counts.good + col.counts.bad) > 0) {
+        const small = Math.max(16, Math.round(safeNum(NR.titleSize, 26) * 0.72));
+        let cx = col.x + ctx.measureText(col.title).width + 16;
+        ctx.font = '700 ' + small + 'px ' + R.font;
+        [['✓ ' + col.counts.good, CFG.palette.reward], ['✗ ' + col.counts.bad, CFG.palette.punish]]
+          .forEach(function (pair) {
+            const w = ctx.measureText(pair[0]).width;
+            if (cx + w > col.x + colW) return;      // 放不下就不硬塞，宁可少写一句
+            ctx.fillStyle = pair[1];
+            ctx.fillText(pair[0], cx, titleY);
+            cx += w + 12;
+          });
+        ctx.font = '700 ' + safeNum(NR.titleSize, 26) + 'px ' + R.font;
+      }
 
       const list = col.rows.slice(0, maxRows);
       const rest = col.rows.length - list.length;
@@ -573,6 +610,13 @@ function buildReport(day) {
 
       list.forEach(function (row, i) {
         const y = listTop + i * rowH + 24;
+
+        // 惩罚整行垫一条淡红底：不用看符号，扫一眼就知道哪几条是挨说的
+        if (row.bad) {
+          ctx.fillStyle = CFG.palette.punishTint;
+          roundRect(ctx, col.x - 12, y - rowH + 16, colW + 12, rowH - 6, 10);
+          ctx.fill();
+        }
 
         ctx.beginPath();
         ctx.arc(col.x + safeNum(NR.dotR, 7), y - safeNum(NR.dotR, 7) - 2, safeNum(NR.dotR, 7), 0, Math.PI * 2);
