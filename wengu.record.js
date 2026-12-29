@@ -492,6 +492,9 @@ function backfillRecord(key, start, end, opts) {
   });
 
   const rec = { id: nextId(end), key: key, start: start, end: end, seconds: seconds, manual: true };
+  // 补到某一项作业上：记成学习段，名字带上，时间轴上才看得出补的是哪一项
+  const name = (opts && opts.name) ? String(opts.name).slice(0, CFG.ocr.nameMax) : '';
+  if (name) rec.name = name;
 
   /* 什么算「学习中间被打断」：
      ① 这段时间压在某个学习段里（上面切过段了）；
@@ -534,32 +537,43 @@ function bfClashWho(list) {
   return parts.join('、');
 }
 
-/* 补登可选哪几类：两件事叠在一起看 ——
-   ① 那天是上学日吗：上学日才有「学习准备」（预习 / 找作业 / 整理书包），周末和假期不摆；
-   ② 那天真记过什么：只摆那天出现过的类型。还没开头的一天（一条记录都没有）给全套，
-      不然刚翻到某一天就一个都补不了。 */
+/* 补登可选哪几类：
+   ① 常态化的（上厕所、吃喝、休整、刷牙、睡觉）不管那天记没记过都摆着 ——
+      补登本来就是补「当时忘了点」的，按记过什么筛反而补不上；
+   ② 「学习准备」（预习 / 找作业 / 整理书包）看那天是不是上学日；
+   ③ 作业单独列：只列那天这批作业（周五留的作业周末也算）和那天从历史里点上来的那几条，
+      点它就往那项作业上补一段学习。 */
 function bfKeys(day) {
   const k = (typeof day === 'string' && day) || (typeof dayPick === 'string' && dayPick) || todayKey();
   const school = isSchoolDay(k);
 
   const base = ACTS.filter(function (a) {
-    if (a.pomodoro) return false;
+    if (a.pomodoro) return false;                 // 「学习」由下面的作业项代替
     if (a.group === 'prep' && !school) return false;
     return true;
   }).concat(FUN);
 
+  // 那天的作业：今天这批（周末含周五）＋ 那天从历史里点到上面来的
+  const d = parseDayKey(k);
+  const keys = hwTodayKeys(d ? d.getTime() : Date.now());
   const seen = {};
-  let any = false;
-  (state.records || []).forEach(function (r) {
-    if (!r || !r.key) return;
-    if (dayKey(r.start) !== k) return;
-    seen[r.key] = true;
-    any = true;
+  const jobs = [];
+  state.homework.forEach(function (h) {
+    if (!h || !h.title) return;
+    if (keys.indexOf(dayKey(h.at)) < 0 && h.usedOn !== k) return;
+    const t = String(h.title).trim();
+    if (!t || seen[t]) return;
+    seen[t] = true;
+    jobs.push({
+      key: 'hw:' + t,
+      label: t,
+      ico: '📘',
+      main: '#7b5cff',
+      tint: '#ece7ff',
+    });
   });
-  if (!any) return base;
 
-  const mine = base.filter(function (a) { return seen[a.key]; });
-  return mine.length ? mine : base;      // 那天只记了「学习」这种不在补登表里的，退回全套
+  return base.concat(jobs);
 }
 
 /* 那排类型跟着选中的那天走：翻到别的日子得按那天的实际情况重画一遍 */
@@ -646,13 +660,18 @@ async function saveBackfill() {
     if (!ok) { bfTip(T.bfClashKeep); return; }
   }
 
-  const r = backfillRecord(bfKey, start, end, { trimAll: clash.length > 0 });
+  // 选的是某一项作业：记成学习段，名字带着；选的是活动就按活动记
+  const isJob = bfKey.indexOf('hw:') === 0;
+  const r = backfillRecord(isJob ? 'study' : bfKey, start, end, {
+    trimAll: clash.length > 0,
+    name: isJob ? bfKey.slice(3) : ''
+  });
   if (!r.ok) { bfTip(T.bfBadTime); return; }
 
   closeBackfill();
 
   // 补完顺手把这类活动摊开，刚记的那条立刻看得见
-  tlFocusKey = bfKey;
+  tlFocusKey = isJob ? 'study' : bfKey;
   tlFocusDay = dayPick;
   renderAll();
 

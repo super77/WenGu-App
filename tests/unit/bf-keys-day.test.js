@@ -1,10 +1,10 @@
 'use strict';
 
-/* 补登那排类型不能一年四季都一样：
- *   翻到周六，还把「预习 / 找作业 / 整理书包」摆出来，家长不知道那天到底上不上学；
- *   翻到只记过「上厕所」和「休整」的一天，还得在一长串里去找这两项。
- * 所以两件事叠起来：那天是不是上学日（决定有没有学习准备），那天真记过什么（只摆这些）。
- * 一条记录都没有的日子（还没开头、或者干脆空着）给全套，不然翻过去一个都补不了。
+/* 补登那排类型怎么摆：
+ *   常态化的（上厕所、吃喝、休整、刷牙、睡觉）不管那天记没记过都摆着 ——
+ *     补登本来就是补「当时忘了点」的，按记过什么筛反而补不上；
+ *   「学习准备」（预习 / 找作业 / 整理书包）看那天是不是上学日；
+ *   作业单独列，只列那天这批作业（周五留的作业周末也算）＋ 那天从历史里点上来的那几条。
  */
 
 const test = require('node:test');
@@ -12,6 +12,7 @@ const assert = require('node:assert');
 const { loadPage } = require('../helpers/page');
 
 const STORE = 'wengu_activity_v1';
+const DAY = 86400000;
 const SAT = '2026-12-26';   // 周六
 const TUE = '2026-12-29';   // 周二，上学日
 
@@ -33,24 +34,36 @@ function seed(over) {
   }, over || {});
 }
 
-/** 本地时间的某一刻，返回毫秒 */
-function at(m, d, h, mi) {
-  return new Date(2026, m - 1, d, h, mi || 0, 0, 0).getTime();
+function hw(title, at, extra) {
+  return Object.assign({
+    id: at, title: title, subject: '', status: 'todo', missing: false,
+    cat: '', at: at, updated: at,
+  }, extra || {});
+}
+
+/** 本地时区的 YYYY-MM-DD */
+function key(ts) {
+  const d = new Date(ts);
+  const p = function (n) { return String(n).padStart(2, '0'); };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
 function keysOf(page, day) {
   return page.window.bfKeys(day).map(function (a) { return a.key; });
 }
 
-test('周六翻补登：学习准备那三项不摆', async (t) => {
+test('周六翻补登：日常那些照样都在，学习准备不摆', async (t) => {
   const page = await loadPage({ storage: { [STORE]: JSON.stringify(seed()) } });
   t.after(() => page.close());
 
   const list = page.window.bfKeys(SAT);
   const prep = list.filter(function (a) { return a.group === 'prep'; });
-
   assert.strictEqual(prep.length, 0, '周末不该有预习 / 找作业 / 整理书包');
-  assert.ok(list.some(function (a) { return a.key === 'toilet'; }), '上厕所周末也还在');
+
+  const keys = list.map(function (a) { return a.key; });
+  ['toilet', 'rest', 'brush', 'sleep'].forEach(function (k) {
+    assert.ok(keys.indexOf(k) >= 0, k + ' 这种天天有的，周末也该能补');
+  });
 });
 
 test('周二翻补登：学习准备还在', async (t) => {
@@ -62,56 +75,82 @@ test('周二翻补登：学习准备还在', async (t) => {
   assert.ok(keys.indexOf('seek') >= 0);
 });
 
-test('那天只记过上厕所和休整：只摆这两项', async (t) => {
+test('那天只记过上厕所：别的日常照样能选，不按「记过什么」筛', async (t) => {
+  const now = Date.now();
   const page = await loadPage({
     storage: {
       [STORE]: JSON.stringify(seed({
-        records: [
-          { key: 'toilet', start: at(12, 26, 10, 5), end: at(12, 26, 10, 12) },
-          { key: 'rest', start: at(12, 26, 16, 0), end: at(12, 26, 16, 20) },
-        ],
+        records: [{ key: 'toilet', start: now - 60 * 60000, end: now - 55 * 60000 }],
       })),
     },
   });
   t.after(() => page.close());
 
-  assert.strictEqual(keysOf(page, SAT).sort().join(','), 'rest,toilet');
-});
-
-test('别的一天的记录不影响这一天', async (t) => {
-  const page = await loadPage({
-    storage: {
-      [STORE]: JSON.stringify(seed({
-        records: [{ key: 'toilet', start: at(12, 26, 10, 5), end: at(12, 26, 10, 12) }],
-      })),
-    },
-  });
-  t.after(() => page.close());
-
-  const keys = keysOf(page, TUE);   // 周二这天没记过东西
-  assert.ok(keys.indexOf('rest') >= 0, '空白的一天要给全套，不能只剩厕所');
-  assert.ok(keys.indexOf('preview') >= 0, '上学日的学习准备照常在');
-});
-
-test('那天只记了「学习」（补登表里本来就没有这项）：退回全套，不是空的', async (t) => {
-  const page = await loadPage({
-    storage: {
-      [STORE]: JSON.stringify(seed({
-        records: [{ key: 'study', start: at(12, 29, 19, 0), end: at(12, 29, 19, 30) }],
-      })),
-    },
-  });
-  t.after(() => page.close());
-
-  const keys = keysOf(page, TUE);
-  assert.ok(keys.length > 1, '不能一个都选不了');
+  const keys = keysOf(page);
+  assert.ok(keys.indexOf('rest') >= 0, '那天没记过休整，也得能补');
   assert.ok(keys.indexOf('toilet') >= 0);
 });
 
-test('不传日期时沿用当前选中的那天', async (t) => {
-  const page = await loadPage({ storage: { [STORE]: JSON.stringify(seed()) } });
+test('当天的作业单独列出来，点它就补到那项作业上', async (t) => {
+  const now = Date.now();
+  const page = await loadPage({
+    storage: {
+      [STORE]: JSON.stringify(seed({ homework: [hw('语文卷', now - 2 * 3600000)] })),
+    },
+  });
   t.after(() => page.close());
 
-  const keys = page.window.bfKeys().map(function (a) { return a.key; });
-  assert.ok(keys.length > 0, '一句话都不传也不能空');
+  const keys = keysOf(page);
+  assert.ok(keys.indexOf('hw:语文卷') >= 0, '今天的作业要能选：' + keys.join('、'));
+});
+
+test('今天从历史里点上来的作业，也列出来', async (t) => {
+  const now = Date.now();
+  const page = await loadPage({
+    storage: {
+      [STORE]: JSON.stringify(seed({
+        homework: [hw('上周的数卷', now - 5 * DAY, { usedOn: key(now) })],
+      })),
+    },
+  });
+  t.after(() => page.close());
+
+  const keys = keysOf(page);
+  assert.ok(keys.indexOf('hw:上周的数卷') >= 0, '今天点上来做的老作业也能补：' + keys.join('、'));
+});
+
+test('没点过的老作业不列出来', async (t) => {
+  const now = Date.now();
+  const page = await loadPage({
+    storage: {
+      [STORE]: JSON.stringify(seed({ homework: [hw('上周的数卷', now - 5 * DAY)] })),
+    },
+  });
+  t.after(() => page.close());
+
+  const keys = keysOf(page);
+  assert.ok(keys.indexOf('hw:上周的数卷') < 0, '老作业留在历史里，别挤进补登：' + keys.join('、'));
+});
+
+test('补到某项作业上：落成带名字的学习段', async (t) => {
+  const now = Date.now();
+  const from = now - 90 * 60000;
+  const to = now - 80 * 60000;
+
+  const page = await loadPage({
+    storage: {
+      [STORE]: JSON.stringify(seed({ homework: [hw('语文卷', now - 3 * 3600000)] })),
+    },
+  });
+  t.after(() => page.close());
+
+  const r = page.window.backfillRecord('study', from, to, { name: '语文卷' });
+  assert.ok(r.ok);
+  page.window.saveState();
+
+  const saved = JSON.parse(page.window.localStorage.getItem(STORE));
+  const rec = saved.records.filter(function (x) { return x.manual; })[0];
+  assert.ok(rec, '补登的那条要落下来');
+  assert.strictEqual(rec.key, 'study');
+  assert.strictEqual(rec.name, '语文卷', '得记住补的是哪项作业');
 });
