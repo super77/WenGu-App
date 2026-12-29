@@ -818,8 +818,10 @@ function diffRows(rows, snap) {
       return h;
     }
 
-    /** 统一的 REST 调用：自动带 token，401 时换一次再重试。 */
-    async function rest(method, path, body, extraHeaders) {
+    /** 统一的 REST 调用：自动带 token，401 时换一次再重试。
+     *  opts.keepalive：页面正在关掉时用，浏览器会把这一个请求发完再走。
+     *  keepalive 有 64KB 上限，超了整条请求直接失败，所以只在体量小的时候开。 */
+    async function rest(method, path, body, extraHeaders, opts) {
       if (!enabled) throw new Error('cloud: 没配置');
       const token = await ensureToken();
       if (!token) throw new Error('cloud: 没登录');
@@ -827,6 +829,9 @@ function diffRows(rows, snap) {
       const headers = Object.assign(authHeaders(token), extraHeaders || {});
       const init = { method: method, headers: headers };
       if (body !== undefined) init.body = JSON.stringify(body);
+      if (opts && opts.keepalive && typeof init.body === 'string' && init.body.length < 60000) {
+        init.keepalive = true;
+      }
 
       let res = await doFetch(base + '/rest/v1/' + path, init);
 
@@ -845,13 +850,13 @@ function diffRows(rows, snap) {
     }
 
     /* 批量 upsert。冲突键是主键，所以不用传 on_conflict。 */
-    async function upsert(table, rows) {
+    async function upsert(table, rows, opts) {
       if (!rows || !rows.length) return 0;
       const fid = await ensureFamily();
       const payload = rows.map(function (row) {
         return Object.assign({ family_id: fid }, row);
       });
-      await rest('POST', table, payload, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      await rest('POST', table, payload, { Prefer: 'resolution=merge-duplicates,return=minimal' }, opts);
       return rows.length;
     }
 
@@ -859,14 +864,14 @@ function diffRows(rows, snap) {
      * 软删除。id 表用 id 列，learning_item 用 name，knowledge 用 point_id。
      * 一次 PATCH 打完同一张表的一批，避免一条一个请求。
      */
-    async function softDelete(table, keys) {
+    async function softDelete(table, keys, opts) {
       if (!keys || !keys.length) return 0;
       const fid = await ensureFamily();
       const column = keyColumn(table);
       const list = keys.map(function (k) { return String(k); }).join(',');
       const path = table + '?family_id=eq.' + encodeURIComponent(fid) +
         '&' + column + '=in.(' + list.split(',').map(encodeURIComponent).join(',') + ')';
-      await rest('PATCH', path, { deleted_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
+      await rest('PATCH', path, { deleted_at: new Date().toISOString() }, { Prefer: 'return=minimal' }, opts);
       return keys.length;
     }
 

@@ -137,11 +137,11 @@ function cloudSerial(fn) {
   return run;
 }
 
-function cloudFlush() {
-  return cloudSerial(cloudFlushOnce);
+function cloudFlush(opts) {
+  return cloudSerial(function () { return cloudFlushOnce(opts); });
 }
 
-async function cloudFlushOnce() {
+async function cloudFlushOnce(opts) {
   if (!cloudReady()) return false;
   cloudBusy = true;
   let failed = '';
@@ -154,7 +154,7 @@ async function cloudFlushOnce() {
       const list = upByTable[table];
       // 一张表被拒不该连累别的表：记下是哪张，接着推剩下的
       try {
-        await cloud.upsert(table, list.map(function (u) { return u.row; }));
+        await cloud.upsert(table, list.map(function (u) { return u.row; }), opts);
       } catch (e) {
         failed = table + '：' + String((e && e.message) || e);
         continue;
@@ -169,7 +169,7 @@ async function cloudFlushOnce() {
     ops.deletes.forEach(function (d) { (delByTable[d.table] = delByTable[d.table] || []).push(d.key); });
     for (const table of Object.keys(delByTable)) {
       try {
-        await cloud.softDelete(table, delByTable[table]);
+        await cloud.softDelete(table, delByTable[table], opts);
       } catch (e) {
         if (!failed) failed = table + '：' + String((e && e.message) || e);
         continue;
@@ -318,6 +318,8 @@ async function cloudSyncOnce() {
     persistLocal(state);
     renderAll();
     cloudLastAt = Date.now();
+    // 用户可能正盯着管理页那张卡：同步完了要把「待同步」及时换成「在用」
+    try { renderHubBox(); } catch (e) {}
     // 已经在云端、但不该留着的重复行：镜像之后补一次软删
     if (dupIds && dupIds.length) {
       softDeleteLocalDups(dupIds);
@@ -391,13 +393,104 @@ function dropCloudDeleted(rows) {
   }
 }
 
+/* ===================== 保证「改了就一定上去」 =====================
+ * saveState 只把改动落在本机，上云还有一层，这里全是为了让它「迟早一定上去」：
+ *   · 攒 400ms 再发：连点几下只发一次，不刷一串请求
+ *   · 发失败按 2/5/10/20/40/60 秒退避重试，最多 6 次（约 2.5 分钟）
+ *   · 切到后台 / 关页面：立刻发一次，并带 keepalive —— 浏览器会把请求发完再走
+ *   · 回到前台：还有没上去的就马上补
+ *   · 每 60 秒心跳一次：兜住重试次数用完、或被系统挂起定时器的情况
+ * 关键一点：推不上去之前不做「云端覆盖本机」的镜像，本地改动不会因为没网而消失。
+ */
+const CLOUD_RETRY_STEPS = [2000, 5000, 10000, 20000, 40000, 60000];
+let cloudRetryN = 0;
+let cloudRetryTimer = null;
+let cloudBeatTimer = null;
+
+/** 还有多少行没上去（增改 + 删除，按行算） */
+function cloudPendingN() {
+  if (!cloudReady()) return 0;
+  if (!Object.keys(cloudSnap).length) snapLoad();
+  const ops = cloudOps();
+  return ops.upserts.length + ops.deletes.length;
+}
+
+function cloudClearRetry() {
+  if (cloudRetryTimer) { clearTimeout(cloudRetryTimer); cloudRetryTimer = null; }
+}
+
+/** 失败退避：2s、5s、10s、20s、40s、60s，用满就停（心跳还会再接上） */
+function cloudScheduleRetry() {
+  if (cloudRetryTimer || !cloudReady()) return;
+  if (cloudRetryN >= CLOUD_RETRY_STEPS.length) return;
+  const wait = CLOUD_RETRY_STEPS[cloudRetryN];
+  cloudRetryN += 1;
+  cloudRetryTimer = setTimeout(function () {
+    cloudRetryTimer = null;
+    cloudPush().then(function (ok) { if (ok) renderHubBox(); });
+  }, wait);
+}
+
+/** 推一次：成功清零重试计数，失败排下一次 */
+function cloudPush(opts) {
+  if (!cloudReady()) return Promise.resolve(false);
+  return cloudFlush(opts).then(function (ok) {
+    if (ok) {
+      cloudRetryN = 0;
+      cloudClearRetry();
+    } else {
+      cloudScheduleRetry();
+    }
+    return ok;
+  }, function () {
+    cloudScheduleRetry();
+    return false;
+  });
+}
+
 /** saveState 的尾巴：攒一小会儿再推，避免连点几下就发一串请求 */
 function cloudTouch() {
   if (!cloudReady() || cloudPushTimer) return;
   cloudPushTimer = setTimeout(function () {
     cloudPushTimer = null;
-    cloudFlush().then(function (ok) { if (ok) renderHubBox(); });
-  }, 600);
+    cloudPush().then(function (ok) { if (ok) renderHubBox(); });
+  }, 400);
+}
+
+/** 不等防抖，现在就推（页面要关掉了、或者刚回到前台时用） */
+function cloudFlushNow(keepalive) {
+  if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
+  if (!cloudReady()) return Promise.resolve(false);
+  return cloudPush({ keepalive: !!keepalive });
+}
+
+/** 挂上几个补漏时机：启动时调一次就够，重复调不会重复挂 */
+function initCloudResilience() {
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  if (initCloudResilience.on) return;
+  initCloudResilience.on = true;
+
+  document.addEventListener('visibilitychange', function () {
+    // 切后台 / 锁屏：这次推送不能再等 400ms，页随时可能被系统冻住
+    if (document.visibilityState === 'hidden') {
+      if (cloudPendingN()) cloudFlushNow(true);
+      return;
+    }
+    // 回到前台：还有攒着的就先补上去
+    if (cloudPendingN()) cloudFlushNow(false);
+  });
+
+  window.addEventListener('pagehide', function () {
+    if (cloudPendingN()) cloudFlushNow(true);
+  });
+
+  // 心跳：定时器会被系统节流、重试也有用完的时候，每分钟兜一次
+  if (cloudBeatTimer) clearInterval(cloudBeatTimer);
+  cloudBeatTimer = setInterval(function () {
+    if (!cloudReady() || cloudRetryTimer) return;
+    if (!cloudPendingN()) return;
+    cloudPush().then(function (ok) { if (ok) renderHubBox(); });
+  }, 60000);
 }
 
 
@@ -721,7 +814,8 @@ function onUploadBtn() {
 
   btn.disabled = true;
   btn.textContent = T.admUploadDoing;
-  cloudFlush().then(function (ok) {
+  cloudRetryN = 0;
+  cloudPush().then(function (ok) {
     btn.disabled = false;
     btn.textContent = T.admUploadBtn;
     renderHubBox();

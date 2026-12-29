@@ -107,13 +107,16 @@ function init() {
   initKpSpeak();
   initGate();
   initOffline();
+  initCloudResilience();   // 切后台/关页面立刻推 + 每秒兜底的心跳
 
   // 先过登录闸门：有了会话，写上去的行才带 auth.uid()，RLS 才放行
   startGate();
 
   // 断网期间记的东西攒在本地，网一回来就补上去
   window.addEventListener('online', function () {
-    if (cloudReady()) cloudSync();
+    if (!cloudReady()) return;
+    cloudRetryN = 0;          // 刚恢复网络：重试次数重新算
+    cloudPush().then(function (ok) { if (ok) renderHubBox(); });
   });
 }
 
