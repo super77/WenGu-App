@@ -6,26 +6,25 @@
 /* ===================== 学习命名：语音识别 + 手动兜底 ===================== */
 const CHIPS = CFG.chips;
 
-/* 备选任务：只摆今天这一批 —— 今天的作业（做完的也留着，灰一点）加上今天起过的项目；
-   昨天、上周五用过的名字不再占着位置（作业没做完想去接着做，走「历史作业」那张清单）。
-   两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
+/* 备选任务：只摆今天的作业这一批 —— 今天的作业（做完的也留着，灰一点），
+   加上今天从「历史作业」里点到上面来的那几条。
+   手输过的项目名、昨天用过的名字都不占这个位置：想接着做旧的，去「历史作业」里点，
+   点上来之后它自己就会出现在这里。两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
 function chipPool() {
-  const keys = hwTodayKeys();           // 周末把周五那批也带上，跟「今天的作业」用同一套口径
+  const keys = hwTodayKeys();           // 周五留的作业顶整个周末：周五、周六、周日是同一批
+  const today = dayKey(Date.now());
+
   const hw = state.homework
-    .filter(function (h) { return keys.indexOf(dayKey(h.at)) >= 0; })
+    .filter(function (h) {
+      return keys.indexOf(dayKey(h.at)) >= 0 || h.usedOn === today;
+    })
+    .sort(function (a, b) { return (a.at || 0) - (b.at || 0); })
     .map(function (h) { return h.title; })
     .filter(Boolean);
 
-  const today = dayKey(Date.now());
-  const mine = (state.items || [])
-    .filter(function (it) { return dayKey(it.at) === today; })
-    .sort(function (a, b) { return (b.at || 0) - (a.at || 0); })
-    .slice(0, 12)
-    .map(function (it) { return it.name; });
-
   const out = [];
   const seen = {};
-  hw.concat(mine).forEach(function (t) {
+  hw.forEach(function (t) {
     const s = String(t || '').trim();
     if (!s || seen[s]) return;
     seen[s] = true;
