@@ -79,11 +79,43 @@ function statusSave() {
   try { localStorage.setItem(CLOUD_STATUS_KEY, cloudStatusFp || ''); } catch (e) {}
 }
 
-/** 把云端那份状态装回本机，字段照老数据的规矩兜一遍 */
+/** 这份状态「最后一次动过」是什么时候：学习和活动从开始那刻算，收住的按停下那刻算。
+ *  两台设备各开各的时，就靠它判断哪一份更晚。 */
+function statusAt(p) {
+  if (!p || typeof p !== 'object') return 0;
+  const r = (p.running && Number(p.running.start)) || 0;
+  const f = (p.focus && Number(p.focus.start)) || 0;
+  const q = (p.paused && Number(p.paused.endAt)) || 0;
+  return Math.max(r, f, q);
+}
+
+/**
+ * 把云端那份状态装回本机，字段照老数据的规矩兜一遍。
+ *
+ * 两个坑：
+ *  ① 谁最后同步谁赢是不对的。另一端可能只是打开了一下，就把自己手上更旧的那份推上来，
+ *     正在给孩子计时的那台一刷新，「做数卷」就跳回「上厕所」了。只认更晚的那份。
+ *  ② 学中和普通活动是互斥的。老版本「上厕所没按停止就点作业」会把两样都留在云端，
+ *     读回来就成了「又在学又在上厕所」。认后开始的那份，另一份丢掉。
+ *
+ * @returns {boolean} 本机状态有没有被改过
+ */
 function applyStatus(pieces) {
   if (!pieces || typeof pieces !== 'object') return false;
-  state.running = normalizeRunning(pieces.running);
-  state.focus = normalizeFocus(pieces.focus);
+
+  const remoteAt = statusAt(pieces);
+  const mineAt = statusAt(state);
+  if (remoteAt && mineAt && remoteAt < mineAt) return false;
+
+  let focus = normalizeFocus(pieces.focus);
+  let running = normalizeRunning(pieces.running);
+  if (focus && running) {
+    if ((running.start || 0) >= (focus.start || 0)) focus = null;
+    else running = null;
+  }
+
+  state.running = running;
+  state.focus = focus;
   state.paused = normalizePaused(pieces.paused);
   return true;
 }
@@ -295,9 +327,17 @@ async function cloudSyncOnce() {
       const d = remote && remote.data ? remote.data : null;
       if (d) {
         if (d.status) {
-          applyStatus(d.status);
-          cloudStatusFp = WGCloud.fingerprint(d.status);
-          statusSave();
+          if (applyStatus(d.status)) {
+            cloudStatusFp = WGCloud.fingerprint(d.status);
+            statusSave();
+          } else {
+            // 云端那份比本机这份旧：本机是后来才开始/才停的那台，把本机推上去，
+            // 让另一台跟着这边走，而不是这台被它拽回去。
+            const mine = statusPieces(state);
+            await cloud.putAppState({ status: mine });
+            cloudStatusFp = WGCloud.fingerprint(mine);
+            statusSave();
+          }
         }
         if (d.calendar && typeof d.calendar === 'object' && Object.keys(d.calendar).length) {
           state.calendar = d.calendar;
