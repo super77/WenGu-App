@@ -91,7 +91,7 @@ function init() {
   document.getElementById('askNo').addEventListener('click', function () { closeAsk(false); });
 
   // 学习日报
-  document.getElementById('reportBtn').addEventListener('click', openReport);
+  document.getElementById('reportBtn').addEventListener('click', function () { openReport(); });
   document.getElementById('reportClose').addEventListener('click', closeReport);
   document.getElementById('reportShare').addEventListener('click', shareReport);
   document.getElementById('report').addEventListener('click', function (e) {
@@ -107,6 +107,7 @@ function init() {
   initKpSpeak();
   initGate();
   initOffline();
+  initReportDate();        // 日报可以按日期翻：历史那天也能出一张
   initCloudResilience();   // 切后台/关页面立刻推 + 每秒兜底的心跳
 
   // 先过登录闸门：有了会话，写上去的行才带 auth.uid()，RLS 才放行

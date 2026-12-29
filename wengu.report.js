@@ -191,12 +191,12 @@ function renderTimeline() {
     }).join('');
 }
 
-/* 把今天的记录按「活动 / 学习名称」合并成条目，再从长到短排 */
-function groupToday() {
+/* 把某一天的记录按「活动 / 学习名称」合并成条目，再从长到短排 */
+function groupDay(k) {
   const groups = {};
   let total = 0;
 
-  todayRecords().forEach(function (r) {
+  recordsOfDay(k).filter(function (r) { return !r.live; }).forEach(function (r) {
     const isStudy = r.key === 'study' && !!r.name;
     const key = isStudy ? 'study:' + r.name : r.key;
 
@@ -277,8 +277,19 @@ function daySpan(k) {
   return { start: start, end: sleep || end };
 }
 
-function buildReport() {
-  const grouped = groupToday();
+/* 日报看的是哪一天：默认今天，弹窗里可以往前翻到任意一天 */
+let reportDay = '';
+
+/** k 往前 / 往后挪 n 天，返回 YYYY-MM-DD */
+function shiftDayKey(k, n) {
+  const d = new Date(k + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return dayKey(d.getTime());
+}
+
+function buildReport(day) {
+  const k = day || todayKey();
+  const grouped = groupDay(k);
   const items = grouped.items;
   const total = grouped.total;
 
@@ -321,9 +332,8 @@ function buildReport() {
   const rowsA = Math.ceil(listA.length / cols);
   const rowsB = Math.max(1, Math.ceil(listB.length / cols));
 
-  // 最上面一条：今天的考试 + 奖励与惩罚（两栏并排），饼图整体往下让位
+  // 最上面一条：这一天的考试 + 奖励与惩罚（两栏并排），饼图整体往下让位
   const NR = R.notes;
-  const k = todayKey();
   const examNotes = state.notes.filter(function (n) {
     return n.type === 'exam' && dayKey(n.at) === k;
   }).sort(function (a, b) { return a.at - b.at; });
@@ -413,19 +423,20 @@ function buildReport() {
   ctx.font = '600 ' + R.brand.size + 'px ' + R.font;
   ctx.fillText(T.reportTitle, R.brand.x, R.brand.y);
 
-  const now = new Date();
+  // 日期行写的是这张日报统计的那一天，不是生成图片的那一天
+  const dayDate = new Date(k + 'T00:00:00');
   const dateLine = tpl(T.reportDateLine, {
-    y: now.getFullYear(),
-    m: now.getMonth() + 1,
-    d: now.getDate(),
-    week: CFG.locale.weekShort[now.getDay()]
+    y: dayDate.getFullYear(),
+    m: dayDate.getMonth() + 1,
+    d: dayDate.getDate(),
+    week: CFG.locale.weekShort[dayDate.getDay()]
   });
   ctx.fillStyle = 'rgba(255,255,255,' + R.alpha.date + ')';
   ctx.font = '400 ' + R.date.size + 'px ' + R.font;
   ctx.fillText(dateLine, R.padX, R.date.y);
 
-  // 顶部：今天第一条几点开始、到几点收工（记了睡觉就写睡觉那一刻），不再写「今日累计」
-  const sp = daySpan(todayKey());
+  // 顶部：这一天第一条几点开始、到几点收工（记了睡觉就写睡觉那一刻），不再写「今日累计」
+  const sp = daySpan(k);
   const spanStr = sp ? fmtHM(sp.start) + ' – ' + fmtHM(sp.end) : T.dash;
 
   ctx.fillStyle = 'rgba(255,255,255,' + R.alpha.today + ')';
@@ -436,8 +447,8 @@ function buildReport() {
   ctx.font = '800 ' + R.total.size + 'px ' + R.font;
   ctx.fillText(spanStr, R.padX, R.total.y);
 
-  // 一行小字：今天几段、几次打断、几次提醒、作业完成情况
-  const st = todayStats();
+  // 一行小字：这一天几段、几次打断、几次提醒、作业完成情况
+  const st = statsOfDay(k);
   const brief = tpl(T.reportBrief, {
     segs: st.segs,
     brk: st.interrupts,
@@ -679,16 +690,62 @@ function buildReport() {
   return cv;
 }
 
-function openReport() {
-  const cv = buildReport();
+/** 打开日报：不传日期就看今天；传了就按那一天画（历史日报） */
+function openReport(day) {
+  const want = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+  reportDay = want || todayKey();
+  if (reportDay > todayKey()) reportDay = todayKey();   // 不能看未来
+
+  syncReportDateUI();
+  drawReport();
+  document.getElementById('report').classList.add('open');
+}
+
+/** 按 reportDay 重画那张图 */
+function drawReport() {
+  const cv = buildReport(reportDay);
   if (!cv) {
     toast(T.reportNoCanvas);
-    return;
+    return false;
   }
   reportCanvas = cv;
   document.getElementById('reportImg').src = cv.toDataURL(R.mime);
-  document.getElementById('report').classList.add('open');
-  mailOnReport();
+  return true;
+}
+
+function setReportDay(day) {
+  reportDay = day || todayKey();
+  if (reportDay > todayKey()) reportDay = todayKey();
+  syncReportDateUI();
+  drawReport();
+}
+
+/** 把日期控件对齐到 reportDay：今天之后的「后一天」点不动 */
+function syncReportDateUI() {
+  const inp = document.getElementById('reportDate');
+  if (inp && inp.value !== reportDay) inp.value = reportDay;
+  const nx = document.getElementById('reportNext');
+  if (nx) nx.disabled = reportDay >= todayKey();
+  const td = document.getElementById('reportToday');
+  if (td) td.disabled = reportDay === todayKey();
+}
+
+function initReportDate() {
+  const inp = document.getElementById('reportDate');
+  if (inp) {
+    inp.addEventListener('change', function () {
+      setReportDay(inp.value || todayKey());
+    });
+  }
+  const prev = document.getElementById('reportPrev');
+  if (prev) prev.addEventListener('click', function () { setReportDay(shiftDayKey(reportDay || todayKey(), -1)); });
+  const next = document.getElementById('reportNext');
+  if (next) next.addEventListener('click', function () {
+    if (reportDay >= todayKey()) return;
+    setReportDay(shiftDayKey(reportDay, 1));
+  });
+  const td = document.getElementById('reportToday');
+  if (td) td.addEventListener('click', function () { setReportDay(todayKey()); });
 }
 
 function closeReport() {
@@ -730,7 +787,7 @@ function downloadBlob(blob, name) {
 
 function saveReport() {
   if (!reportCanvas) return;
-  downloadBlob(dataUrlToBlob(reportCanvas.toDataURL(R.mime)), T.reportPrefix + todayKey() + T.imageExt);
+  downloadBlob(dataUrlToBlob(reportCanvas.toDataURL(R.mime)), T.reportPrefix + (reportDay || todayKey()) + T.imageExt);
 }
 
 function dataUrlToBlob(url) {
