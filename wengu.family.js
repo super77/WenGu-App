@@ -174,6 +174,7 @@ function initFamily() {
 
   renderFamilyBox();
   initMemberBox();
+  initSignupBox();
 }
 
 /* ===================== 用户管理 =====================
@@ -443,4 +444,107 @@ function onMemAdd() {
       }
       renderMemberBox();
     });
+}
+
+/* ===================== 新家申请：审批 =====================
+ * 别人在登录页填邮箱密码提交申请，账号当下就建好了，但没有家庭 —— 一条数据都看不到。
+ * 审批人（config 里 cloud.approverEmail 那个账号）在管理页看到这条，批了才给他建一个新家，
+ * 并把他设成这个家的管理员。不是审批人的账号调接口会被库拒掉，卡片就不会出现。
+ */
+
+let suRows = null;      // null = 没权限或还没拉到；数组 = 待审清单
+let suBusy = false;
+
+function approverEmailText() {
+  try { return (WG.cloud && WG.cloud.approverEmail) || '管理员'; } catch (e) { return '管理员'; }
+}
+
+function renderSignupBox() {
+  // 名单异步回来时页面可能已经关了，别摸 DOM
+  if (typeof document === 'undefined' || !document || !document.getElementById) return;
+  const card = document.getElementById('suCard');
+  const box = document.getElementById('suList');
+  const badge = document.getElementById('suBadge');
+  const tip = document.getElementById('suTip');
+  if (!card || !box) return;
+
+  const rows = suRows;
+  if (!rows) { card.hidden = true; box.innerHTML = ''; return; }
+  card.hidden = false;
+
+  if (badge) {
+    badge.textContent = rows.length ? tpl(T.admCount, { n: rows.length }) : '';
+    badge.hidden = !rows.length;
+  }
+  if (tip) tip.textContent = tpl(T.suCardAsk, { m: approverEmailText() });
+
+  if (!rows.length) {
+    box.innerHTML = '<div class="mem-row"><div class="mem-main"><span class="mem-meta">' +
+      esc(T.suCardEmpty) + '</span></div></div>';
+    return;
+  }
+
+  box.innerHTML = rows.map(function (r) {
+    const dis = suBusy ? ' disabled' : '';
+    const uid = esc(r.user_id);
+    return '<div class="mem-row">' +
+      '<div class="mem-main">' +
+        '<b class="mem-mail">' + esc(r.email || r.user_id) + '</b>' +
+        '<span class="mem-meta">' + esc(memDay(r.asked_at)) + '</span>' +
+      '</div>' +
+      '<div class="mem-acts">' +
+        '<button class="mem-btn on" data-uid="' + uid + '" data-act="approve"' + dis + '>' + T.suApprove + '</button>' +
+        '<button class="mem-btn danger" data-uid="' + uid + '" data-act="reject"' + dis + '>' + T.suReject + '</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function loadSignups() {
+  const card = document.getElementById('suCard');
+  if (!card) return;
+  if (!cloud.enabled || !cloud.hasSession()) { suRows = null; renderSignupBox(); return; }
+
+  cloud.listSignups()
+    .then(function (rows) { suRows = rows || []; renderSignupBox(); })
+    .catch(function () { suRows = null; renderSignupBox(); });   // P0004 = 不是审批人
+}
+
+function onSignupAct(e) {
+  const btn = e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!btn || suBusy) return;
+
+  const uid = btn.getAttribute('data-uid');
+  const act = btn.getAttribute('data-act');
+  const row = (suRows || []).filter(function (r) { return r.user_id === uid; })[0] || {};
+  const mail = row.email || uid;
+
+  if (act === 'approve' && !window.confirm(tpl(T.suApproveAsk, { m: mail }))) return;
+  if (act === 'reject' && !window.confirm(tpl(T.suRejectAsk, { m: mail }))) return;
+
+  suBusy = true;
+  renderSignupBox();
+
+  const job = act === 'approve' ? cloud.approveSignup(uid) : cloud.rejectSignup(uid);
+  job
+    .then(function () {
+      toast(act === 'approve'
+        ? tpl(T.suApproved, { m: mail })
+        : tpl(T.suRejectedDone, { m: mail }));
+    })
+    .catch(function (err) {
+      const raw = String((err && err.message) || err);
+      toast(/PGRST202|schema cache/i.test(raw) ? T.suActFail : (raw || T.suActFail));
+    })
+    .then(function () {
+      suBusy = false;
+      loadSignups();
+    });
+}
+
+function initSignupBox() {
+  const box = document.getElementById('suList');
+  if (box) box.addEventListener('click', onSignupAct);
+  renderSignupBox();
+  loadSignups();
 }

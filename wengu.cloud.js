@@ -756,6 +756,62 @@ function diffRows(rows, snap) {
       return { uid: uid, confirmed: confirmed, existed: existed, familyId: fid };
     }
 
+    /* ---------------- 注册新家：申请 → 审批 ---------------- */
+
+    /* 提交申请时还没登录，rpc() 会因为没 token 直接抛错，所以单独走一条 anon 通道：
+       只带 apikey，不带 Authorization */
+    async function rpcAnon(name, args) {
+      if (!enabled) throw new Error('cloud: 没配置');
+      const res = await doFetch(base + '/rest/v1/rpc/' + name, {
+        method: 'POST',
+        headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args || {}),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        const err = new Error(errText(data, res.status));
+        err.code = (data && (data.code || data.error_code)) || '';
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    /** 提交注册申请：立刻建一个能登录的号，挂一条 pending 等审批人批 */
+    async function requestSignup(email, password) {
+      const mail = String(email || '').trim();
+      const pwd = String(password || '');
+      if (!mail) throw new Error('先填邮箱');
+      if (pwd.length < 6) throw new Error('密码至少 6 位');
+      return rpcAnon('request_family_signup', { p_email: mail, p_password: pwd });
+    }
+
+    /** 我自己的申请到哪一步了；没提交过返回 null */
+    async function mySignup() {
+      if (!hasSession()) return null;
+      try {
+        const rows = await rpc('my_signup', {});
+        return Array.isArray(rows) && rows.length ? rows[0] : null;
+      } catch (e) {
+        return null;      // 函数没部署或读不到：当没申请过，别用这个挡住正常登录
+      }
+    }
+
+    /** 审批人看还没批的申请；没权限时库那边抛 P0004 */
+    async function listSignups() {
+      return rpc('list_family_signups', {});
+    }
+
+    /** 批准：建一个新家、把申请人设成管理员，返回新家庭 id */
+    async function approveSignup(uid) {
+      return rpc('approve_family_signup', { p_user: uid });
+    }
+
+    /** 拒掉一条申请 */
+    async function rejectSignup(uid) {
+      return rpc('reject_family_signup', { p_user: uid });
+    }
+
     function authHeaders(token) {
       const h = { apikey: apiKey, 'Content-Type': 'application/json' };
       if (token) h.Authorization = 'Bearer ' + token;
@@ -1010,6 +1066,11 @@ function diffRows(rows, snap) {
       signUpSilent: signUpSilent,
       findUserByEmail: findUserByEmail,
       bindMember: bindMember,
+      requestSignup: requestSignup,
+      mySignup: mySignup,
+      listSignups: listSignups,
+      approveSignup: approveSignup,
+      rejectSignup: rejectSignup,
       rpc: rpc,
       upsert: upsert,
       softDelete: softDelete,

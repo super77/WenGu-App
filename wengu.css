@@ -126,6 +126,9 @@
     animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
+  /* 卡片自己是 flex，hidden 属性会被它盖掉，所以手动补一条 */
+  .gate-card[hidden] { display: none; }
+
   .gate-logo {
     font-size: 34px;
     font-weight: 800;
@@ -193,6 +196,28 @@
     text-align: center;
     color: #a5959e;
   }
+
+  /* 登录卡下面那行「注册新家庭」/「返回登录」：看着像链接，点起来像按钮 */
+  .gate-link {
+    display: block;
+    width: 100%;
+    margin: 10px 0 0;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--accent);
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .gate-link:active { opacity: 0.6; }
+
+  /* 登记申请那张卡：和登录卡同一套外观，切换时只换 hidden */
+  #gateSignupForm .gate-tip { text-align: left; }
 
   /* ===== 页面 ===== */
   .app {

@@ -478,6 +478,21 @@ async function gateSubmit() {
   gateErr('');
   try {
     await cloud.signIn(email, pwd);
+
+    // 注册过但还没批的账号：能登录，但一个家都没有，进去也是一片空。
+    // 先把状态说清楚，别让人以为是登录坏了。
+    const sign = await cloud.mySignup();
+    if (sign && sign.status === 'pending') {
+      if (pwdEl) pwdEl.value = '';
+      gateErr(tpl(T.suPending, { m: approverMail() }));
+      return;
+    }
+    if (sign && sign.status === 'rejected') {
+      if (pwdEl) pwdEl.value = '';
+      gateErr(tpl(T.suRejected, { m: approverMail() }));
+      return;
+    }
+
     await cloud.ensureFamily();     // 账号没绑家庭的话，这里就报出来，别等同步全空
     rememberLoginEmail(email);
     closeGate();
@@ -510,6 +525,105 @@ function initGate() {
       if (!gateErrElHidden()) gateErr('');
     });
   });
+
+  // 注册新家：登录卡和注册卡来回切
+  const intro = document.getElementById('suIntro');
+  if (intro) intro.textContent = tpl(T.suIntro, { m: approverMail() });
+
+  const openBtn = document.getElementById('gateSignupOpen');
+  if (openBtn) openBtn.addEventListener('click', function () { showSignupCard(true); });
+
+  const backBtn = document.getElementById('suBack');
+  if (backBtn) backBtn.addEventListener('click', function () { showSignupCard(false); });
+
+  const suForm = document.getElementById('gateSignupForm');
+  if (suForm) suForm.addEventListener('submit', function (e) { e.preventDefault(); gateSignupSubmit(); });
+
+  ['suEmail', 'suPwd', 'suPwd2'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      const err = document.getElementById('suErr');
+      if (err && !err.hidden) suErr('');
+    });
+  });
+}
+
+/** 审批人的邮箱：注册页和提示语里都要报出来，改一处就够 */
+function approverMail() {
+  try { return (WG.cloud && WG.cloud.approverEmail) || '管理员'; } catch (e) { return '管理员'; }
+}
+
+function suErr(text) {
+  const el = document.getElementById('suErr');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+/** 登录卡 ↔ 注册卡：同一块遮罩，只换里面那张 */
+function showSignupCard(on) {
+  const login = document.getElementById('gateForm');
+  const su = document.getElementById('gateSignupForm');
+  if (login) login.hidden = !!on;
+  if (su) su.hidden = !on;
+  if (on) {
+    suErr('');
+    const el = document.getElementById('suEmail');
+    const saved = lastLoginEmail();
+    if (el && !el.value && saved) el.value = saved;
+    setTimeout(function () { try { (el && el.value ? document.getElementById('suPwd') : el).focus(); } catch (e) {} }, 60);
+  } else {
+    const p1 = document.getElementById('suPwd');
+    const p2 = document.getElementById('suPwd2');
+    if (p1) p1.value = '';
+    if (p2) p2.value = '';
+    suErr('');
+  }
+}
+
+/** 注册报错翻人话：库里的 errcode 优先，其次看文本 */
+function signupErrorText(e) {
+  const code = (e && e.code) || '';
+  const msg = String((e && e.message) || e || '');
+  if (code === 'P0005' || /已经有账号/.test(msg)) return tpl(T.suTaken, { m: approverMail() });
+  if (code === 'P0008') return T.suBusy;
+  if (code === 'P0006') return T.suBadMail;
+  if (code === 'P0007') return T.suShort;
+  if (/fetch|network|Failed|ENOTFOUND|timeout|HTTP 5/i.test(msg)) return T.gateNet;
+  if (/PGRST202|schema cache|function/i.test(msg)) return T.suFail;   // 迁移还没应用
+  return msg || T.suFail;
+}
+
+async function gateSignupSubmit() {
+  const mailEl = document.getElementById('suEmail');
+  const pwdEl = document.getElementById('suPwd');
+  const pwd2El = document.getElementById('suPwd2');
+  const btn = document.getElementById('suBtn');
+
+  const mail = (mailEl && mailEl.value ? mailEl.value : '').trim();
+  const pwd = pwdEl && pwdEl.value ? pwdEl.value : '';
+  const pwd2 = pwd2El && pwd2El.value ? pwd2El.value : '';
+
+  if (!mail || !pwd) { suErr(T.suNeedMail); return; }
+  if (pwd.length < 6) { suErr(T.suShort); return; }
+  if (pwd !== pwd2) { suErr(T.suDiff); return; }
+  if (!cloud.enabled) { suErr(T.gateUnset); return; }
+
+  if (btn) btn.disabled = true;
+  suErr('');
+  try {
+    await cloud.requestSignup(mail, pwd);
+    showSignupCard(false);
+    const emailEl = document.getElementById('gateEmail');
+    if (emailEl) emailEl.value = mail;
+    gateErr(tpl(T.suPending, { m: approverMail() }));
+    toast(tpl(T.suDone, { m: approverMail() }));
+  } catch (e) {
+    suErr(signupErrorText(e));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function gateErrElHidden() {
@@ -550,7 +664,12 @@ function startGate() {
   if (navigator.onLine === false) { closeGate(); return Promise.resolve(); }
 
   return cloud.ensureToken()
-    .then(function () {
+    .then(async function () {
+      // 会话还在、但注册申请没批完：拦住，别让他进到空页面
+      const sign = await cloud.mySignup();
+      if (sign && sign.status === 'pending') { openGate(tpl(T.suPending, { m: approverMail() })); return; }
+      if (sign && sign.status === 'rejected') { openGate(tpl(T.suRejected, { m: approverMail() })); return; }
+
       closeGate();
       return cloudSync();
     })
