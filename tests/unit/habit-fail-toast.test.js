@@ -62,7 +62,7 @@ test('点名的坏习惯都在面板上，而且按类分好了组', async (t) =
   WANTED.forEach((w) => assert.ok(labels.indexOf(w) >= 0, '面板上缺了这个坏习惯：' + w));
 
   const heads = Array.from(grid.querySelectorAll('.habit-head.is-bad')).map((e) => e.textContent.trim());
-  ['坐姿', '书写', '小动作', '注意力', '情绪'].forEach((g) => {
+  ['坐姿', '书写', '学习习惯', '小动作', '注意力', '情绪'].forEach((g) => {
     assert.ok(heads.indexOf(g) >= 0, '少了这个小类标题：' + g);
   });
 
