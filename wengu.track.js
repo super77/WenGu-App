@@ -522,12 +522,18 @@ function encourageFor(key) {
   const h = CFG.habits.filter(function (x) { return x.key === key; })[0] || {};
   const g = h.group || 'other';
   const bank = CFG.habitEncourage || {};
-  const pool = (bank[g] && bank[g].length) ? bank[g] : (bank.other || []);
+
+  // 某一项自己有一套说法（比如「手不平」要连背一起提），就用它自己的，优先于所在那一组
+  const own = (bank[key] && bank[key].length) ? bank[key] : null;
+  const pool = own || ((bank[g] && bank[g].length) ? bank[g] : (bank.other || []));
   if (!pool.length) return '';
 
+  // 防「连着两次说同一句」要按各自那一套记：单项自己一套就记单项，否则记组
+  const slot = own ? key : g;
+
   let i = Math.floor(Math.random() * pool.length);
-  if (pool.length > 1 && i === encourageLast[g]) i = (i + 1) % pool.length;
-  encourageLast[g] = i;
+  if (pool.length > 1 && i === encourageLast[slot]) i = (i + 1) % pool.length;
+  encourageLast[slot] = i;
   return pool[i];
 }
 
