@@ -387,9 +387,12 @@ function pauseStudy(reason) {
  * 得把学习段切开、把这几分钟剥出去 —— 否则学习总时长虚高，
  * 时间轴也会显示成「从头到尾一直在学」，那这张表就没法看了。
  */
-function backfillRecord(key, start, end) {
+function backfillRecord(key, start, end, opts) {
   const seconds = Math.round((end - start) / 1000);
   if (!(seconds >= CFG.timing.minRecordSec)) return { ok: false, why: 'short' };
+
+  // trimAll：除了学习段，别的活动压在补登区间里也一起切（用户在冲突弹窗里点头了才这么干）
+  const trimAll = !!(opts && opts.trimAll);
 
   const MIN_MS = CFG.timing.minRecordSec * 1000;
   const used = state.records.map(function (r) { return r.id; });
@@ -406,8 +409,9 @@ function backfillRecord(key, start, end) {
   const out = [];
 
   state.records.forEach(function (r) {
-    // 只切学习段：休息、吃饭这些不进「学习时长」，切了反而把时间轴弄碎
-    if (r.key !== 'study' || r.live || r.end <= start || r.start >= end) {
+    // 学习段一定要切：休息、吃饭这些不进「学习时长」，切了反而把时间轴弄碎（除非用户确认要切）
+    // 正在跑的那一段（live）永远不动
+    if ((r.key !== 'study' && !trimAll) || r.live || r.end <= start || r.start >= end) {
       out.push(r);
       return;
     }
@@ -451,6 +455,25 @@ function backfillRecord(key, start, end) {
 /* ---------- 补登表单 ---------- */
 let bfKey = 'toilet';
 let bfTipTimer = null;
+
+/* 补登要落的那一段，跟已有的记录撞不撞。撞上了时间轴就会重叠、时长会重复算，
+   落库之前得先问一句「按补登的算，把旧的切开？」 */
+function bfClashes(start, end) {
+  return (state.records || []).filter(function (r) {
+    return r && r.start < end && r.end > start;
+  });
+}
+
+/* 冲突那条说得清是哪件事、占了哪一段 */
+function bfClashWho(list) {
+  const parts = list.slice(0, 3).map(function (r) {
+    const a = ALL[r.key];
+    const label = (a && a.label) || r.name || (r.key === 'study' ? '学习' : r.key);
+    return label + ' ' + fmtHM(r.start) + '–' + fmtHM(r.end);
+  });
+  if (list.length > 3) parts.push('等 ' + list.length + ' 条');
+  return parts.join('、');
+}
 
 /* 补登可选哪几类：两件事叠在一起看 ——
    ① 那天是上学日吗：上学日才有「学习准备」（预习 / 找作业 / 整理书包），周末和假期不摆；
@@ -533,7 +556,7 @@ function closeBackfill() {
   bfTip('');
 }
 
-function saveBackfill() {
+async function saveBackfill() {
   if (isKid()) { toast(T.modeLocked); return; }
 
   const dayTs = new Date(dayPick + 'T00:00:00').getTime();
@@ -549,7 +572,22 @@ function saveBackfill() {
   const end = Math.min(start + mins * 60000, dayEnd - 1000);
   if (end > Date.now()) { bfTip(T.bfFuture); return; }
 
-  const r = backfillRecord(bfKey, start, end);
+  // 撞上已有记录了：说清是哪几条占着，问一句要不要把它们切掉。
+  // 学习段不算：它本来就该被切开（那段的时长不该算进补登的这几分钟），切开时 toast 会说
+  const clash = bfClashes(start, end).filter(function (r) {
+    return !r.live && r.key !== 'study';
+  });
+  if (clash.length) {
+    const ok = await ask(
+      T.bfClashTitle,
+      tpl(T.bfClashTip, { who: bfClashWho(clash) }),
+      T.bfClashYes,
+      T.bfClashNo
+    );
+    if (!ok) { bfTip(T.bfClashKeep); return; }
+  }
+
+  const r = backfillRecord(bfKey, start, end, { trimAll: clash.length > 0 });
   if (!r.ok) { bfTip(T.bfBadTime); return; }
 
   closeBackfill();
