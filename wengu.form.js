@@ -6,7 +6,8 @@
 /* ===================== 学习命名：语音识别 + 手动兜底 ===================== */
 const CHIPS = CFG.chips;
 
-/* 备选任务：今天的作业全部排前面（做完的也留着，灰一点），接着是家长起过的项目；
+/* 备选任务：只摆今天这一批 —— 今天的作业（做完的也留着，灰一点）加上今天起过的项目；
+   昨天、上周五用过的名字不再占着位置（作业没做完想去接着做，走「历史作业」那张清单）。
    两边都空才用默认那几项。重名只留第一个，顺序即优先级 */
 function chipPool() {
   const keys = hwTodayKeys();           // 周末把周五那批也带上，跟「今天的作业」用同一套口径
@@ -15,8 +16,9 @@ function chipPool() {
     .map(function (h) { return h.title; })
     .filter(Boolean);
 
+  const today = dayKey(Date.now());
   const mine = (state.items || [])
-    .slice()
+    .filter(function (it) { return dayKey(it.at) === today; })
     .sort(function (a, b) { return (b.at || 0) - (a.at || 0); })
     .slice(0, 12)
     .map(function (it) { return it.name; });
