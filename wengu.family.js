@@ -249,8 +249,8 @@ function renderMemberBox() {
 
 /* 名单是异步拿的：渲染先跑（卡片可能还是隐藏的），拿到再补一次 */
 function loadMembers() {
-  // 本地测试环境 / 关了云端：一个字都不往库里发
-  if (!cloud.enabled || !cloud.hasSession() || cloudForcedLocal() || cloudOff()) {
+  // 没配库、或者这台设备还没登录：一个字都不往库里发
+  if (!cloud.enabled || !cloud.hasSession()) {
     memRows = null; renderMemberBox(); return;
   }
   cloud

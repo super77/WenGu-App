@@ -111,8 +111,8 @@ function initAdmin() {
   const rf = document.getElementById('admRefresh');
   if (rf) rf.addEventListener('click', renderAdmin);
 
-  // 「只在这台电脑上用」开关：勾上就彻底不碰云端
-  initCloudOff();
+  // 没配库 / 没登录时，上传下载按钮置灰
+  syncCloudButtons();
 
   // 把本机攒下的增量推到云端（点一下就开始，推的是 diff 不是整份）
   const up = document.getElementById('admUpload');
@@ -126,6 +126,13 @@ function initAdmin() {
   if (down) {
     down.textContent = T.admDownloadBtn;
     down.addEventListener('click', onDownloadBtn);
+  }
+
+  // 换账号：退掉这台设备的登录，重开就回到登录门
+  const so = document.getElementById('admSignOut');
+  if (so) {
+    so.hidden = !cloud.enabled || !cloud.hasSession();
+    so.addEventListener('click', onSignOutBtn);
   }
 
   if (isAdminOpen()) renderAdmin();

@@ -26,53 +26,14 @@ let cloudErr = '';
 let cloudBusy = false;
 let cloudLock = Promise.resolve();   // 云端请求串行队列
 
-/* ===================== 本机模式 =====================
- * 一个开关解决「这份数据一条都不想上去」：开发、试功能、给第二个孩子试用，
- * 不想污染家里那份云端数据的时候用。
- * 打开之后：不登录、不拉不推、上传下载按钮失效，记录只落这个浏览器的 localStorage。
- * 关掉之后要刷新页面才会重新走登录和同步（会话还在，一般不用重新输密码）。
+/* ===================== 云同步的开/关 =====================
+ * 只有一条规则：配了云项目、而且这台设备有会话，就同步。
+ * 以前有过「只在这台电脑上用」的勾和「本地起服务默认当测试环境」的推断，
+ * 都要靠人记得去勾 / 去加 ?cloud=1 才能连云，换账号测反而被挡住，已去掉。
+ * 想彻底不上云，就在登录门那一步不登录；本机数据照样存在 localStorage 里。
  */
-const CLOUD_OFF_KEY = 'wengu_cloud_off_v1';
-
-/* 本地起服务（127.0.0.1 / localhost / file://）默认当测试环境：不连库、不登录。
- * 原因是本地这份数据是拿着真库在调试，一传上去就和家里的真实记录混在一起，
- * 事后要一条条挑出来删。真要从本地测同步，URL 后面加 ?cloud=1 显式打开。 */
-const CLOUD_LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
-
-function cloudLocalOrigin() {
-  try {
-    if (location.protocol === 'file:') return true;
-    return CLOUD_LOCAL_HOSTS.indexOf(location.hostname) >= 0;
-  } catch (e) {
-    return false;
-  }
-}
-
-function cloudForcedLocal() {
-  if (!cloudLocalOrigin()) return false;
-  try {
-    if (/[?&]cloud=1(&|$)/.test(location.search)) return false;
-  } catch (e) {}
-  return true;
-}
-
-function cloudOff() {
-  try {
-    return localStorage.getItem(CLOUD_OFF_KEY) === '1';
-  } catch (e) {
-    return false;
-  }
-}
-
-function setCloudOff(v) {
-  try {
-    if (v) localStorage.setItem(CLOUD_OFF_KEY, '1');
-    else localStorage.removeItem(CLOUD_OFF_KEY);
-  } catch (e) { /* 存不下就按关着的算，宁可同步也不要悄悄丢开关 */ }
-}
-
 function cloudReady() {
-  return !cloudForcedLocal() && !cloudOff() && cloud.enabled && cloud.hasSession();
+  return cloud.enabled && cloud.hasSession();
 }
 
 function snapLoad() {
@@ -556,36 +517,13 @@ function gateErrElHidden() {
   return !el || el.hidden;
 }
 
-/* 管理页那个开关：勾上就纯本机 */
-function initCloudOff() {
-  const box = document.getElementById('admCloudOff');
-  if (!box) return;
-  box.checked = cloudOff();
-  box.addEventListener('change', function () {
-    setCloudOff(box.checked);
-    if (box.checked && cloudPushTimer) {
-      clearTimeout(cloudPushTimer);
-      cloudPushTimer = null;
-    }
-    syncCloudOffUI();
-    if (typeof renderAdmin === 'function') renderAdmin();
-  });
-  syncCloudOffUI();
-}
-
-function syncCloudOffUI() {
-  const on = cloudOff() || cloudForcedLocal();
+/* 上传/下载按钮跟着连通状态置灰：没配库、没登录时点不动 */
+function syncCloudButtons() {
+  const can = cloud.enabled && cloud.hasSession();
   ['admUpload', 'admDownload'].forEach(function (id) {
     const b = document.getElementById(id);
-    if (b) b.disabled = on;
+    if (b) b.disabled = !can;
   });
-  const box = document.getElementById('admCloudOff');
-  if (box) {
-    box.disabled = cloudForcedLocal();     // 本地测试环境里这个开关没意义
-    if (cloudForcedLocal()) box.checked = true;
-  }
-  const note = document.getElementById('admCloudOffNote');
-  if (note) note.hidden = !on;
 }
 
 /**
@@ -596,14 +534,8 @@ function syncCloudOffUI() {
  * 断网时只要有可用会话就放行进页面，攒下的改动等联网再推。
  */
 function startGate() {
+  // 还没填项目地址和 key：当纯本机用，别把人挡在门外
   if (!cloud.enabled) {
-    // 还没填项目地址和 key：当纯本机用，别把人挡在门外
-    closeGate();
-    return Promise.resolve();
-  }
-
-  // 本地起的服务、或者勾了「只在这台电脑上用」：不登录、不同步，直接进页面
-  if (cloudForcedLocal() || cloudOff()) {
     closeGate();
     return Promise.resolve();
   }
@@ -660,7 +592,6 @@ function persistLocal(json) {
 function onUploadBtn() {
   const btn = document.getElementById('admUpload');
   if (!btn || btn.disabled) return;
-  if (cloudOff()) { toast(T.admLocalOnlyTip); return; }
 
   const ops = cloudOps();
   if (!ops.upserts.length && !ops.deletes.length) {
@@ -683,7 +614,6 @@ function onUploadBtn() {
 function onDownloadBtn() {
   const btn = document.getElementById('admDownload');
   if (!btn || btn.disabled) return;
-  if (cloudOff()) { toast(T.admLocalOnlyTip); return; }
 
   btn.disabled = true;
   btn.textContent = T.admDownloadDoing;
@@ -692,6 +622,17 @@ function onDownloadBtn() {
     btn.textContent = T.admDownloadBtn;
     renderHubBox();
     toast(ok ? T.cloudPulled : T.admDownloadFail);
+  });
+}
+
+/* 管理页「退出登录」：清掉这台设备的会话，重开页面就要重新输邮箱密码。
+ * 换账号测试（管理员 / 普通成员各看一遍）靠的就是它。 */
+function onSignOutBtn() {
+  if (!cloud.enabled || !cloud.hasSession()) return;
+  if (!window.confirm(T.admSignOutAsk)) return;
+
+  cloud.signOut().then(function () {
+    try { location.reload(); } catch (e) {}
   });
 }
 
@@ -716,26 +657,6 @@ function renderHubBox() {
   const pend = document.getElementById('admPending');
   if (!rows || !badge || !tip) return;
 
-  // 本地起的服务：一进来就是测试环境，别拿云端条数糊弄人
-  if (cloudForcedLocal()) {
-    badge.textContent = T.admLocalTestBadge;
-    badge.className = 'adm-badge no';
-    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
-    if (pend) pend.innerHTML = '<div class="adm-pend-line ok">' + esc(T.admLocalOnlyNone) + '</div>';
-    tip.textContent = T.admLocalTestTip;
-    return;
-  }
-
-  // 勾了「只在这台电脑上用」：只剩一句实话，别拿云端条数糊弄人
-  if (cloudOff()) {
-    badge.textContent = T.admLocalOnlyBadge;
-    badge.className = 'adm-badge no';
-    rows.innerHTML = admRow(T.admRowPage, esc(location.origin + location.pathname));
-    if (pend) pend.innerHTML = '<div class="adm-pend-line ok">' + esc(T.admLocalOnlyNone) + '</div>';
-    tip.textContent = T.admLocalOnlySummary;
-    return;
-  }
-
   if (!cloud.enabled) {
     badge.textContent = T.admCloudOffBadge;
     badge.className = 'adm-badge no';
@@ -746,7 +667,7 @@ function renderHubBox() {
   }
 
   const s = cloud.session() || {};
-  // 快照没读进来时（比如上次是本地模式），云端已有条数会误显示 0，先补读一次
+  // 快照没读进来时，云端已有条数会误显示 0，先补读一次
   if (!Object.keys(cloudSnap).length) snapLoad();
   const ops = cloudReady() ? cloudOps() : { upserts: [], deletes: [] };
   const waiting = ops.upserts.length + ops.deletes.length;
