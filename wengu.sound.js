@@ -235,6 +235,30 @@ function speak(text) {
   } catch (e) {}
 }
 
+/* 接着念：不打断正在念的那句，排到后面去。
+   孩子不看屏幕，坏习惯连点几下时每一下都得报得到 —— 直接 speak 会把前一句掐掉，
+   只剩最后一句，等于前面那几次白点了。 */
+function speakLater(text) {
+  const pref = soundPref();
+  if (!pref.on || !text) return;
+  if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
+
+  const parts = speakParts(text);
+  if (!parts.length) return;
+  const voice = pickVoice();
+  const vol = Math.min(1, Math.max(0.05, pref.vol));
+
+  parts.forEach(function (s) {
+    const u = new SpeechSynthesisUtterance(s);
+    u.lang = 'zh-CN';
+    u.rate = 0.88;
+    u.pitch = 1;
+    u.volume = vol;
+    if (voice) u.voice = voice;
+    try { window.speechSynthesis.speak(u); } catch (e) {}
+  });
+}
+
 /* 试听：设置里点语音名听一句，选定的存下来 */
 function tryVoice(name) {
   if (!window.speechSynthesis) return;

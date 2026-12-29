@@ -501,9 +501,12 @@ function bumpHabit(key, delta) {
       praiseFx(key);
     } else {
       // 记一笔坏习惯＝这一次挑战没过：响一声「没过」的提示音，
-      // 报清楚这是今天第几次，再跟一句鼓励 —— 只批评不给办法，孩子不知道该怎么改
+      // 报清楚这是今天第几次，再跟一句鼓励 —— 只批评不给办法，孩子不知道该怎么改。
+      // 孩子不看屏幕，这些话得念出来；排在队尾念，连点几下每一下都报得到
       chime('fail');
-      toast(tpl(T.habitFail, { label: habitLabel(key), n: next, tip: encourageFor(key) }));
+      const tip = encourageFor(key);
+      toast(tpl(T.habitFail, { label: habitLabel(key), n: next, tip: tip }));
+      speakLater(tpl(T.habitSay, { label: habitLabel(key), n: next, tip: tip }));
       cryFx(key);
     }
   }
