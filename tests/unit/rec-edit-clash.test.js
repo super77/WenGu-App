@@ -2,7 +2,8 @@
 
 /* 事后改时间最容易把时间轴弄乱：把一条记录往后拉长，就压住了后面那件事，
  * 而以前是静默重叠 —— 同一段时间算两遍，日报里两份时长都对不上。
- * 现在改完先看压住了谁，说清楚再问：切开它们，还是回去改时间。
+ * 现在改完先看压住了谁、重叠几分钟，说清楚再三选一：
+ * 覆盖（把重叠的部分切掉）、改改时间、放弃修改。
  */
 
 const test = require('node:test');
@@ -77,7 +78,7 @@ function editRestEnd(page, endAt) {
   page.document.getElementById('recSave').click();
 }
 
-test('改完压住别的记录：先弹窗说清是压住了谁', async (t) => {
+test('改完压住别的记录：拦下来，说清压住了谁、重叠几分钟', async (t) => {
   const page = await loadPage({ storage: { [STORE]: JSON.stringify(baseSeed()) } });
   t.after(() => page.close());
 
@@ -85,14 +86,22 @@ test('改完压住别的记录：先弹窗说清是压住了谁', async (t) => {
   await tick();
 
   const dlg = page.document.getElementById('askDialog');
-  assert.ok(dlg.classList.contains('open'), '压住了要问一句');
+  assert.ok(dlg.classList.contains('open'), '压住了要拦一下');
   const tip = page.document.getElementById('askTip').textContent;
   assert.ok(tip.indexOf('上厕所') >= 0, '得说清压住了哪件事：' + tip);
   assert.ok(tip.indexOf(hm(B.from)) >= 0 && tip.indexOf(hm(B.to)) >= 0, '得说清占着哪一段：' + tip);
-  assert.strictEqual(saved(page).records.length, 2, '还没确认，数据不能动');
+  assert.ok(tip.indexOf('10 分钟') >= 0, '得说清重叠多久：' + tip);
+
+  assert.strictEqual(page.document.getElementById('askYes').textContent, '覆盖');
+  const third = page.document.getElementById('askThird');
+  assert.ok(!third.hidden, '第三个按钮要露出来');
+  assert.strictEqual(third.textContent, '改改时间');
+  assert.strictEqual(page.document.getElementById('askNo').textContent, '放弃修改');
+
+  assert.strictEqual(saved(page).records.length, 2, '还没选，数据不能动');
 });
 
-test('点「切开它们」：改的那条拉长，被压的那条让开', async (t) => {
+test('选「覆盖」：改的那条拉长，被压的那条让开', async (t) => {
   const page = await loadPage({ storage: { [STORE]: JSON.stringify(baseSeed()) } });
   t.after(() => page.close());
 
@@ -112,7 +121,23 @@ test('点「切开它们」：改的那条拉长，被压的那条让开', async
   assert.ok(!page.document.getElementById('recDialog').classList.contains('open'), '改完要收起编辑框');
 });
 
-test('点「我改改时间」：一条都不动，编辑框还开着', async (t) => {
+test('选「改改时间」：一条都不动，编辑框还开着', async (t) => {
+  const page = await loadPage({ storage: { [STORE]: JSON.stringify(baseSeed()) } });
+  t.after(() => page.close());
+
+  editRestEnd(page, atMin(-40));
+  await tick();
+  page.document.getElementById('askThird').click();
+  await tick();
+
+  const list = saved(page).records;
+  assert.strictEqual(list.filter(function (r) { return r.key === 'rest'; })[0].end, A.to, '不能先改掉');
+  assert.strictEqual(list.filter(function (r) { return r.key === 'toilet'; }).length, 1, '别人的也别动');
+  assert.ok(page.document.getElementById('recDialog').classList.contains('open'),
+    '编辑框留着，让她接着改');
+});
+
+test('选「放弃修改」：一条都不动，编辑框收起来', async (t) => {
   const page = await loadPage({ storage: { [STORE]: JSON.stringify(baseSeed()) } });
   t.after(() => page.close());
 
@@ -122,10 +147,9 @@ test('点「我改改时间」：一条都不动，编辑框还开着', async (t
   await tick();
 
   const list = saved(page).records;
-  assert.strictEqual(list.filter(function (r) { return r.key === 'rest'; })[0].end, A.to, '不能先改掉');
-  assert.strictEqual(list.filter(function (r) { return r.key === 'toilet'; }).length, 1, '别人的也别动');
-  assert.ok(!page.document.getElementById('recDialog').classList.contains('open') === false,
-    '编辑框留着，让她接着改');
+  assert.strictEqual(list.filter(function (r) { return r.key === 'rest'; })[0].end, A.to, '记录还是原来的');
+  assert.strictEqual(list.filter(function (r) { return r.key === 'toilet'; }).length, 1);
+  assert.ok(!page.document.getElementById('recDialog').classList.contains('open'), '放弃就把编辑框收掉');
 });
 
 test('压住一截：被切的那条只留没被压的部分', async (t) => {

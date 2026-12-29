@@ -188,17 +188,30 @@ async function saveRecEdit() {
     return;
   }
 
-  // 改完的这段时间如果压住了别的事，先说清是哪几条，问一句要不要把它们切开
+  // 改完的这段时间如果压住了别的事，先拦下来：说清是哪几条、一共重叠几分钟，
+  // 然后三选一 —— 覆盖（把重叠的部分切掉）、改改时间、放弃这次修改
   const clash = recClashes(rec.id, start, end);
+  let cut = 0;
   if (clash.length) {
-    const ok = await ask(
+    const pick = await askBox(
       T.recClashTitle,
-      tpl(T.recClashTip, { who: bfClashWho(clash) }),
+      tpl(T.recClashTip, { who: bfClashWho(clash), over: bfOverMin(clash, start, end) }),
       T.recClashYes,
+      T.recClashAlt,
       T.recClashNo
     );
-    if (!ok) { recDialogTip(T.recClashKeep); return; }
-    splitRecordsAround(rec.id, start, end);
+    if (pick === 'alt') {                        // 改改时间：弹窗留着，光标回到开始时间
+      recDialogTip(T.recClashKeep);
+      const el = document.getElementById('recStart');
+      if (el) { el.focus(); el.select && el.select(); }
+      return;
+    }
+    if (pick === 'no') {                         // 放弃修改：弹窗收掉，记录还是原来的
+      closeRecDialog();
+      toast(T.recClashDrop);
+      return;
+    }
+    cut = splitRecordsAround(rec.id, start, end);   // 覆盖
   }
 
   const name = document.getElementById('recName').value.trim();
@@ -211,7 +224,7 @@ async function saveRecEdit() {
   saveState();
   closeRecDialog();
   renderAll();
-  toast(clash.length ? tpl(T.bfDoneCut, { n: clash.length }) : T.recSaved);
+  toast(cut ? tpl(T.bfDoneCut, { n: cut }) : T.recSaved);
 }
 
 /* 从中间拆成两段：前段还在原来那条上，后段新开一条 */
