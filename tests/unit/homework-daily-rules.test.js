@@ -3,7 +3,7 @@
 /* 作业每天一批的四条口径（家长定过的）：
  *   1 同名没做完  → 今天照旧新开一条（日期是今天，不是旧那条）
  *   2 同名已做完  → 今天也该有新的那份，新开一条
- *   3 今天已记过同名 → 只更新那一条，不多出一行，提示「今天已经有这几项了」
+ *   3 今天已记过同名 → 先问一句：合成一条（只更新那条）还是再开一条
  *   4 从历史接管过来的，仍留在历史里；当天没做完，第二天就不在主区了
  */
 
@@ -91,17 +91,28 @@ test('同名已做完：今天照样新开一条', async (t) => {
   assert.strictEqual(today[0].status, 'todo');
 });
 
-test('今天已记过同名：只更新，不多出一行，提示「今天已经有这几项了」', async (t) => {
+function tick() {
+  return new Promise(function (r) { setTimeout(r, 30); });
+}
+
+test('今天已记过同名：先问一句，选「合成一条」就只更新那一行', async (t) => {
   const { page } = await open((ts) => [
     { id: 31, at: ts, title: '背古诗', status: 'todo', cat: 'chinese' },
   ]);
   t.after(() => page.close());
 
-  addHomework(page, '背古诗');
+  page.document.getElementById('hwTitle').value = '背古诗';
+  page.window.saveHw();
+  await tick();
+
+  assert.ok(page.document.getElementById('askDialog').classList.contains('open'), '同名了要问一句');
+
+  page.document.getElementById('askYes').click();      // 合成一条
+  await tick();
 
   assert.strictEqual(page.window.todayHomework().length, 1, '还是一条');
   assert.strictEqual(page.document.querySelectorAll('#hwList .hw').length, 1);
-  assert.strictEqual(toastText(page), '今天已经有这几项了');
+  assert.strictEqual(toastText(page), '合成一条了，用的是这次填的科目');
 });
 
 test('接管过来的留在历史里，第二天就不在主区了', async (t) => {

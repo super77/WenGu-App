@@ -628,7 +628,7 @@ function onDayAt(dk, base) {
   return d.getTime();
 }
 
-function saveHw() {
+async function saveHw() {
   const box = document.getElementById('hwTitle');
   const lines = String(box.value || '').split(/\r?\n/).map(function (s) {
     return s.trim();
@@ -665,19 +665,39 @@ function saveHw() {
     return;
   }
 
+  /* 今天已经有同名的：先说一声，让人决定是合成一条（补一下科目、刷新「最近改过」），
+     还是确实要再开一条（同一项分两次做、或者上次记重了要分开跟）。 */
+  const dupes = [];
+  lines.forEach(function (title) {
+    const t = title.slice(0, 40);
+    const hit = todayHomework().filter(function (h) {
+      return String(h.title || '').trim() === t;
+    })[0];
+    if (hit) dupes.push({ title: t, hit: hit });
+  });
+
+  let merge = false;
+  if (dupes.length) {
+    merge = await ask(
+      T.hwDupTitle,
+      tpl(T.hwDupTip, {
+        who: dupes.map(function (d) { return '「' + d.title + '」'; }).join('、')
+      }),
+      T.hwDupMerge,
+      T.hwDupNew
+    );
+  }
+
   // 一行一项：每条各自成一条作业，顺序按输入的顺序排
-  // 今天已经有同名的就不再记；没有的一律新开一条（昨天没做完的留在历史里，不往今天接）
   let added = 0;
   lines.forEach(function (title, i) {
     const t = title.slice(0, 40);
     rememberItem(t, chipCatOf(t));   // 同时进学习项目库：明天、下周还是可选
 
-    const dup = todayHomework().filter(function (h) {
-      return String(h.title || '').trim() === t;
-    })[0];
-    if (dup) {
-      if (subject) dup.subject = subject;
-      dup.updated = now;
+    const hit = dupes.filter(function (d) { return d.title === t; })[0];
+    if (hit && merge) {
+      if (subject) hit.hit.subject = subject;
+      hit.hit.updated = now;
       return;
     }
 
@@ -702,7 +722,7 @@ function saveHw() {
   renderToday();
   if (added > 1) toast(tpl(T.hwAddedN, { n: added }));
   else if (added === 1) toast(T.hwAdded);
-  else toast(T.hwAlready);
+  else toast((dupes.length && merge) ? T.hwDupMerged : T.hwAlready);
 }
 
 function initHomework() {
