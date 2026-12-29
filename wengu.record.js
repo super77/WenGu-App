@@ -130,7 +130,53 @@ function recDialogTip(msg) {
   document.getElementById('recTip').textContent = msg;
 }
 
-function saveRecEdit() {
+/* 改完的这段时间压住了哪几条别人的记录（正在跑的、自己这条不算） */
+function recClashes(exceptId, start, end) {
+  return (state.records || []).filter(function (r) {
+    return r && r.id !== exceptId && !r.live && r.start < end && r.end > start;
+  });
+}
+
+/* 把 [start, end) 这段让出来：压在里面的记录切掉重叠、只留头尾，太碎的渣直接丢掉。
+   返回切了几条，界面上好说一句「切开了几段」 */
+function splitRecordsAround(exceptId, start, end) {
+  const MIN_MS = CFG.timing.minRecordSec * 1000;
+  const used = state.records.map(function (r) { return r.id; });
+
+  function nextId(ts) {
+    let id = ts;
+    while (used.indexOf(id) >= 0) id += 1;
+    used.push(id);
+    return id;
+  }
+
+  let cut = 0;
+  const out = [];
+  state.records.forEach(function (r) {
+    if (r.id === exceptId || r.live || r.end <= start || r.start >= end) {
+      out.push(r);
+      return;
+    }
+    cut++;
+    [
+      { s: r.start, e: Math.min(r.end, start) },
+      { s: Math.max(r.start, end), e: r.end }
+    ].forEach(function (part) {
+      if (part.e - part.s < MIN_MS) return;
+      out.push(Object.assign({}, r, {
+        id: nextId(part.e),
+        start: part.s,
+        end: part.e,
+        seconds: Math.round((part.e - part.s) / 1000)
+      }));
+    });
+  });
+
+  state.records = out;
+  return cut;
+}
+
+async function saveRecEdit() {
   const rec = findRecord(recEditingId);
   if (!rec) { closeRecDialog(); return; }
 
@@ -140,6 +186,19 @@ function saveRecEdit() {
   if (!start || !end || end <= start) {
     recDialogTip(T.recBadTime);
     return;
+  }
+
+  // 改完的这段时间如果压住了别的事，先说清是哪几条，问一句要不要把它们切开
+  const clash = recClashes(rec.id, start, end);
+  if (clash.length) {
+    const ok = await ask(
+      T.recClashTitle,
+      tpl(T.recClashTip, { who: bfClashWho(clash) }),
+      T.recClashYes,
+      T.recClashNo
+    );
+    if (!ok) { recDialogTip(T.recClashKeep); return; }
+    splitRecordsAround(rec.id, start, end);
   }
 
   const name = document.getElementById('recName').value.trim();
@@ -152,7 +211,7 @@ function saveRecEdit() {
   saveState();
   closeRecDialog();
   renderAll();
-  toast(T.recSaved);
+  toast(clash.length ? tpl(T.bfDoneCut, { n: clash.length }) : T.recSaved);
 }
 
 /* 从中间拆成两段：前段还在原来那条上，后段新开一条 */
