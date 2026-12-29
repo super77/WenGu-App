@@ -293,9 +293,13 @@ function syncNameHint() {
 
 /* 点哪项就开始哪项：已经在学这一项就不动；上一轮收住的同名项接着写（剩余时间照扣）；
    换别的项就把手上这项收成「一会再写」，再开新的 */
-function startByName(raw) {
+function startByName(raw, skipWash) {
   const nm = String(raw || '').replace(/\s*\n+\s*/g, '、').trim().slice(0, CFG.ocr.nameMax);
   if (!nm) { toast(T.nameHintPick); return; }
+
+  // 还在厕所（点完「上厕所」没按停止）就点了作业：先把洗手确认补上，
+  // 和点别的按钮一个规矩 —— 确认完再开始，别让厕所一直挂着
+  if (washGuard(skipWash, function () { startByName(nm, true); })) return;
 
   const f = state.focus;
 
@@ -441,12 +445,17 @@ function resumeStudy() {
   const p = state.paused;
   if (!p || !p.name) { state.paused = null; saveState(); renderAll(); return; }
 
+  // 卡头还挂着「上厕所」「吃午饭」的时候点作业，也是要回来学了：
+  // 那趟活动得先结算，不然一边跑厕所一边跑学习，卡头永远停在「上厕所」
+  const closedNote = settleRunning();
+
   const fresh = backToWork();
   renderAll();
   renderHomework();
-  toast(fresh
+  const startNote = fresh
     ? tpl(T.toastRoundNew, { round: studyTimesToday() })
-    : tpl(T.toastStudyStart, { round: studyTimesToday() }));
+    : tpl(T.toastStudyStart, { round: studyTimesToday() });
+  toast(closedNote ? (closedNote + ' · ' + startNote) : startNote);
 }
 
 function startRecog() {

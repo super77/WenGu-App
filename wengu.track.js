@@ -161,21 +161,27 @@ function syncEstOpts() {
   });
 }
 
+/* 把正在跑的那趟活动（吃饭、上厕所、休整…）结算掉，返回一句「刚才那趟用了多久」。
+ * 要去学习的时候必须先过这一关，否则两套状态打架：一边跑着「上厕所」，一边又开学习。 */
+function settleRunning() {
+  if (!state.running) return '';
+
+  const ended = state.running;
+  const prev = ALL[ended.key] || null;
+  const dur = Math.max(0, Math.round((Date.now() - ended.start) / 1000));
+  pushRecord(ended.key, ended.start, Date.now(), '', ended.interrupt ? { interrupt: true } : null);
+  state.running = null;
+  saveState();
+  return prev ? tpl(T.toastActClosed, { act: prev.label, dur: fmtDur(dur) }) : '';
+}
+
 /* 开始一次学习：名字和预计时长由卡面上选好的带进来 */
 function startFocus(name) {
   const nm = String(name || '').slice(0, CFG.ocr.nameMax);
 
   // 正在吃午饭、上厕所这些：点作业就是要开始学了，先把那趟活动结算掉，
   // 不然卡头还挂着「吃午饭」，一边跑吃饭一边跑学习，两套状态打架
-  let closedNote = '';
-  if (state.running) {
-    const ended = state.running;
-    const prev = ALL[ended.key] || null;
-    const dur = Math.max(0, Math.round((Date.now() - ended.start) / 1000));
-    pushRecord(ended.key, ended.start, Date.now(), '', ended.interrupt ? { interrupt: true } : null);
-    state.running = null;
-    if (prev) closedNote = tpl(T.toastActClosed, { act: prev.label, dur: fmtDur(dur) });
-  }
+  const closedNote = settleRunning();
 
   const fresh = ensureHomework(nm);   // 学习区里新写的内容，直接记进「在校 · 今日作业」
   state.focus = {

@@ -216,7 +216,10 @@ function normalizeRecords(list) {
 
 function normalizeRunning(r) {
   if (!r || typeof r !== 'object' || !r.key) return null;
-  return { key: safeStr(r.key, ''), start: safeNum(r.start, Date.now()) };
+  const out = { key: safeStr(r.key, ''), start: safeNum(r.start, Date.now()) };
+  // 上厕所打断学习这个标记必须留着：一刷新页面就丢的话，这趟厕所就记不成「打断」了
+  if (r.interrupt) out.interrupt = true;
+  return out;
 }
 
 /* 坏习惯计数：只留非负整数，缺省就是 0 */
