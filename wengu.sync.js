@@ -161,6 +161,44 @@ function pinSave() {
   try { localStorage.setItem(CLOUD_PIN_KEY, cloudPinFp || ''); } catch (e) {}
 }
 
+/* ---------- 陪读开关 ----------
+ * 陪读是「此刻谁在陪」的开关，跟当前状态一样全家共用一份：这台打开，
+ * 另一台看到的也是开着，否则另一端记下的那几段就没带上陪读标记。
+ * 两台各拨过时按「谁后拨的」算，所以要连时间戳一起存。 */
+const CLOUD_COACH_KEY = 'wengu_cloud_coach_v1';
+let cloudCoachFp = '';
+
+function coachPieces(s) {
+  return {
+    on: !!(s && s.coach),
+    at: Number(s && s.coachAt) || 0
+  };
+}
+
+function coachLoad() {
+  try { cloudCoachFp = localStorage.getItem(CLOUD_COACH_KEY) || ''; } catch (e) { cloudCoachFp = ''; }
+}
+
+function coachSave() {
+  try { localStorage.setItem(CLOUD_COACH_KEY, cloudCoachFp || ''); } catch (e) {}
+}
+
+/** 把云端那份陪读开关装回本机。来的是更早拨的那份就不动，免得把刚打开的又关回去 */
+function applyCoach(p) {
+  if (!p || typeof p !== 'object') return false;
+
+  const remoteAt = Number(p.at) || 0;
+  const mineAt = Number(state.coachAt) || 0;
+  if (remoteAt < mineAt) return false;
+
+  const on = !!p.on;
+  if (on === !!state.coach && remoteAt === mineAt) return false;
+
+  state.coach = on;
+  state.coachAt = remoteAt || mineAt;
+  return true;
+}
+
 /** 把增量发出去。一批成功就推进快照，失败就原样留着下次重来。 */
 /** 云端请求排队跑：两处同时发起时（自动同步 + 手动点同步）不会互相踩 */
 function cloudSerial(fn) {
@@ -243,6 +281,16 @@ async function cloudFlushOnce(opts) {
         await cloud.putAppState({ pin: pin });
         cloudPinFp = pinFp;
         pinSave();
+      }
+
+      // 陪读开关跟着走：这台打开陪读，另一台也显示开着，记下的那几段才带上标记。
+      // 从没拨过的设备不推，免得把另一端开着的陪读关掉
+      const coach = coachPieces(state);
+      const coachFp = WGCloud.fingerprint(coach);
+      if (coachFp !== cloudCoachFp && (coach.at > 0 || cloudCoachFp)) {
+        await cloud.putAppState({ coach: coach });
+        cloudCoachFp = coachFp;
+        coachSave();
       }
     } catch (e) {
       cloudErr = String((e && e.message) || e);
@@ -349,6 +397,13 @@ async function cloudSyncOnce() {
           setPinRecord(d.pin);
           cloudPinFp = WGCloud.fingerprint(d.pin);
           pinSave();
+        }
+        // 陪读开关：按谁后拨的算，来的是更新的那份就跟着变
+        if (d.coach && typeof d.coach === 'object') {
+          if (applyCoach(d.coach)) {
+            cloudCoachFp = WGCloud.fingerprint(d.coach);
+            coachSave();
+          }
         }
       }
     } catch (e) {
@@ -632,7 +687,7 @@ async function gateSubmit() {
     snapLoad();
     statusLoad();
     calLoad();
-    pinLoad();
+    pinLoad();    coachLoad();
     await cloudSync();
     renderAll();
     toast(T.cloudLoggedIn);
@@ -790,7 +845,7 @@ function startGate() {
   snapLoad();
   statusLoad();
   calLoad();
-  pinLoad();
+  pinLoad();  coachLoad();
 
   if (!cloud.hasSession()) { openGate(''); return Promise.resolve(); }
 

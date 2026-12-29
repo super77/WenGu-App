@@ -398,6 +398,7 @@ function normalizeState(data) {
     items: normalizeItems(safeGet(data, 'items', null)),
     sound: normalizeSound(safeGet(data, 'sound', null)),
     coach: data.coach === true,          // 陪读开关：默认关，家长自己打开
+    coachAt: Number(data.coachAt) > 0 ? Number(data.coachAt) : 0,   // 上次拨它的时刻：多设备同步比先后用
     view: safeStr(data.view, 'kid') === 'parent' ? 'parent' : 'kid'
   };
 }

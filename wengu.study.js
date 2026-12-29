@@ -553,6 +553,7 @@ function renderCoach() {
 function toggleCoach() {
   if (isKid()) { toast(T.modeLocked); return; }
   state.coach = !state.coach;
+  state.coachAt = Date.now();        // 拨动的时刻：另一台按这个比先后，别把刚打开的又关回去
   saveState();
   renderCoach();
   const sec = coachSecOfDay(todayKey());
