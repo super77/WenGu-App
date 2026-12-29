@@ -48,10 +48,10 @@ function toastText(page) {
   return (el && el.textContent) || '';
 }
 
-/* 用户点名要的十二个，一个都不能少 */
-const WANTED = ['字迹差', '不坐直', '脚不平', '脚动', '装样子', '溜号', '抠鼻子', '抠手', '急躁', '挠头', '身子斜', '书本歪'];
+/* 用户点名要的那些，一个都不能少 */
+const WANTED = ['字迹差', '不坐直', '脚不平', '脚动', '装样子', '溜号', '抠鼻子', '抠手', '急躁', '挠头', '身子斜', '书本歪', '手不平'];
 
-test('十二个坏习惯都在面板上，而且按类分好了组', async (t) => {
+test('点名的坏习惯都在面板上，而且按类分好了组', async (t) => {
   const page = await loadPage({ storage: { [STORE]: JSON.stringify(seed()) } });
   t.after(() => page.close());
 
